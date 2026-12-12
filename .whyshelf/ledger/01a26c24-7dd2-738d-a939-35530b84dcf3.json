@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797110660529,
+  "expires": null,
+  "frame": [
+    {
+      "address": "1545e5db6df6c35ecf00c80b7e59e866fec23cf6",
+      "hash": "sha256:cfeab448c278ddee24636ea8715410c8337d03cef626b211c06ac77dd691dcba",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "1"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a26c13-bb29-75c0-85fe-05acb80bf42f"
+    }
+  ],
+  "id": "01a26c24-7dd2-738d-a939-35530b84dcf3",
+  "kind": "decision",
+  "reason": "Read against the code of feat/first-version: the documents state the first version as it is implemented, and `just check` passes on that tree.",
+  "revision": "dcb1cbd325a1485095799f6ffd5cb838a5d1f4bc",
+  "seen": "sha256:164da87a7939e6fe71357732cdda1cb7f4c17e8b50d15733ba2c2549704db4e8",
+  "seen_address": "dee33acc84d5c9fa72bb35d2463f435818e95d9a",
+  "subject": "01a26c13-bb29-75c0-85fe-05ad6b4371d3",
+  "v": 1,
+  "verb": "approve"
+}
