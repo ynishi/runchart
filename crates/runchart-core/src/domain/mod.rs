@@ -5,3 +5,28 @@
 //! (a file's contents, the current time) is passed in by the caller.
 //! A value with rules is a type, not a `String`: an enum for a closed set,
 //! a newtype that checks its input for anything else.
+//!
+//! ```text
+//! fact         trials and judgements: what happened
+//!   │
+//!   ▼ a definition is applied            (slice: the whole, or a part)
+//! metric       a series: one point for each unit of work, with its counts
+//!   │
+//!   ├─► estimate   a rate with its interval, and its standing against a baseline
+//!   ├─► chart      in control, or a signal
+//!   └─► compare    the difference of two groups, judged by an experiment
+//!
+//! definitions  what the user decided: metrics (a rate with its baseline),
+//!              charts, experiments
+//! ```
+//!
+//! No module here names an input format, and none holds the order in which
+//! cells ran: a cell is a label on a trial.
+
+pub mod chart;
+pub mod compare;
+pub mod definitions;
+pub mod estimate;
+pub mod fact;
+pub mod metric;
+pub mod slice;

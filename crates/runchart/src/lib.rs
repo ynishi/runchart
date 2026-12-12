@@ -15,6 +15,87 @@
 //! declared beforehand is reached. The records come in through adapters, so
 //! the statistics know nothing of the tool that wrote them.
 //!
+//! # Glossary
+//!
+//! - **Trial**: one run of a piece of work, with its cell, its conditions,
+//!   its cost and its time.
+//! - **Unit of work**: what is counted as one independent observation. A unit
+//!   may have several trials (work that was run again); a rate counts units.
+//! - **Cell**: the kind of work a trial did. A free label; the order in which
+//!   cells ran is held nowhere.
+//! - **Condition**: an attribute of a trial, such as the model or the group
+//!   of an experiment.
+//! - **Lens**: who or what judges: a reviewer, a test run, a merge.
+//! - **Judgement**: the verdict (good or bad) of one lens on the output of a
+//!   unit or of a trial.
+//! - **Metric**: a definition, with an id and a version, of what is measured:
+//!   a rate (the proportion of units a lens judged good) or a value (a cost,
+//!   a time).
+//! - **Series**: a metric applied to the records: one point a unit, in order
+//!   of time, with the counts of what was counted and what was left out.
+//! - **Slice**: the whole, or the part of it with a given cell and conditions.
+//! - **Baseline** and **standing**: the line a rate is read against, and
+//!   where the rate's interval lies: at or above, below, or cannot tell.
+//! - **Chart**: whether a series is in control or shows a signal, against
+//!   limits fixed from a declared reference period.
+//! - **Experiment**: a hypothesis declared before the work: two groups, a
+//!   metric, and the count each group needs before a verdict.
+//!
+//! # Example
+//!
+//! A records file is JSON Lines, a trial or a judgement a line
+//! ([`infra::facts_jsonl`] has the form):
+//!
+//! ```text
+//! {"v":1,"kind":"trial","id":"t-1","unit":"task-1","cell":"implement","at":"2026-12-12T09:00:00Z","cost":0.42}
+//! {"v":1,"kind":"judgement","lens":"review","unit":"task-1","verdict":"good","at":"2026-12-12T09:40:00Z"}
+//! ```
+//!
+//! From the command line:
+//!
+//! ```text
+//! $ runchart report records.jsonl
+//! slice: whole
+//! input: 2 lines read, 0 unread
+//! review v1: 1/1  rate 1.000  95% [0.207, 1.000]  baseline 0.800: cannot tell  (units 1: counted 1, no judgement 0, absent value 0)
+//! cost v1: n 1  median 0.420  max 0.420  (units 1: counted 1, no judgement 0, absent value 0)
+//! duration v1: n 0  median -  max -  (units 1: counted 0, no judgement 0, absent value 1)
+//! ```
+//!
+//! From a program:
+//!
+//! ```no_run
+//! use runchart::app::usecase;
+//! use runchart::domain::slice::Slice;
+//! use runchart::infra::{facts_jsonl::JsonlFacts, view};
+//!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! let facts = JsonlFacts::new(vec!["records.jsonl".into()]);
+//! let input = usecase::load(&facts, None)?;
+//! let definitions = usecase::definitions(None, &input.records)?;
+//! let report = usecase::report(&input, &definitions, &Slice::whole());
+//! print!("{}", view::report_text(&report));
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! # Where things are
+//!
+//! | topic | module |
+//! |---|---|
+//! | trials, judgements, absent values | [`domain::fact`] |
+//! | the whole and its parts | [`domain::slice`] |
+//! | metric definitions and series | [`domain::metric`] |
+//! | the interval of a rate, the standing against a baseline | [`domain::estimate`] |
+//! | control charts and their methods | [`domain::chart`] |
+//! | comparing two groups, experiments | [`domain::compare`] |
+//! | what the user defines | [`domain::definitions`] |
+//! | the use cases and their ports | [`app::usecase`], [`app::ports`] |
+//! | the records file | [`infra::facts_jsonl`] |
+//! | the export of costs | [`infra::tokenprobe_export`] |
+//! | the definitions file | [`infra::definitions`] |
+//! | text and JSON output | [`infra::view`] |
+//!
 //! # Layers
 //!
 //! ```text
@@ -31,6 +112,76 @@
 //!   definitions.
 //! - [`infra`]: the adapters, where a format of the outside world becomes the
 //!   records of the domain, and a result becomes what is printed.
+//!
+//! # Command line
+//!
+//! ```text
+//! runchart report  <RECORDS>... [options]
+//! runchart chart   <RECORDS>... [options]
+//! runchart compare <RECORDS>... [options] [--experiment <NAME>]
+//! runchart compare <RECORDS>... [options] --by <KEY> --reference <VALUE> --other <VALUE> --metric <ID> [--cost <ID>]
+//!
+//! options:
+//!   --definitions <FILE>   the definitions file (TOML); without it, a rate for
+//!                          each lens in the records, and cost and duration
+//!   --costs <FILE>         an export of costs, joined to trials by the run key
+//!   --cost-key <KEY>       the key of an export line that holds its cost
+//!   --cell <CELL>          only trials of this cell
+//!   --where <KEY=VALUE>    only trials with this condition (repeatable)
+//!   --json                 one JSON document instead of text
+//! ```
+//!
+//! - `report` prints each metric's figure over the slice.
+//! - `chart` prints each defined chart's state on a line of its own; a chart
+//!   in control says that nothing calls for action, and a chart whose
+//!   reference period holds too few points says that the period in the
+//!   definition has to change.
+//! - `compare` prints the defined experiments (all, or the one named), each
+//!   with its figures and, once both groups reached the declared count, its
+//!   verdict. With `--by` it compares two groups split after the fact on one
+//!   metric, and gives figures and no verdict; `--cost <ID>` (only with
+//!   `--by`) names a value metric whose ratio of medians between the groups
+//!   is shown beside the difference. An experiment names its cost in the
+//!   definitions file instead ([`infra::definitions`]).
+//!
+//! The result goes to the standard output as text, or with `--json` as one
+//! JSON document with a version ([`infra::view`]). Lines of the input that
+//! were not read are listed on the standard error with their count.
+//!
+//! Exit codes:
+//!
+//! | code | promise |
+//! |---|---|
+//! | 0 | a result was printed and every line of the input was read |
+//! | 1 | no result: an input or the definitions could not be used |
+//! | 2 | no result: the arguments are not of the form above |
+//! | 3 | a result was printed, and some lines of the input were not read |
+//!
+//! # Security
+//!
+//! The command reads the files named in its arguments and writes to the
+//! standard output and the standard error. It reads nothing from the
+//! environment, opens no network connection and starts no process. The
+//! contents of the files are data: they are parsed, never executed.
+//!
+//! # Compatibility
+//!
+//! Each file form and the JSON output carry a version, and a file or line of
+//! another version is refused rather than guessed at. Before 1.0 a minor
+//! version may change the library's types and the text output; the versioned
+//! forms change only together with their version.
+//!
+//! # Limitations
+//!
+//! - A difference between groups split after the fact says nothing about
+//!   cause; only groups assigned by an experiment do.
+//! - The XmR chart of a cost or a time raises more false signals on skewed
+//!   values than its limits suggest, so its signal is a point to look at
+//!   ([`domain::chart`]).
+//! - The limit of the Bernoulli CUSUM rarely meets its target exactly,
+//!   because the statistic is discrete; the value reached is printed.
+//! - A chart reports its first signal only.
+//! - An experiment has two groups.
 #![warn(missing_docs)]
 
 pub use runchart_core::*;

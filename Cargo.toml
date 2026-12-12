@@ -15,3 +15,15 @@ readme = "README.md"
 [workspace.dependencies]
 runchart-core = { path = "crates/runchart-core", version = "0.1.0" }
 arch-lint = "0.11"
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+toml = "1"
+
+# Production code handles every failure as a value; a test may unwrap, and says
+# so with an `allow` on its module.
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

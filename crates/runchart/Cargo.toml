@@ -10,6 +10,9 @@ homepage.workspace = true
 documentation.workspace = true
 readme.workspace = true
 
+[lints]
+workspace = true
+
 # One package is the library users depend on and the command they install
 # (`cargo install runchart`). What only the command needs (the argument
 # parser, output formatting) is an optional dependency behind `cli`, so a
@@ -18,7 +21,7 @@ readme.workspace = true
 # boundary.
 [features]
 default = ["cli"]
-cli = []
+cli = ["dep:anyhow", "dep:clap"]
 
 [[bin]]
 name = "runchart"
@@ -30,3 +33,5 @@ doc = false
 
 [dependencies]
 runchart-core.workspace = true
+anyhow = { workspace = true, optional = true }
+clap = { workspace = true, optional = true }
