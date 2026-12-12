@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "873f072bdb25c3aaefd99857fa89f93f3d688bd0",
+      "hash": "sha256:bbefe09feb41b14bd4ee526ad3de7c3bdd2fd2a81ba2232d5614779ae3f4a32b",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/mod.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "209a77c5659eb1405bd355895255556e40f067d4",
+      "hash": "sha256:bac757a94f66ff68cfae43709a01cdd402b29397ae45ffc101c674f4648fe303",
+      "link": "tests",
+      "name": "crates/runchart-core/src/lib.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "003e23c2852b75739cb92f87014f6c06b385a7b9",
+      "hash": "sha256:145f42f6930b7120fb3d3fbcf6d6958cf3943e7a50aa9d9b7d310f57cfd3447c",
+      "link": "tests",
+      "name": "crates/runchart-core/tests/architecture.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "43856896ff8bd1882b319755f903ae76858e78c7",
+      "hash": "sha256:1bbe0763d43f076e13ad04152cfbad6054571fa17be207d7eca1ff47d3e8fe65",
+      "link": "tests",
+      "name": "crates/runchart/src/lib.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797110660529,
+  "expires": null,
+  "frame": [
+    {
+      "address": "dee33acc84d5c9fa72bb35d2463f435818e95d9a",
+      "hash": "sha256:164da87a7939e6fe71357732cdda1cb7f4c17e8b50d15733ba2c2549704db4e8",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "1"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26c13-bb29-75c0-85fe-05ad6b4371d3"
+    }
+  ],
+  "id": "01a26c24-7dd7-76d4-86b4-696b92264dbd",
+  "kind": "decision",
+  "reason": "Read against the code of feat/first-version: the documents state the first version as it is implemented, and `just check` passes on that tree.",
+  "revision": "dcb1cbd325a1485095799f6ffd5cb838a5d1f4bc",
+  "seen": "sha256:4ab9471d999209d3a5a707821bf444648a2ab20ef18eb68a50fa18cb6ba858d1",
+  "seen_address": "7fdc78328dc51937d8ec6c0d0b929fdbfa9c620d",
+  "subject": "01a26c13-bb29-75c0-85fe-05ae27563cf4",
+  "v": 1,
+  "verb": "approve"
+}

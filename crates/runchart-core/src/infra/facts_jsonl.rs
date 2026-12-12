@@ -1,0 +1,314 @@
+//! The records file, version 1: JSON Lines, one record a line.
+//!
+//! Every line carries its version (`"v":1`) and its kind. A trial:
+//!
+//! ```text
+//! {"v":1,"kind":"trial","id":"t-17","unit":"task-9","cell":"implement",
+//!  "run":"agent-3f2a","at":"2026-12-12T09:30:15Z",
+//!  "conditions":{"model":"m-large","group":"control"},
+//!  "cost":0.42,"duration":{"absent":"the run was interrupted"}}
+//! ```
+//!
+//! A judgement, of a unit of work (`"unit"`) or of one trial (`"trial"`):
+//!
+//! ```text
+//! {"v":1,"kind":"judgement","lens":"review","unit":"task-9",
+//!  "verdict":"good","at":"2026-12-12T10:02:00Z"}
+//! ```
+//!
+//! (Each record is one line in the file; the trial is wrapped here to fit.)
+//!
+//! - `run`, `conditions`, `cost` and `duration` may be left out of a trial.
+//!   A value left out is absent with the reason "not recorded"; a value that
+//!   could not be measured is written `{"absent":"<why>"}`. Neither is 0.
+//! - `duration` is in seconds; `at` is RFC 3339.
+//! - `verdict` is `"good"` or `"bad"`.
+//!
+//! ```text
+//! file ──► line ──► JSON ──► version and kind ──► DTO ──► trial / judgement
+//!            │         │            │               │
+//!            └─────────┴────────────┴───────────────┴──► unread: file, line, reason
+//! ```
+//!
+//! Invariants:
+//!
+//! - a line that cannot be read is reported with its file, its line number
+//!   and the reason, and the others are still read;
+//! - a line of another version is reported as unread, not guessed at;
+//! - a key the form does not have makes its line unread;
+//! - an empty line is neither read nor unread.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use serde::Deserialize;
+
+use super::time;
+use crate::app::ports::{FactSource, Facts, SourceError, Unread};
+use crate::domain::fact::{
+    AbsentReason, Amount, Cell, ConditionKey, Conditions, Judgement, Lens, Measure, RunKey,
+    Subject, Trial, TrialId, UnitId, Verdict,
+};
+
+/// The version of the form this adapter reads.
+pub const VERSION: u64 = 1;
+
+/// Records files of version 1, read one after another.
+#[derive(Debug, Clone)]
+pub struct JsonlFacts {
+    paths: Vec<PathBuf>,
+}
+
+impl JsonlFacts {
+    /// The files to read, in order.
+    #[must_use]
+    pub fn new(paths: Vec<PathBuf>) -> Self {
+        Self { paths }
+    }
+}
+
+impl FactSource for JsonlFacts {
+    fn facts(&self) -> Result<Facts, SourceError> {
+        let mut facts = Facts::default();
+        for path in &self.paths {
+            let text = super::read(path)?;
+            read_text(&path.display().to_string(), &text, &mut facts);
+        }
+        Ok(facts)
+    }
+}
+
+enum Record {
+    Trial(Trial),
+    Judgement(Judgement),
+}
+
+fn read_text(source: &str, text: &str, facts: &mut Facts) {
+    for (index, line) in text.lines().enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        match read_line(line) {
+            Ok(Record::Trial(trial)) => {
+                facts.trials.push(trial);
+                facts.lines_read += 1;
+            }
+            Ok(Record::Judgement(judgement)) => {
+                facts.judgements.push(judgement);
+                facts.lines_read += 1;
+            }
+            Err(reason) => facts.unread.push(Unread {
+                source: source.to_owned(),
+                line: index + 1,
+                reason,
+            }),
+        }
+    }
+}
+
+fn read_line(line: &str) -> Result<Record, String> {
+    let value: serde_json::Value =
+        serde_json::from_str(line).map_err(|error| format!("not JSON: {error}"))?;
+    let serde_json::Value::Object(mut fields) = value else {
+        return Err("not a JSON object".to_owned());
+    };
+    match fields
+        .remove("v")
+        .as_ref()
+        .and_then(serde_json::Value::as_u64)
+    {
+        Some(VERSION) => {}
+        Some(other) => return Err(format!("version {other}; this reads version {VERSION}")),
+        None => return Err("no version (\"v\")".to_owned()),
+    }
+    let kind = fields.remove("kind");
+    let rest = serde_json::Value::Object(fields);
+    match kind.as_ref().and_then(serde_json::Value::as_str) {
+        Some("trial") => serde_json::from_value::<TrialDto>(rest)
+            .map_err(|error| error.to_string())?
+            .into_trial()
+            .map(Record::Trial),
+        Some("judgement") => serde_json::from_value::<JudgementDto>(rest)
+            .map_err(|error| error.to_string())?
+            .into_judgement()
+            .map(Record::Judgement),
+        Some(other) => Err(format!("unknown kind {other:?}")),
+        None => Err("no kind (\"kind\")".to_owned()),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum MeasureDto {
+    Value(f64),
+    Absent { absent: String },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TrialDto {
+    id: String,
+    unit: String,
+    cell: String,
+    #[serde(default)]
+    run: Option<String>,
+    at: String,
+    #[serde(default)]
+    conditions: BTreeMap<String, String>,
+    #[serde(default)]
+    cost: Option<MeasureDto>,
+    #[serde(default)]
+    duration: Option<MeasureDto>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JudgementDto {
+    lens: String,
+    #[serde(default)]
+    unit: Option<String>,
+    #[serde(default)]
+    trial: Option<String>,
+    verdict: String,
+    at: String,
+}
+
+fn moment(text: &str) -> Result<crate::domain::fact::Timestamp, String> {
+    time::parse(text).ok_or_else(|| format!("\"at\" is not an RFC 3339 moment: {text:?}"))
+}
+
+fn measure(dto: Option<MeasureDto>) -> Result<Measure<Amount>, String> {
+    let absent = |reason: &str| {
+        AbsentReason::new(reason)
+            .map(Measure::Absent)
+            .map_err(|error| error.to_string())
+    };
+    match dto {
+        Some(MeasureDto::Value(value)) => Amount::new(value)
+            .map(Measure::Present)
+            .map_err(|error| error.to_string()),
+        Some(MeasureDto::Absent { absent: reason }) => absent(&reason),
+        None => absent("not recorded"),
+    }
+}
+
+impl TrialDto {
+    fn into_trial(self) -> Result<Trial, String> {
+        let text = |error: crate::domain::fact::TextError| error.to_string();
+        let mut conditions = Conditions::new();
+        for (key, value) in self.conditions {
+            conditions.insert(ConditionKey::new(key).map_err(text)?, value);
+        }
+        Ok(Trial {
+            id: TrialId::new(self.id).map_err(text)?,
+            unit: UnitId::new(self.unit).map_err(text)?,
+            cell: Cell::new(self.cell).map_err(text)?,
+            run: self.run.map(RunKey::new).transpose().map_err(text)?,
+            at: moment(&self.at)?,
+            conditions,
+            cost: measure(self.cost)?,
+            duration: measure(self.duration)?,
+        })
+    }
+}
+
+impl JudgementDto {
+    fn into_judgement(self) -> Result<Judgement, String> {
+        let text = |error: crate::domain::fact::TextError| error.to_string();
+        let subject = match (self.unit, self.trial) {
+            (Some(unit), None) => Subject::Unit(UnitId::new(unit).map_err(text)?),
+            (None, Some(trial)) => Subject::Trial(TrialId::new(trial).map_err(text)?),
+            (Some(_), Some(_)) => {
+                return Err("a judgement is of a unit or of a trial, not both".to_owned());
+            }
+            (None, None) => return Err("no \"unit\" and no \"trial\"".to_owned()),
+        };
+        let verdict = match self.verdict.as_str() {
+            "good" => Verdict::Good,
+            "bad" => Verdict::Bad,
+            other => return Err(format!("\"verdict\" is \"good\" or \"bad\", not {other:?}")),
+        };
+        Ok(Judgement {
+            lens: Lens::new(self.lens).map_err(text)?,
+            subject,
+            verdict,
+            at: moment(&self.at)?,
+        })
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    fn read(text: &str) -> Facts {
+        let mut facts = Facts::default();
+        read_text("records.jsonl", text, &mut facts);
+        facts
+    }
+
+    const TRIAL: &str = r#"{"v":1,"kind":"trial","id":"t1","unit":"u1","cell":"implement","run":"r1","at":"2026-12-12T09:30:15Z","conditions":{"model":"m"},"cost":0.42,"duration":{"absent":"interrupted"}}"#;
+    const JUDGEMENT: &str = r#"{"v":1,"kind":"judgement","lens":"review","unit":"u1","verdict":"good","at":"2026-12-12T10:02:00Z"}"#;
+
+    #[test]
+    fn a_trial_and_a_judgement_are_read() {
+        let facts = read(&format!("{TRIAL}\n\n{JUDGEMENT}\n"));
+        assert_eq!((facts.lines_read, facts.unread.len()), (2, 0));
+        let trial = &facts.trials[0];
+        assert_eq!(trial.id.as_str(), "t1");
+        assert_eq!(trial.cost, Measure::Present(Amount::new(0.42).unwrap()));
+        assert!(matches!(&trial.duration, Measure::Absent(why) if why.as_str() == "interrupted"));
+        assert_eq!(facts.judgements[0].verdict, Verdict::Good);
+    }
+
+    #[test]
+    fn a_value_left_out_is_absent_and_not_0() {
+        let facts = read(
+            r#"{"v":1,"kind":"trial","id":"t1","unit":"u1","cell":"c","at":"2026-12-12T09:30:15Z"}"#,
+        );
+        assert!(
+            matches!(&facts.trials[0].cost, Measure::Absent(why) if why.as_str() == "not recorded")
+        );
+    }
+
+    #[test]
+    fn a_line_that_cannot_be_read_is_reported_with_its_number_and_reason() {
+        let text = [
+            "not json",
+            r#"{"v":2,"kind":"trial"}"#,
+            r#"{"kind":"trial"}"#,
+            r#"{"v":1,"kind":"note"}"#,
+            r#"{"v":1,"kind":"judgement","lens":"review","unit":"u1","verdict":"fine","at":"2026-12-12T10:02:00Z"}"#,
+            r#"{"v":1,"kind":"judgement","lens":"review","unit":"u1","verdict":"good","at":"2026-12-12T10:02:00Z","extra":1}"#,
+            r#"{"v":1,"kind":"trial","id":"t1","unit":"u1","cell":"c","at":"yesterday"}"#,
+            r#"{"v":1,"kind":"trial","id":"t1","unit":"u1","cell":"c","at":"2026-12-12T09:30:15Z","cost":-1}"#,
+            JUDGEMENT,
+        ]
+        .join("\n");
+        let facts = read(&text);
+        assert_eq!(facts.lines_read, 1);
+        let lines: Vec<usize> = facts.unread.iter().map(|unread| unread.line).collect();
+        assert_eq!(lines, vec![1, 2, 3, 4, 5, 6, 7, 8]);
+        assert!(facts.unread[1].reason.contains("version 2"));
+        assert!(facts.unread[4].reason.contains("fine"));
+        assert!(
+            facts
+                .unread
+                .iter()
+                .all(|unread| unread.source == "records.jsonl")
+        );
+    }
+
+    #[test]
+    fn a_missing_file_is_told_from_an_unreadable_one() {
+        let missing = JsonlFacts::new(vec![PathBuf::from("/nonexistent/records.jsonl")]);
+        assert!(matches!(missing.facts(), Err(SourceError::NotFound { .. })));
+        // A directory is there and cannot be read as a file.
+        let directory = JsonlFacts::new(vec![std::env::temp_dir()]);
+        assert!(matches!(
+            directory.facts(),
+            Err(SourceError::Unreadable { .. })
+        ));
+    }
+}

@@ -34,10 +34,12 @@ name = "core-layers"
 order = ["infra", "app", "domain"]
 message = "core depends inward only: infra -> app -> domain."
 
+# The domain uses no external crate: the crate's own dependencies serve app and infra only.
 [[restrict-use]]
 name = "pure-domain"
 scope = "domain"
 deny = [
+    "serde", "serde::**", "serde_json", "serde_json::**", "toml", "toml::**", "thiserror", "thiserror::**",
     "std::fs", "std::fs::**",
     "std::process", "std::process::**",
     "std::env", "std::env::**",

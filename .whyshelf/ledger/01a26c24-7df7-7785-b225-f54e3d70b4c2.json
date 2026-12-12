@@ -1,0 +1,107 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "9ab064b73192f8724d224c789cea7ec7c7c79486",
+      "hash": "sha256:2af69dcd1ef2f93b111205bf0559e4197f52e450d976d710cbe888b492227c85",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/mod.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "cabbf1073e1ed035ac70d03c991005efdabc990e",
+      "hash": "sha256:e7f128087a2750c795ef24350129e4ced2312b78080715c1ea27346e5bae35a2",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/ports.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "cb6e79ff184b234f1c04553b05ffc383cd47eb3d",
+      "hash": "sha256:a470f9eb5c92775a50878f27f252d05b42573f6b0c71eed3a160fc1f452ceb14",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2a4a524e78af8ad44749a6a351aa9d623e935b03",
+      "hash": "sha256:859f63af15f94b079fe57360ad85947530049c557f00f8276528381093af683d",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/estimate.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "f29a2b34a4ef2dd1250dfa753a876cfa49f99b98",
+      "hash": "sha256:8f9428be8d8e3bf710a5df558c7859e9d9327a21126f6d366d49dfc1da93adbd",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/metric.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "9386b9e9f6351c791c7d294bccca12bc6a68a24f",
+      "hash": "sha256:f0655c02700c5337c6f33b4663f10ed5c578882ef9d436933406d39e811f6c68",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/slice.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "ed614fe54de5c6caef8d22ffa34794d4c0c75e7b",
+      "hash": "sha256:5dc8d6cb7de77f84ee00dd8c39140e4294ca61e4dbb609d3b58edfa2e29471d4",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "bda15790969a3c4d6028190fbfe1139f9363cf5b",
+      "hash": "sha256:1c3f534fc5b3952792c074cc1962b60cd787cf3c881262be013624cfbce6e93f",
+      "link": "tests",
+      "name": "crates/runchart/src/main.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "295248673b4b9c6cc2afebd90ed9de16a29211e5",
+      "hash": "sha256:360535be89aac08e7e6ba2799da5622e9a5c07e0087abcdd7bf071b77a1f8f35",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797110660529,
+  "expires": null,
+  "frame": [
+    {
+      "address": "b445eee0404cc3bbf3889c5019aed6a83b381d59",
+      "hash": "sha256:c9c98bd58c35eb8a34553753ed7ec1b327743ea216766c3fef1542bc891adc7b",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "3"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26c13-bb29-75c0-85fe-05b544328225"
+    }
+  ],
+  "id": "01a26c24-7df7-7785-b225-f54e3d70b4c2",
+  "kind": "decision",
+  "reason": "Read against the code of feat/first-version: the documents state the first version as it is implemented, and `just check` passes on that tree.",
+  "revision": "dcb1cbd325a1485095799f6ffd5cb838a5d1f4bc",
+  "seen": "sha256:192dad646bb91ef64f6f44db3bd5e666e6af99217f9e8bedce701a4575d9ab3d",
+  "seen_address": "7812fa9e3c52539eb8681cb2c6581a328d7e0bbb",
+  "subject": "01a26c13-bb29-75c0-85fe-05b674ad6ca8",
+  "v": 1,
+  "verb": "approve"
+}
