@@ -1,0 +1,16 @@
+[package]
+name = "runchart-core"
+description = "Core (SDK) of runchart: Statistical process control for agent work: rates with intervals, control charts and group comparisons, computed from trials and judgements"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation.workspace = true
+readme.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+arch-lint.workspace = true
