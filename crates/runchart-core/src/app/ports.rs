@@ -15,6 +15,7 @@
 use std::collections::BTreeMap;
 
 use crate::domain::definitions::Definitions;
+use crate::domain::event::Events;
 use crate::domain::fact::{Amount, Judgement, RunKey, Trial};
 
 /// A source that could not be used at all.
@@ -132,6 +133,20 @@ pub trait CostSource {
     ///
     /// The source could not be used at all; see [`SourceError`].
     fn costs(&self) -> Result<Costs, SourceError>;
+}
+
+/// Hands over the dated events: what was changed and when.
+pub trait EventSource {
+    /// Reads the events, checked ([`Events::new`]).
+    ///
+    /// # Errors
+    ///
+    /// The source could not be used at all; see [`SourceError`]. An event
+    /// not of the form, or a list [`Events::new`] refuses, makes the whole
+    /// source invalid: the events are few and written by hand, and a
+    /// reading that left one out would split at the wrong moment in
+    /// silence.
+    fn events(&self) -> Result<Events, SourceError>;
 }
 
 /// Hands over the definitions.

@@ -38,6 +38,23 @@
 //!                              # to a false signal (default 370)
 //!
 //! [[chart]]
+//! metric = "review-pass"
+//! reference = { first = 100 }
+//! side = "both"                # optional: "upper" (default), "lower" or "both"
+//! p1 = 0.4                     # the rate to detect above p0 (upper side)
+//! p1_lower = 0.1               # the rate to detect below p0 (lower side);
+//!                              # with "side", a rate left out is the odds of
+//!                              # failure doubled (upper) or halved (lower)
+//!
+//! [[chart]]
+//! metric = "review-pass"
+//! reference = { first = 4 }    # a p chart: the first 4 periods, or the periods
+//!                              # that end at or before { until = "..." }
+//! period = "@day"              # "@day", "@week" or "@month"
+//! min_units = 20               # optional: a period with fewer units is shown,
+//!                              # not judged (default 20)
+//!
+//! [[chart]]
 //! metric = "cost"
 //! reference = { first = 20 }
 //! scale = "log"                # optional: "linear" (default) or "log", the
@@ -99,15 +116,34 @@
 //!
 //! # Charts
 //!
-//! The method of a chart is read from the chart's own keys, and from nothing
-//! else: with `p1` it is the Bernoulli CUSUM, with none of `p0`, `p1` and
-//! `arl0` it is XmR, and `p0` or `arl0` without `p1` is refused. `scale` is a
-//! key of XmR only (`"linear"` or `"log"`, read by
-//! [`Scale::from_name`](crate::domain::chart::Scale::from_name)); with `p1`
-//! it is refused. Whether that
-//! method fits the metric (the Bernoulli CUSUM for a rate, XmR for a value)
-//! is decided by [`Definitions::new`] alone; this adapter does not look at
-//! the metric's kind.
+//! The keys of a `[[chart]]` other than `metric` and `reference` are handed
+//! as they are to the one constructor of a chart,
+//! [`ChartDefinition::from_keys`](crate::domain::definitions::ChartDefinition::from_keys),
+//! which reads the method from them alone and refuses the keys that exclude
+//! each other, in the words `chart --metric --param` prints too: with
+//! `period` it is the p chart; with `p1`, `p1_lower` or `side` the Bernoulli
+//! CUSUM; with none of those nor `p0` and `arl0` it is XmR (here, keys that
+//! name no method make XmR,
+//! [`NoMethodNamed::Xmr`]).
+//! Without `side` a CUSUM watches the upper side and needs `p1`, as before
+//! `side` was a key; with `side`, a rate to detect left out on a side
+//! watched is the default shift
+//! ([`Shift::Default`](crate::domain::chart::Shift::Default)), so
+//! `side = "upper"` alone is the default chart of a rate that `chart
+//! --metric` draws. `scale` is a key of XmR only (`"linear"` or `"log"`,
+//! read by [`Scale::from_name`](crate::domain::chart::Scale::from_name)).
+//! Whether that method fits the metric (the Bernoulli CUSUM or the p chart
+//! for a rate, XmR for a value) is decided by [`Definitions::new`] alone;
+//! this adapter does not look at the metric's kind. The same keys given to
+//! `chart --metric --param` build the same chart
+//! ([`ChartDefinition::for_metric`](crate::domain::definitions::ChartDefinition::for_metric)).
+//! A `reference = { until = ... }` is the units strictly before the moment
+//! (of a p chart, the periods that end at or before it), as `--until` reads
+//! a moment.
+//!
+//! An experiment whose condition is a key derived from the time (`@day`,
+//! `@week`, `@month`) is refused by [`Definitions::new`]: its groups came one
+//! after the other and were not assigned.
 //!
 //! Invariants:
 //!
@@ -131,11 +167,11 @@ use serde::Deserialize;
 
 use super::time;
 use crate::app::ports::{DefinitionSource, SourceError};
-use crate::domain::analysis::Param;
-use crate::domain::chart::{CusumSpec, ReferencePeriod, Scale};
+use crate::domain::analysis::{Param, Params};
+use crate::domain::chart::ReferencePeriod;
 use crate::domain::compare::{Experiment, ExperimentName};
 use crate::domain::definitions::{
-    AnalysisDefinition, ChartDefinition, ChartMethod, Definitions, Target,
+    AnalysisDefinition, ChartDefinition, Definitions, NoMethodNamed, Target,
 };
 use crate::domain::estimate::Baseline;
 use crate::domain::fact::{Cell, ConditionKey, Lens, Rate};
@@ -213,8 +249,12 @@ struct ChartDto {
     reference: ReferenceDto,
     p0: Option<f64>,
     p1: Option<f64>,
+    p1_lower: Option<f64>,
+    side: Option<String>,
     arl0: Option<f64>,
     scale: Option<String>,
+    period: Option<String>,
+    min_units: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -448,42 +488,37 @@ fn chart(dto: ChartDto) -> Result<ChartDefinition, String> {
             ));
         }
     };
-    // The method is read from the chart's own keys; whether it fits the
-    // metric is decided by `Definitions::new`.
-    let method = match (dto.p0, dto.p1, dto.arl0) {
-        (None, None, None) => ChartMethod::Xmr(scale(dto.scale.as_deref()).map_err(named)?),
-        (_, None, _) => {
-            return Err(named("\"p0\" and \"arl0\" need \"p1\"".to_owned()));
-        }
-        (_, Some(_), _) if dto.scale.is_some() => {
-            return Err(named(
-                "\"scale\" is a key of a chart of a value (XmR), not of one with \"p1\"".to_owned(),
-            ));
-        }
-        (p0, Some(p1), arl0) => {
-            let rate = |value: f64| Rate::new(value).map_err(|e| named(e.to_string()));
-            let p0 = p0.map(&rate).transpose()?;
-            let spec = CusumSpec::from_definition(p0, rate(p1)?, arl0)
-                .map_err(|e| named(e.to_string()))?;
-            ChartMethod::BernoulliCusum(spec)
-        }
-    };
-    Ok(ChartDefinition {
+    // The keys go to the one constructor of a chart, which reads the method
+    // from them alone; whether it fits the metric is decided by
+    // `Definitions::new`.
+    let numbers = [
+        ("p0", dto.p0),
+        ("p1", dto.p1),
+        ("p1_lower", dto.p1_lower),
+        ("arl0", dto.arl0),
+        ("min_units", dto.min_units.map(|count| count as f64)),
+    ];
+    let texts = [
+        ("side", dto.side),
+        ("scale", dto.scale),
+        ("period", dto.period),
+    ];
+    let given: BTreeMap<String, Param> = numbers
+        .into_iter()
+        .filter_map(|(key, value)| value.map(|value| (key.to_owned(), Param::Number(value))))
+        .chain(
+            texts
+                .into_iter()
+                .filter_map(|(key, value)| value.map(|value| (key.to_owned(), Param::Text(value)))),
+        )
+        .collect();
+    ChartDefinition::from_keys(
         metric,
         reference,
-        method,
-    })
-}
-
-/// The scale of an XmR chart as the file names it: `"linear"` (the default)
-/// or `"log"`, read by [`Scale::from_name`]; only the error is this
-/// adapter's.
-fn scale(name: Option<&str>) -> Result<Scale, String> {
-    match name {
-        None => Ok(Scale::default()),
-        Some(name) => Scale::from_name(name)
-            .ok_or_else(|| format!("\"scale\" is \"linear\" or \"log\", not {name:?}")),
-    }
+        Params::new("chart", given),
+        NoMethodNamed::Xmr,
+    )
+    .map_err(|e| named(e.to_string()))
 }
 
 fn experiment(dto: ExperimentDto) -> Result<Experiment, String> {
@@ -512,6 +547,8 @@ fn experiment(dto: ExperimentDto) -> Result<Experiment, String> {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+    use crate::domain::chart::{Scale, Sides};
+    use crate::domain::definitions::ChartMethod;
     use crate::domain::fact::ValueName;
 
     const FULL: &str = r#"
@@ -614,7 +651,7 @@ cost = "cost"
             ),
             (
                 "v = 1\n[[metric]]\nid = \"c\"\nversion = 1\nkind = \"value\"\nof = \"cost\"\n[[chart]]\nmetric = \"c\"\nreference = { first = 8 }\nscale = \"square\"",
-                "\"scale\" is \"linear\" or \"log\", not \"square\"",
+                "takes \"linear\" or \"log\" under \"scale\"",
             ),
             (
                 "v = 1\n[[metric]]\nid = \"a\"\nversion = 1\nkind = \"rate\"\nlens = \"l\"\n[[chart]]\nmetric = \"a\"\nreference = { first = 0 }\np0 = 0.2\np1 = 0.4\nscale = \"log\"",
@@ -669,6 +706,79 @@ cost = "cost"
             MetricKind::Value {
                 of: ValueOf::Named(ValueName::new("@runs").unwrap())
             }
+        );
+    }
+
+    const RATE_HEAD: &str =
+        "v = 1\n[[metric]]\nid = \"a\"\nversion = 1\nkind = \"rate\"\nlens = \"l\"\n";
+
+    #[test]
+    fn a_chart_of_a_rate_watches_one_side_or_both_or_is_a_p_chart() {
+        let read = |chart: &str| parse(&format!("{RATE_HEAD}[[chart]]\nmetric = \"a\"\n{chart}"));
+        let both =
+            read("reference = { first = 0 }\np0 = 0.2\nside = \"both\"\np1 = 0.4\np1_lower = 0.1")
+                .unwrap();
+        let method = both.charts().next().unwrap().0.method;
+        let ChartMethod::BernoulliCusum(spec) = method else {
+            panic!("a CUSUM, not {method:?}");
+        };
+        assert_eq!(spec.shifts().choice(), Sides::Both);
+        // The same keys on the command line build the same chart.
+        let given = BTreeMap::from([
+            ("p0".to_owned(), Param::Number(0.2)),
+            ("side".to_owned(), Param::Text("both".to_owned())),
+            ("p1".to_owned(), Param::Number(0.4)),
+            ("p1_lower".to_owned(), Param::Number(0.1)),
+        ]);
+        let named =
+            ChartDefinition::for_metric(&both.metrics()[0], ReferencePeriod::First(0), given)
+                .unwrap();
+        assert_eq!(&named, both.charts().next().unwrap().0);
+        let daily = read("reference = { first = 4 }\nperiod = \"@day\"\nmin_units = 5").unwrap();
+        assert!(matches!(
+            daily.charts().next().unwrap().0.method,
+            ChartMethod::PChart(spec) if spec.min_units() == 5
+        ));
+        for (chart, part) in [
+            (
+                "reference = { first = 4 }\nperiod = \"@year\"",
+                "takes \"@day\", \"@week\" or \"@month\" under \"period\"",
+            ),
+            (
+                "reference = { first = 4 }\nperiod = \"@day\"\np1 = 0.4",
+                "a p chart (with \"period\")",
+            ),
+            (
+                "reference = { first = 30 }\nmin_units = 5",
+                "\"min_units\" is a key of a p chart",
+            ),
+            (
+                "reference = { first = 30 }\np1_lower = 0.1",
+                "\"p1_lower\" is of the lower side",
+            ),
+            (
+                "reference = { first = 30 }\nside = \"left\"",
+                "takes \"upper\", \"lower\" or \"both\" under \"side\"",
+            ),
+            (
+                "reference = { first = 30 }\nside = \"lower\"\np1 = 0.4",
+                "a side the chart does not watch",
+            ),
+        ] {
+            let error = read(chart).unwrap_err();
+            assert!(error.contains(part), "{chart:?} gave {error:?}");
+        }
+    }
+
+    #[test]
+    fn an_experiment_on_a_derived_period_is_refused_at_reading() {
+        let text = format!(
+            "{RATE_HEAD}[[experiment]]\nname = \"e\"\ncondition = \"@week\"\nreference = \"2026-W49\"\nother = \"2026-W50\"\nmetric = \"a\"\nneeded = 5"
+        );
+        let error = parse(&text).unwrap_err();
+        assert!(
+            error.contains("the experiment e splits its groups by @week, a period of time"),
+            "{error}"
         );
     }
 

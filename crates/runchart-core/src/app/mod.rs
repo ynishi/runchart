@@ -10,6 +10,7 @@
 //! ports::CostSource ───────┼─► usecase::load ──► Input ─┐
 //!                          │                           ├─► report / chart / compare / analyse
 //! ports::DefinitionSource ─┴─► usecase::definitions ───┘         │
+//! ports::EventSource ──────────► Events ──► chart (with_events), compare (around)
 //!                                                                ▼
 //!                                              a result value, for a view to print
 //! ```

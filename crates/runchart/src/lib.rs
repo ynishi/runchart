@@ -47,9 +47,13 @@
 //! - **Baseline** and **standing**: the line a rate is read against, and
 //!   where the rate's interval lies: at or above, below, or cannot tell.
 //! - **Chart**: whether a series is in control or shows a signal, against
-//!   limits fixed from a declared reference period.
+//!   limits fixed from a declared reference period (the **baseline**).
 //! - **Experiment**: a hypothesis declared before the work: two groups, a
 //!   metric, and the count each group needs before a verdict.
+//! - **Event**: a dated change the user names (a rule added, a template
+//!   changed), read from an events file: listed beside the signals of a
+//!   chart, and a moment a before/after reading splits the units at
+//!   ([`domain::event`]).
 //! - **Analysis**: a method of the registry run on a metric or an experiment;
 //!   it answers with a finding: whether the data was enough, labelled
 //!   figures, and a conclusion in words only when it was.
@@ -108,11 +112,13 @@
 //! | metric definitions and series | [`domain::metric`] |
 //! | the interval of a rate, the standing against a baseline | [`domain::estimate`] |
 //! | control charts and their methods | [`domain::chart`] |
-//! | comparing two groups, experiments | [`domain::compare`] |
+//! | comparing two groups, experiments, the units left out for want of a value | [`domain::compare`] |
 //! | analyses, their result form and the list of methods | [`domain::analysis`] |
 //! | what the user defines | [`domain::definitions`] |
+//! | dated events | [`domain::event`] |
 //! | the use cases and their ports | [`app::usecase`], [`app::ports`] |
 //! | the records file | [`infra::facts_jsonl`] |
+//! | the events file | [`infra::events`] |
 //! | the export of costs | [`infra::tokenprobe_export`] |
 //! | the cost from token usage and a price table | [`infra::usage_prices`] |
 //! | the definitions file, with `[[analysis]]` | [`infra::definitions`] |
@@ -140,8 +146,14 @@
 //! ```text
 //! runchart report  <RECORDS>... [options] [--by <KEY> [--min-units <N>]]
 //! runchart chart   <RECORDS>... [options] [--signals [--episode-gap <N>]]
+//!                                         [--events <FILE> [--event-window <SPAN>]]
+//! runchart chart   <RECORDS>... [options] --metric <ID> [--param <KEY=VALUE>]...
+//!                                         [--baseline-until <MOMENT|DATE> | --baseline-first <N>]
+//!                                         [--signals ...] [--events <FILE> ...]
 //! runchart compare <RECORDS>... [options] [--experiment <NAME>]
 //! runchart compare <RECORDS>... [options] --by <KEY> --reference <VALUE> --other <VALUE> --metric <ID> [--cost <ID>]
+//! runchart compare <RECORDS>... [options] --metric <ID> [--cost <ID>]
+//!                                         (--around <NAME> --events <FILE> | --split-at <MOMENT|DATE>)...
 //! runchart analyse <RECORDS>... [options] [--compact]
 //! runchart analyse <RECORDS>... [options] --method <NAME> --metric <ID> [--param <KEY=VALUE>]...
 //!                                         [--by <KEY> --reference <VALUE> --other <VALUE>] [--compact]
@@ -179,8 +191,11 @@
 //! `--until` keep or leave out all its trials. The keys `@day`, `@week` and
 //! `@month` are derived from that time and can be used wherever a condition
 //! key is: `--where`, `--by` of `report`, `compare` and `analyse`, the `keys`
-//! of `by-factor`, `value-by-factor` and `by-reason`, the condition of an
-//! experiment. A
+//! of `by-factor`, `value-by-factor` and `by-reason`, the `period` of a p
+//! chart. They are not the condition of an experiment: groups that are
+//! periods came one after the other and were not assigned, so the
+//! definitions are refused with the reason; compare two periods with
+//! `compare --by @month`, as groups split after the fact. A
 //! record that holds a condition starting with `@` is reported as unread.
 //!
 //! `--judged` and `--reason` select the units by what a lens judged, so the
@@ -222,19 +237,64 @@
 //!   chart: every point to look at), and the episodes: signals with fewer
 //!   than `--episode-gap` points (20 by default) between them are one
 //!   episode, given by its first, its last and how many. Without the flag
-//!   the output is as before.
+//!   the output is as before. Every chart states its baseline (`baseline:
+//!   N points, from … to …; centre …`), and a CUSUM gives beside its count
+//!   of signals the count of false signals expected at its average run
+//!   length and whether the count is within it. A CUSUM of a rate watches
+//!   a rise of the rate of failure, a fall (`side = "lower"`), or both
+//!   (`side = "both"`), each side with its own statistic and signals; a
+//!   rate over periods of unequal size is charted with `period = "@day"`
+//!   (`@week`, `@month`), a p chart whose limits are each period's own
+//!   ([`domain::chart`]); a p chart whose baseline holds only good units (or
+//!   only bad ones) has no variation and cannot be charted, and says that a
+//!   longer baseline is needed. `chart --metric <ID>` draws the default chart of
+//!   one metric without a definitions file (the CUSUM of the upper side for
+//!   a rate, XmR for a value): `--param` sets what a definition would set
+//!   (`p1=0.4`, `side=both`, `period=@week`, `scale=log`), and the baseline
+//!   is `--baseline-first <N>` (the first N points, of a p chart periods) or
+//!   `--baseline-until <MOMENT|DATE>`: the units strictly before the moment,
+//!   as `--until` reads it (a unit at the moment is looked at; of a p chart,
+//!   the periods that end at or before the moment), the one reading of a
+//!   moment that a `reference = { until = … }` of the definitions file has
+//!   too. By default the baseline is the first 100 points of a CUSUM, 20 of
+//!   XmR or 4 periods of a p chart, or half the series when it holds fewer
+//!   than twice as many, never under what the method needs (20 points for a
+//!   CUSUM that takes `p0` from the baseline, 8 for XmR, one period for a p
+//!   chart); the line `baseline:` then adds `shortened from 100 to 37: the
+//!   series has 74 points; fix it with --baseline-first`, because such a
+//!   baseline moves as records are added, and a series too short for half of
+//!   it to reach that floor is too short to chart, with a line naming
+//!   `--baseline-first` ([`domain::chart`]). A chart of the definitions file
+//!   always declares its baseline. The same chart written in a definitions
+//!   file prints the same. `--events <FILE>`
+//!   lists the events of an events file ([`infra::events`]) in each chart's
+//!   series and, for its first signal (and with `--signals` each signal and
+//!   episode), those within `--event-window` (7 days by default) before it.
 //! - `compare` prints the defined experiments (all, or the one named), each
 //!   with its figures and, once both groups reached the declared count, its
-//!   verdict. With `--by` it compares two groups split after the fact on one
-//!   metric, and gives figures and no verdict; `--cost <ID>` (only with
-//!   `--by`) names a value metric whose ratio of medians and change of the
+//!   verdict. An experiment whose two groups do not overlap in time at all
+//!   is printed with the time of each group, a note, and no verdict: one
+//!   group came after the other. With `--by` it compares two groups split after the fact on one
+//!   metric, and gives figures and no verdict; `--cost <ID>` (with `--by`,
+//!   `--around` or `--split-at`) names a value metric whose ratio of medians and change of the
 //!   mean between the groups are shown beside the difference, each named,
 //!   read over the units of each group that have both a verdict and the
 //!   cost (as `utility` and `bootstrap-change` read them), and a line says
 //!   how many units of each group that is. An experiment names its cost in
 //!   the definitions file instead ([`infra::definitions`]). `--by @month
 //!   --reference 2026-11 --other 2026-12` compares two periods as two
-//!   groups split after the fact.
+//!   groups split after the fact. A line says how many units of each group
+//!   were judged and carry no cost, and how many of those were bad; when
+//!   they are every bad unit of a group, or move its rate by more than 5
+//!   points, a line says the change of the cost does not stand for the
+//!   group. `--around <NAME>` (with `--events`) reads the units before an
+//!   event against the units from it on, and `--split-at <MOMENT|DATE>` the
+//!   same at a moment given as it is: one reading a moment, each with the
+//!   units and the time of each side, figures and no verdict. The split is
+//!   the one `--until` and `--since` of the moment make, so `--around` gives
+//!   the figures of the same split written with dates; it is a before/after
+//!   reading of records split after the fact, not an experiment, and the
+//!   output says so.
 //! - `analyse` runs the `[[analysis]]` tables of the definitions file, each a
 //!   method with its parameters on a metric or an experiment
 //!   ([`infra::definitions`] has the form, with one example of each input
@@ -325,7 +385,7 @@
 //!   because the statistic is discrete; the value reached is printed.
 //! - After a signal a chart goes on with the same limits; the count of
 //!   signals over a long series includes the false signals its limits
-//!   allow.
+//!   allow, and the output gives the count expected by chance beside it.
 //! - An experiment has two groups.
 //! - A breakdown by factor or by reason splits the units after the fact: a
 //!   difference between its rows says nothing about cause.
@@ -351,7 +411,26 @@
 //!   units into one row.
 //! - `bootstrap-change`, `utility` and the cost lines of `compare` read a
 //!   rate and a value over the units that have both, and say how many units
-//!   of each group were left out.
+//!   of each group were left out and how many of those were bad. When the
+//!   units left out are every bad unit of a group, or move its rate by more
+//!   than the margin (`left_out_margin`, 0.05 by default; `compare` reads
+//!   its cost with the default), the evidence is not representative and
+//!   there is no conclusion ([`domain::compare`]).
+//! - The expected count of false signals of a CUSUM is the points looked
+//!   at over its average run length (exact for a long series, at most about
+//!   one signal over for a short one), read against a Poisson quantile at
+//!   99%; signals that follow one shift closely are not independent, which
+//!   the reading does not model.
+//! - A p chart uses the normal approximation of the binomial (three-sigma
+//!   limits clipped to 0 and 1); for a period of few units it is rough, and
+//!   `min_units` (20 by default) leaves such a period unjudged.
+//! - An events file is read whole: one event not of the form refuses it.
+//!   An event's scope narrows a before/after reading to the units of its
+//!   condition; a chart lists the event with its scope and does not narrow
+//!   its units.
+//! - Two groups of an experiment that overlap in time by a single unit are
+//!   read as assigned; only groups that do not overlap at all lose the
+//!   verdict.
 //! - The period of a unit is the time of its latest trial in the slice, not
 //!   the time of its verdict; a unit whose trials span two days is in the
 //!   day of its last one. The offset from UTC is fixed for the whole run: no

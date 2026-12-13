@@ -63,7 +63,63 @@
 //!   error stream add `(of them r the same trial again, c another trial
 //!   under a used id)`, and `input` gains `repeated_trials` and
 //!   `conflicting_trials`; both keys are left out when 0, so an input
-//!   without such lines prints as before.
+//!   without such lines prints as before;
+//! - every chart prints a line `baseline: N points, from <first> to <last>;
+//!   centre <c>` (the window of its reference and the centre it gave: `p0`
+//!   of a CUSUM, the centre line of XmR, the pooled share of a p chart), and
+//!   its JSON row gains `baseline` (`points`, `first`, `last`, `centre`). A
+//!   default baseline shortened to half the series adds to the line `;
+//!   shortened from <count> to <N>: the series has <n> points; fix it with
+//!   --baseline-first`, and `baseline` gains `shortened_from` (left out
+//!   otherwise); a chart too short for half its series to reach the floor of
+//!   its method adds to its state `; the default baseline is half the series
+//!   and needs at least <f> points: give one with --baseline-first`;
+//! - a rate chart prints, before its line of signals, `false signals
+//!   expected by chance at the average run length reached: e in n points
+//!   looked at, at most m at 99%; c counted: within what chance gives` (or
+//!   `more than chance gives`), and its JSON row gains `false_signals`
+//!   (`points`, `expected`, `at_most`, `count`, `reading` `within` or
+//!   `above`) and `sides`, one entry a side watched (`design` with its
+//!   `side`, `statistic`, `signals`, `end_statistic`, `false_signals`). A
+//!   chart of the lower side prints `lower Bernoulli CUSUM (a fall of the
+//!   rate of failure, p1 below p0)`, and its signals the rule
+//!   `lower_above_limit`; a chart of both sides adds a line for each side
+//!   with its own signals. `statistic`, `design` and `signals.end_statistic`
+//!   stay those of the first side watched, so a chart of the upper side
+//!   reads as before;
+//! - a p chart (JSON `kind` `period`, `method` `p_chart`) prints its
+//!   period, its limits rule, its baseline and one line a period (`key:
+//!   good/units  rate r  limits [l, u]: within`, `SIGNAL above its upper
+//!   limit`, `SIGNAL below its lower limit`, `not judged (too few units)` or
+//!   `reference`); its points are periods (`period N looked at`);
+//! - with `--events`, each chart prints `events in the series: …` and, when
+//!   it signalled, `events within <distance> before the first signal: …`
+//!   (of a value chart: the first point to look at); with `--signals` too,
+//!   each signal and episode of the listing is followed by `events within
+//!   <distance> before it: …`. Its JSON row gains `events`. Without
+//!   `--events` nothing changes;
+//! - a comparison with costs prints `units judged left out for want of the
+//!   cost: <reference> n units, b of them bad; <other> …` and, for a group
+//!   the rule of the units left out finds a problem in, `the change of the
+//!   cost does not stand for the group: <reason>`; its JSON row gains
+//!   `cost_units.*.left_out`, `cost_units.*.left_out_bad` and
+//!   `cost_problems` (left out when there is none);
+//! - an experiment whose groups do not overlap in time is printed with its
+//!   figures, the time range of each group and a note, and no verdict; its
+//!   JSON row has the assignment `apart_in_time`, the state `not_judged` and
+//!   `time_ranges`;
+//! - a finding whose units leave out units in a way that can change the
+//!   answer has the evidence `not representative: <reason>; no conclusion`
+//!   (JSON `unrepresentative`, with `reason`).
+//!
+//! `compare --around` and `compare --split-at` print a before/after reading
+//! a moment, in the envelope of `compare` with rows of their own form: the
+//! moment (`point`, `kind` `event` with the event's `name`, `at`, `note` and
+//! `scope`, or `moment`), the assignment `after_the_fact`, and `before` and
+//! `after` each with its `estimate` and the `first` and `last` moment of its
+//! units, then the difference and the cost as a comparison has them. Its
+//! text says on every reading that the records were split after the fact at
+//! a moment, not an experiment, and gives no verdict.
 //!
 //! `agree` prints in the envelope of the other commands (`command`
 //! `agree`) one row: the two lenses under `lenses` (`first`, `second`),
@@ -132,19 +188,26 @@ use serde::Serialize;
 
 use super::time;
 use crate::app::usecase::{
-    AgreementReport, AnalysisReport, AnalysisRow, ByReport, ChartReport, CompareKind,
-    CompareReport, CompareRow, Episodes, InputSummary, Report,
+    AgreementReport, AnalysisReport, AnalysisRow, BeforeAfterReport, BeforeAfterRow, ByReport,
+    ChartReport, CompareKind, CompareReport, CompareRow, Episodes, InputSummary, Report, RowEvents,
+    SplitPoint,
 };
+use crate::domain::analysis::classic::chance_words;
 use crate::domain::analysis::{Evidence, Finding, Labelled, Method, Quantity, Unit};
 use crate::domain::chart::{
-    AtEnd, Chart, CusumDesign, Episode, Raised, RateChart, RateRule, RateState, Scale, SignalPoint,
-    Signals, ValueChart, ValueRule, ValueState, XmrLimits,
+    AtEnd, Chart, CusumDesign, DefaultBaseline, Episode, FalseSignals, PChart, PeriodRow,
+    PeriodStanding, Raised, RateChart, RateRule, RateState, Scale, Side, SideChart, SignalPoint,
+    Signals, ValueChart, ValueRule, ValueState, Watch, XmrLimits,
 };
-use crate::domain::compare::{CostUnits, Difference, ExperimentState, Outcome};
+use crate::domain::compare::{
+    APART_IN_TIME, Comparison, CostUnits, Difference, ExperimentState, LeftOutProblem, Outcome,
+};
 use crate::domain::definitions::{Drawn, Target};
 use crate::domain::estimate::{Interval, RateEstimate, Standing};
+use crate::domain::event::{Distance, Event};
 use crate::domain::group::Group;
 use crate::domain::metric::{Counts, Figure, Measurement};
+use crate::domain::period::TimeRange;
 use crate::domain::slice::Judged;
 
 /// The version of the JSON form.
@@ -419,16 +482,17 @@ fn signals_text<R: Copy>(
     rule_text: fn(R) -> &'static str,
     in_signal: &str,
     end_statistic: Option<f64>,
+    point: fn(&SignalPoint) -> String,
 ) -> String {
     let latest = signals.latest.as_ref().map_or_else(String::new, |raised| {
-        format!(", latest at {}", point_text(&raised.point))
+        format!(", latest at {}", point(&raised.point))
     });
     let at_end = match (&signals.at_end, end_statistic) {
         (AtEnd::InControl, None) => "in control".to_owned(),
         (AtEnd::InControl, Some(statistic)) => format!("in control, statistic {statistic:.3}"),
         (AtEnd::InSignal(raised), _) => format!(
             "{in_signal} at {}: {}",
-            point_text(&raised.point),
+            point(&raised.point),
             rule_text(raised.rule)
         ),
     };
@@ -438,30 +502,248 @@ fn signals_text<R: Copy>(
     )
 }
 
+/// A span of time: `from <first> to <last>`.
+fn range_text(range: TimeRange) -> String {
+    format!(
+        "from {} to {}",
+        time::format(range.first()),
+        time::format(range.last())
+    )
+}
+
+/// The default baseline as it was fitted, when it was shortened to half the
+/// series (and not refused); `None` otherwise.
+fn shortened(fitted: Option<DefaultBaseline>) -> Option<DefaultBaseline> {
+    fitted.filter(|fitted| fitted.shortened() && !fitted.refused())
+}
+
+/// The line of the baseline of a chart: the window it covers and the
+/// centre it gave, and, for a default baseline shortened to half the
+/// series, by how much, why, and how to fix it.
+fn baseline_text(
+    points: usize,
+    noun: &str,
+    range: Option<TimeRange>,
+    centre: &str,
+    fitted: Option<DefaultBaseline>,
+) -> String {
+    let window = match range {
+        Some(range) => format!("{points} {noun}, {}", range_text(range)),
+        None => format!("no {noun}"),
+    };
+    let note = shortened(fitted).map_or_else(String::new, |fitted| {
+        format!(
+            "; shortened from {} to {}: the series has {} {noun}; fix it with --baseline-first",
+            fitted.count(),
+            fitted.used(),
+            fitted.series()
+        )
+    });
+    format!("\n    baseline: {window}; centre {centre}{note}")
+}
+
+/// What a default baseline adds to the state of a chart too short for it:
+/// the floor half the series did not reach, and how to give a baseline.
+fn refused_text(fitted: Option<DefaultBaseline>, noun: &str) -> String {
+    match fitted {
+        Some(fitted) if fitted.refused() => format!(
+            "; the default baseline is half the series and needs at least {} {noun}: give one with --baseline-first",
+            fitted.floor()
+        ),
+        _ => String::new(),
+    }
+}
+
+/// The line of the count of signals read against chance.
+fn chance_text(false_signals: &FalseSignals) -> String {
+    format!(
+        "\n    false signals expected by chance at the average run length reached: {:.3} in {} points looked at, at most {} at 99%; {} counted: {}",
+        false_signals.expected(),
+        false_signals.points(),
+        false_signals.at_most(),
+        false_signals.count(),
+        chance_words(false_signals.reading())
+    )
+}
+
+/// The line of one side's design and statistic. The upper side keeps the
+/// wording of a chart that watched one side only.
+fn side_text(side: &SideChart) -> String {
+    let name = match side.design.side {
+        Side::Upper => "Bernoulli CUSUM of the rate of failure",
+        Side::Lower => "lower Bernoulli CUSUM (a fall of the rate of failure, p1 below p0)",
+    };
+    format!(
+        "\n    {name}: {}; statistic {:.3}",
+        design_text(&side.design),
+        side.statistic
+    )
+}
+
+/// The line of a side's own signals, for a chart that watches both.
+fn side_signals_text(side: &SideChart) -> String {
+    let signals = side.signals.as_ref().map_or(0, |signals| signals.count);
+    let end = side.end_statistic.map_or_else(String::new, |statistic| {
+        format!(", statistic at the end {statistic:.3}")
+    });
+    let chance = side
+        .false_signals
+        .as_ref()
+        .map_or_else(String::new, |found| {
+            format!(
+                ", {:.3} expected by chance (at most {}): {}",
+                found.expected(),
+                found.at_most(),
+                chance_words(found.reading())
+            )
+        });
+    format!(
+        "\n    {} side: signals {signals}{end}{chance}",
+        side.design.side.name()
+    )
+}
+
 fn rate_chart_text(chart: &RateChart) -> String {
-    let state = match &chart.state {
+    let state = match chart.state() {
         RateState::InControl => format!(
             "in control. Nothing calls for action. ({} points looked at after a reference of {})",
-            chart.looked_at, chart.reference_points
+            chart.looked_at(),
+            chart.reference_points()
         ),
         RateState::Signal { point, rule } => {
             format!("SIGNAL at {}: {}", point_text(point), rule.words())
         }
-        RateState::TooShort { have, need } => too_short_text(*have, *need),
+        RateState::TooShort { have, need } => format!(
+            "{}{}",
+            too_short_text(*have, *need),
+            refused_text(chart.default_baseline(), "points")
+        ),
         RateState::ReferenceTooShort { have, need } => reference_too_short_text(*have, *need),
     };
-    let text = match &chart.design {
-        Some(design) => format!(
-            "{state}\n    Bernoulli CUSUM of the rate of failure: {}; statistic {:.3}",
-            design_text(design),
-            chart.statistic
+    let mut text = state;
+    let mut end_statistic = None;
+    if let Some(sides) = chart.sides() {
+        for (_, side) in sides.sides() {
+            text.push_str(&side_text(side));
+        }
+        match sides {
+            Watch::Both { upper, lower } => {
+                if upper.signals.is_some() {
+                    text.push_str(&side_signals_text(upper));
+                    text.push_str(&side_signals_text(lower));
+                }
+            }
+            Watch::Upper(side) | Watch::Lower(side) => end_statistic = side.end_statistic,
+        }
+        let p0 = sides.first().design.p0;
+        text.push_str(&baseline_text(
+            chart.reference_points(),
+            "points",
+            chart.reference_range(),
+            &format!("p0 {p0:.3} (the rate of failure)"),
+            chart.default_baseline(),
+        ));
+    }
+    if let Some(false_signals) = chart.false_signals() {
+        text.push_str(&chance_text(false_signals));
+    }
+    match chart.signals() {
+        Some(signals) => format!(
+            "{text}{}",
+            signals_text(
+                signals,
+                RateRule::words,
+                RATE_AT_END,
+                end_statistic,
+                point_text
+            )
         ),
-        None => state,
+        None => text,
+    }
+}
+
+/// A point of a p chart: a period.
+fn period_point_text(point: &SignalPoint) -> String {
+    format!(
+        "period {} looked at (its last unit {}, {})",
+        point.number,
+        point.unit,
+        time::format(point.at)
+    )
+}
+
+fn standing_words(standing: PeriodStanding) -> &'static str {
+    match standing {
+        PeriodStanding::Reference => "reference",
+        PeriodStanding::NotJudged => "not judged (too few units)",
+        PeriodStanding::Within => "within",
+        PeriodStanding::Above => "SIGNAL above its upper limit",
+        PeriodStanding::Below => "SIGNAL below its lower limit",
+    }
+}
+
+fn period_row_text(row: &PeriodRow) -> String {
+    let limits = row.limits.map_or_else(
+        || "limits -".to_owned(),
+        |limits| format!("limits [{:.3}, {:.3}]", limits.lower(), limits.upper()),
+    );
+    format!(
+        "\n    {}: {}/{}  rate {:.3}  {limits}: {}",
+        row.key,
+        row.good,
+        row.units,
+        row.rate(),
+        standing_words(row.standing)
+    )
+}
+
+fn period_chart_text(chart: &PChart) -> String {
+    let period = chart.spec.period().name();
+    let state = match &chart.state {
+        RateState::InControl => format!(
+            "in control. Nothing calls for action. ({} periods looked at after a reference of {})",
+            chart.looked_at, chart.reference_periods
+        ),
+        RateState::Signal { point, rule } => {
+            format!("SIGNAL at {}: {}", period_point_text(point), rule.words())
+        }
+        RateState::TooShort { have, need } => format!(
+            "too short to chart: it has {have} periods and needs {need}{}",
+            refused_text(chart.default_baseline, "periods")
+        ),
+        RateState::ReferenceTooShort { have, need } => format!(
+            "the reference periods hold {have} units and need {need}; change the period in the definition"
+        ),
     };
+    let mut text = format!(
+        "{state}\n    p chart of the share judged good by {period} (read at {}): limits of a period of n units p ± 3 sqrt(p (1 - p) / n), clipped to [0, 1]; a period of fewer than {} units is not judged",
+        chart.offset,
+        chart.spec.min_units()
+    );
+    let centre = chart.centre.map_or_else(
+        || "-".to_owned(),
+        |centre| format!("{centre:.3} (the share judged good)"),
+    );
+    text.push_str(&baseline_text(
+        chart.reference_periods,
+        "periods",
+        chart.reference_range,
+        &format!("{centre}, over {} units", chart.reference_units),
+        chart.default_baseline,
+    ));
+    for row in &chart.rows {
+        text.push_str(&period_row_text(row));
+    }
     match &chart.signals {
         Some(signals) => format!(
             "{text}{}",
-            signals_text(signals, RateRule::words, RATE_AT_END, chart.end_statistic)
+            signals_text(
+                signals,
+                RateRule::words,
+                RATE_AT_END,
+                None,
+                period_point_text
+            )
         ),
         None => text,
     }
@@ -478,29 +760,94 @@ fn value_chart_text(chart: &ValueChart) -> String {
             point_text(point),
             rule.words()
         ),
-        ValueState::TooShort { have, need } => too_short_text(*have, *need),
+        ValueState::TooShort { have, need } => format!(
+            "{}{}",
+            too_short_text(*have, *need),
+            refused_text(chart.default_baseline, "points")
+        ),
         ValueState::ReferenceTooShort { have, need } => reference_too_short_text(*have, *need),
     };
     let text = match &chart.limits {
         Some(limits) => format!(
-            "{state}\n    XmR{}: {}",
+            "{state}\n    XmR{}: {}{}",
             scale_text(chart),
-            limits_text(limits, chart.scale)
+            limits_text(limits, chart.scale),
+            baseline_text(
+                chart.reference_points,
+                "points",
+                chart.reference_range,
+                &format!("{:.3}", limits.centre),
+                chart.default_baseline,
+            )
         ),
         None => state,
     };
     match &chart.signals {
         Some(signals) => format!(
             "{text}{}",
-            signals_text(signals, ValueRule::words, VALUE_AT_END, None)
+            signals_text(signals, ValueRule::words, VALUE_AT_END, None, point_text)
         ),
         None => text,
     }
 }
 
+/// An event in words: its name, its moment, and its scope and note when it
+/// has them.
+fn event_text(event: &Event) -> String {
+    let mut text = format!("{} ({}", event.name, time::format(event.at));
+    if let Some(scope) = &event.scope {
+        text.push_str(&format!(", only {scope}"));
+    }
+    if let Some(note) = &event.note {
+        text.push_str(&format!(": {note}"));
+    }
+    text.push(')');
+    text
+}
+
+/// A list of events on one line, or `none`.
+fn events_text(events: &[Event]) -> String {
+    if events.is_empty() {
+        return "none".to_owned();
+    }
+    events.iter().map(event_text).collect::<Vec<_>>().join("; ")
+}
+
+/// The lines of the events of a chart: those in its series and, when it
+/// signalled, those before its first signal.
+fn row_events_text(row: &Drawn, events: &RowEvents, distance: Distance) -> String {
+    let mut text = format!(
+        "    events in the series: {}\n",
+        events_text(&events.in_series)
+    );
+    // A value chart names its signals points to look at, here too.
+    let first = match &row.chart {
+        Ok(Chart::Rate(chart)) if matches!(chart.state(), RateState::Signal { .. }) => {
+            Some("signal")
+        }
+        Ok(Chart::Period(PChart {
+            state: RateState::Signal { .. },
+            ..
+        })) => Some("signal"),
+        Ok(Chart::Value(ValueChart {
+            state: ValueState::LookAt { .. },
+            ..
+        })) => Some("point to look at"),
+        _ => None,
+    };
+    if let Some(first) = first {
+        text.push_str(&format!(
+            "    events within {distance} before the first {first}: {}\n",
+            events_text(&events.before_first)
+        ));
+    }
+    text
+}
+
 fn chart_row_text(row: &Drawn) -> String {
     let body = match &row.chart {
         Ok(Chart::Rate(chart)) => rate_chart_text(chart),
+        Ok(Chart::Period(chart)) => period_chart_text(chart),
         Ok(Chart::Value(chart)) => value_chart_text(chart),
         Err(error) => format!("cannot be charted: {error}"),
     };
@@ -512,51 +859,130 @@ fn chart_row_text(row: &Drawn) -> String {
 const RATE_WORDS: (&str, &str) = ("signal", "signals");
 const VALUE_WORDS: (&str, &str) = ("point to look at", "points to look at");
 
+/// The events listed under one signal or episode of a listing: within the
+/// distance before it.
+type Beside<'a> = Option<(&'a [Vec<Event>], Distance)>;
+
+/// The line of the events before one signal or episode of a listing, or
+/// nothing when no events were given.
+fn beside_text(beside: Beside<'_>, index: usize) -> String {
+    match beside {
+        Some((lists, distance)) => {
+            let found = lists.get(index).map_or(&[][..], Vec::as_slice);
+            format!(
+                "      events within {distance} before it: {}\n",
+                events_text(found)
+            )
+        }
+        None => String::new(),
+    }
+}
+
+/// How a listing names its points and its signals.
+struct ListingWords {
+    /// One signal and many: `signal`/`signals`, or `point to look at`.
+    names: (&'static str, &'static str),
+    /// A point of the chart: a point looked at, or a period.
+    point: fn(&SignalPoint) -> String,
+    /// What lies between two signals: `points` or `periods`.
+    between: &'static str,
+}
+
 /// The list of a chart's signals, one a line, then its episodes, one a
-/// line, in the chart's own words.
+/// line, in the chart's own words, each with the events before it when
+/// events were given.
 fn listing_text<R: Copy>(
     signals: &Signals<R>,
     episodes: &[Episode<R>],
     gap: usize,
     rule_text: fn(R) -> &'static str,
-    (one, many): (&str, &str),
+    words: &ListingWords,
+    (before_signals, before_episodes): (Beside<'_>, Beside<'_>),
 ) -> String {
+    let (one, many) = words.names;
     let mut text = String::new();
     for (index, raised) in signals.list.iter().enumerate() {
         text.push_str(&format!(
             "    {one} {}: {}: {}\n",
             index + 1,
-            point_text(&raised.point),
+            (words.point)(&raised.point),
             rule_text(raised.rule)
         ));
+        text.push_str(&beside_text(before_signals, index));
     }
     text.push_str(&format!(
-        "    episodes of {many} fewer than {gap} points apart: {}\n",
+        "    episodes of {many} fewer than {gap} {} apart: {}\n",
+        words.between,
         episodes.len()
     ));
     for (index, episode) in episodes.iter().enumerate() {
         text.push_str(&format!(
             "    episode {}: from {} to {}, {} {many}\n",
             index + 1,
-            point_text(&episode.first.point),
-            point_text(&episode.last.point),
+            (words.point)(&episode.first.point),
+            (words.point)(&episode.last.point),
             episode.count
         ));
+        text.push_str(&beside_text(before_episodes, index));
     }
     text
 }
 
+const RATE_LISTING: ListingWords = ListingWords {
+    names: RATE_WORDS,
+    point: point_text,
+    between: "points",
+};
+const PERIOD_LISTING: ListingWords = ListingWords {
+    names: RATE_WORDS,
+    point: period_point_text,
+    between: "periods",
+};
+const VALUE_LISTING: ListingWords = ListingWords {
+    names: VALUE_WORDS,
+    point: point_text,
+    between: "points",
+};
+
 /// The listing of one row, when its chart was drawn.
-fn row_listing_text(row: &Drawn, episodes: Option<&Episodes>, gap: usize) -> String {
+fn row_listing_text(
+    row: &Drawn,
+    episodes: Option<&Episodes>,
+    gap: usize,
+    events: Option<(&RowEvents, Distance)>,
+) -> String {
+    let beside = (
+        events.map(|(found, distance)| (found.before_signals.as_slice(), distance)),
+        events.map(|(found, distance)| (found.before_episodes.as_slice(), distance)),
+    );
     match (&row.chart, episodes) {
         (Ok(Chart::Rate(chart)), Some(Episodes::Rate(found))) => {
+            chart.signals().map_or_else(String::new, |signals| {
+                listing_text(signals, found, gap, RateRule::words, &RATE_LISTING, beside)
+            })
+        }
+        (Ok(Chart::Period(chart)), Some(Episodes::Rate(found))) => {
             chart.signals.as_ref().map_or_else(String::new, |signals| {
-                listing_text(signals, found, gap, RateRule::words, RATE_WORDS)
+                listing_text(
+                    signals,
+                    found,
+                    gap,
+                    RateRule::words,
+                    &PERIOD_LISTING,
+                    beside,
+                )
             })
         }
         (Ok(Chart::Value(chart)), Some(Episodes::Value(found))) => {
             chart.signals.as_ref().map_or_else(String::new, |signals| {
-                listing_text(signals, found, gap, ValueRule::words, VALUE_WORDS)
+                listing_text(
+                    signals,
+                    found,
+                    gap,
+                    ValueRule::words,
+                    &VALUE_LISTING,
+                    beside,
+                )
             })
         }
         _ => String::new(),
@@ -565,7 +991,9 @@ fn row_listing_text(row: &Drawn, episodes: Option<&Episodes>, gap: usize) -> Str
 
 /// A chart report as text. Every chart has a line of its own with its state.
 /// With the listing (`--signals`), each drawn chart is followed by every
-/// signal and its episodes.
+/// signal and its episodes. With events (`--events`), each chart is
+/// followed by the events in its series and those before its first signal,
+/// and each signal and episode of the listing by the events before it.
 #[must_use]
 pub fn chart_text(report: &ChartReport) -> String {
     let mut text = header(&report.slice, &report.input);
@@ -574,9 +1002,16 @@ pub fn chart_text(report: &ChartReport) -> String {
     }
     for (index, row) in report.rows.iter().enumerate() {
         text.push_str(&chart_row_text(row));
+        let events = report
+            .events
+            .as_ref()
+            .and_then(|events| events.rows.get(index).map(|found| (found, events.distance)));
+        if let Some((found, distance)) = events {
+            text.push_str(&row_events_text(row, found, distance));
+        }
         if let Some(listing) = &report.listing {
             let episodes = listing.episodes.get(index).and_then(Option::as_ref);
-            text.push_str(&row_listing_text(row, episodes, listing.gap));
+            text.push_str(&row_listing_text(row, episodes, listing.gap, events));
         }
     }
     text
@@ -585,10 +1020,66 @@ pub fn chart_text(report: &ChartReport) -> String {
 fn kind_text(kind: &CompareKind) -> &'static str {
     match kind {
         CompareKind::Experiment { .. } => "groups assigned by the experiment",
+        CompareKind::ApartInTime { .. } => {
+            "the groups of the experiment do not overlap in time: read as groups split after the fact"
+        }
         CompareKind::AfterTheFact => {
             "groups split after the fact: a difference here says nothing about cause"
         }
     }
+}
+
+/// The lines of the cost of a comparison: the ratio of the medians, the
+/// change of the mean, the units each rests on, the units left out for want
+/// of the cost, and what the rule of the units left out says.
+fn cost_lines_text(comparison: &Comparison, reference: &str, other: &str) -> String {
+    let mut text = String::new();
+    if let Some(ratio) = comparison.cost_ratio() {
+        text.push_str(&format!(
+            "    median cost ({other} / {reference}): {ratio:.3}\n"
+        ));
+    }
+    if let Some(change) = comparison.cost_mean_change() {
+        text.push_str(&format!(
+            "    change of the mean cost ({other} against {reference}): {}\n",
+            scalar_text(change, Unit::Percent)
+        ));
+    }
+    if let Some((reference_units, other_units)) = comparison.cost_units() {
+        let group = |name: &str, units: CostUnits| {
+            format!(
+                "{name} {} of {} judged and {} carrying the cost",
+                units.with_both, units.judged, units.carrying
+            )
+        };
+        text.push_str(&format!(
+            "    cost over the units with both a verdict and the cost: {}; {}\n",
+            group(reference, reference_units),
+            group(other, other_units)
+        ));
+        let left = |name: &str, units: CostUnits| {
+            format!(
+                "{name} {} units, {} of them bad",
+                units.left_out, units.left_out_bad
+            )
+        };
+        text.push_str(&format!(
+            "    units judged left out for want of the cost: {}; {}\n",
+            left(reference, reference_units),
+            left(other, other_units)
+        ));
+    }
+    if let Some((reference_problem, other_problem)) = comparison.cost_problems() {
+        for (name, problem) in [(reference, reference_problem), (other, other_problem)] {
+            if let Some(problem) = problem {
+                text.push_str(&format!(
+                    "    the change of the cost does not stand for the group: {}\n",
+                    problem.words(name)
+                ));
+            }
+        }
+    }
+    text
 }
 
 fn outcome_text(outcome: Outcome) -> &'static str {
@@ -613,7 +1104,9 @@ fn group_text(name: &str, estimate: &RateEstimate) -> String {
 
 fn compare_row_text(row: &CompareRow) -> String {
     let title = match &row.kind {
-        CompareKind::Experiment { name, .. } => format!("experiment {name}"),
+        CompareKind::Experiment { name, .. } | CompareKind::ApartInTime { name, .. } => {
+            format!("experiment {name}")
+        }
         CompareKind::AfterTheFact => "comparison".to_owned(),
     };
     let mut text = format!(
@@ -640,33 +1133,11 @@ fn compare_row_text(row: &CompareRow) -> String {
         )),
         None => text.push_str("    difference: -  (a group has nothing counted)\n"),
     }
-    if let Some(ratio) = row.comparison.cost_ratio() {
-        text.push_str(&format!(
-            "    median cost ({} / {}): {ratio:.3}\n",
-            row.split.other, row.split.reference
-        ));
-    }
-    if let Some(change) = row.comparison.cost_mean_change() {
-        text.push_str(&format!(
-            "    change of the mean cost ({} against {}): {}\n",
-            row.split.other,
-            row.split.reference,
-            scalar_text(change, Unit::Percent)
-        ));
-    }
-    if let Some((reference, other)) = row.comparison.cost_units() {
-        let group = |name: &str, units: CostUnits| {
-            format!(
-                "{name} {} of {} judged and {} carrying the cost",
-                units.with_both, units.judged, units.carrying
-            )
-        };
-        text.push_str(&format!(
-            "    cost over the units with both a verdict and the cost: {}; {}\n",
-            group(row.split.reference.as_str(), reference),
-            group(row.split.other.as_str(), other)
-        ));
-    }
+    text.push_str(&cost_lines_text(
+        &row.comparison,
+        &row.split.reference,
+        &row.split.other,
+    ));
     match &row.kind {
         CompareKind::Experiment {
             state:
@@ -685,7 +1156,75 @@ fn compare_row_text(row: &CompareRow) -> String {
         } => {
             text.push_str(&format!("    verdict: {}\n", outcome_text(*outcome)));
         }
+        CompareKind::ApartInTime {
+            reference, other, ..
+        } => {
+            text.push_str(&format!(
+                "    {}: {}; {}: {}\n    note: {APART_IN_TIME}\n",
+                row.split.reference,
+                range_text(*reference),
+                row.split.other,
+                range_text(*other)
+            ));
+        }
         CompareKind::AfterTheFact => {}
+    }
+    text
+}
+
+/// The heading of a before/after reading: the moment, what it is, and that
+/// the records were split after the fact.
+fn split_point_text(point: &SplitPoint) -> String {
+    match point {
+        SplitPoint::Event(event) => format!("the event {}", event_text(event)),
+        SplitPoint::Moment(at) => format!("the moment {}", time::format(*at)),
+    }
+}
+
+/// The words every before/after reading carries.
+const BEFORE_AFTER: &str = "records split after the fact at a moment, not an experiment: a difference here says nothing about cause";
+
+fn before_after_row_text(row: &BeforeAfterRow) -> String {
+    let at = time::format(row.point.at());
+    let window = |range: Option<TimeRange>| range.map_or_else(|| "no unit".to_owned(), range_text);
+    let mut text = format!(
+        "before/after {} on {}: the units from {at} on against the units before it ({BEFORE_AFTER})\n",
+        split_point_text(&row.point),
+        row.comparison.key()
+    );
+    let before = row.comparison.reference();
+    let after = row.comparison.other();
+    text.push_str(group_text("before", before).trim_end());
+    text.push_str(&format!(
+        "  ({} units, {})\n",
+        before.total,
+        window(row.before)
+    ));
+    text.push_str(group_text("from it on", after).trim_end());
+    text.push_str(&format!(
+        "  ({} units, {})\n",
+        after.total,
+        window(row.after)
+    ));
+    match row.comparison.difference() {
+        Some(difference) => text.push_str(&format!(
+            "    difference (from it on - before): {:+.3}  95% [{:+.3}, {:+.3}]\n",
+            difference.value, difference.lower, difference.upper
+        )),
+        None => text.push_str("    difference: -  (a side has nothing counted)\n"),
+    }
+    text.push_str(&cost_lines_text(&row.comparison, "before", "from it on"));
+    text
+}
+
+/// A before/after report as text: one reading a moment, each saying that
+/// the records were split after the fact, with the units and the time each
+/// side covers.
+#[must_use]
+pub fn before_after_text(report: &BeforeAfterReport) -> String {
+    let mut text = header(&report.slice, &report.input);
+    for row in &report.rows {
+        text.push_str(&before_after_row_text(row));
     }
     text
 }
@@ -785,6 +1324,9 @@ fn finding_state_text(finding: &Finding) -> Option<String> {
         (Evidence::TooFew { have, need }, _) => Some(format!(
             "too few: {have} of the {need} needed; no conclusion"
         )),
+        (Evidence::Unrepresentative(why), _) => {
+            Some(format!("not representative: {why}; no conclusion"))
+        }
         (Evidence::Enough, Some(conclusion)) => {
             Some(format!("{} ({})", conclusion.words, conclusion.code))
         }
@@ -1110,6 +1652,124 @@ struct ChartRowDto<'a> {
     counts: CountsDto,
     #[serde(flatten)]
     chart: DrawnDto,
+    /// The events beside the chart, with `--events` only; added to version
+    /// 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    events: Option<RowEventsDto<'a>>,
+}
+
+/// The events of one chart.
+#[derive(Serialize)]
+struct RowEventsDto<'a> {
+    /// How far before a signal an event is listed, as `7d`, `12h`, `30m`.
+    distance: String,
+    in_series: Vec<EventDto<'a>>,
+    before_first: Vec<EventDto<'a>>,
+    /// One list a signal of the chart, in its order.
+    before_signals: Vec<Vec<EventDto<'a>>>,
+    /// One list an episode of the listing, in its order; empty without
+    /// `--signals`.
+    before_episodes: Vec<Vec<EventDto<'a>>>,
+}
+
+#[derive(Serialize)]
+struct EventDto<'a> {
+    name: &'a str,
+    at: String,
+    note: Option<&'a str>,
+    scope: Option<ScopeDto<'a>>,
+}
+
+#[derive(Serialize)]
+struct ScopeDto<'a> {
+    key: &'a str,
+    value: &'a str,
+}
+
+/// The window of a chart's baseline and the centre it gave; added to
+/// version 1.
+#[derive(Serialize)]
+struct BaselineDto {
+    /// The reference points (for a p chart: periods).
+    points: usize,
+    /// The first and last moment of the reference; null for none.
+    first: Option<String>,
+    last: Option<String>,
+    /// `p0` of a CUSUM (a rate of failure), the centre line of XmR, the
+    /// pooled share judged good of a p chart; null when there is none.
+    centre: Option<f64>,
+    /// The count a default baseline asked for, when it was shortened to
+    /// half the series (`points` is the count it took); left out otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shortened_from: Option<usize>,
+}
+
+/// The count of signals read against chance; added to version 1.
+#[derive(Serialize)]
+struct FalseSignalsDto {
+    points: usize,
+    expected: f64,
+    at_most: u64,
+    count: usize,
+    reading: ChanceDto,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+enum ChanceDto {
+    Within,
+    Above,
+}
+
+/// One side of a rate chart; added to version 1.
+#[derive(Serialize)]
+struct SideDto {
+    design: DesignDto,
+    statistic: f64,
+    signals: Option<usize>,
+    end_statistic: Option<f64>,
+    false_signals: Option<FalseSignalsDto>,
+}
+
+#[derive(Serialize)]
+struct PChartDto {
+    method: MethodDto,
+    #[serde(flatten)]
+    state: RateStateDto,
+    period: &'static str,
+    utc_offset: String,
+    min_units: u64,
+    reference_units: u64,
+    baseline: BaselineDto,
+    looked_at: usize,
+    periods: Vec<PeriodDto>,
+    signals: Option<SignalsDto<RateRuleDto, RateAtEndDto>>,
+    /// Every signal, with `--signals` only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    signal_list: Option<Vec<RaisedDto<RateRuleDto>>>,
+    /// The episodes of the signals, with `--signals` only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    episodes: Option<EpisodesDto<RateRuleDto>>,
+}
+
+#[derive(Serialize)]
+struct PeriodDto {
+    key: String,
+    units: u64,
+    good: u64,
+    rate: f64,
+    limits: Option<[f64; 2]>,
+    standing: PeriodStandingDto,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+enum PeriodStandingDto {
+    Reference,
+    NotJudged,
+    Within,
+    Above,
+    Below,
 }
 
 #[derive(Serialize)]
@@ -1129,6 +1789,8 @@ enum CannotChartDto {
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum ChartDto {
     Rate(RateChartDto),
+    /// The p chart of a rate over periods; added to version 1.
+    Period(PChartDto),
     Value(ValueChartDto),
 }
 
@@ -1136,9 +1798,13 @@ enum ChartDto {
 #[serde(rename_all = "snake_case")]
 enum MethodDto {
     BernoulliCusum,
+    PChart,
     Xmr,
 }
 
+/// A rate chart. `statistic`, `design` and `signals.end_statistic` are of
+/// the first side watched (the upper side when it is watched), so a chart of
+/// one side reads as before; `sides` holds every side.
 #[derive(Serialize)]
 struct RateChartDto {
     method: MethodDto,
@@ -1148,6 +1814,11 @@ struct RateChartDto {
     looked_at: usize,
     statistic: f64,
     design: Option<DesignDto>,
+    /// Each side watched, the upper side first; added to version 1.
+    sides: Vec<SideDto>,
+    baseline: BaselineDto,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    false_signals: Option<FalseSignalsDto>,
     signals: Option<SignalsDto<RateRuleDto, RateAtEndDto>>,
     /// Every signal, with `--signals` only; added to version 1.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1225,10 +1896,16 @@ enum RateStateDto {
 #[serde(rename_all = "snake_case")]
 enum RateRuleDto {
     AboveLimit,
+    /// Added to version 1, with the two rules of a p chart.
+    LowerAboveLimit,
+    PeriodAbove,
+    PeriodBelow,
 }
 
 #[derive(Serialize)]
 struct DesignDto {
+    /// `upper` or `lower`; added to version 1.
+    side: &'static str,
     p0: f64,
     p1: f64,
     k: f64,
@@ -1244,6 +1921,7 @@ struct ValueChartDto {
     #[serde(flatten)]
     state: ValueStateDto,
     reference_points: usize,
+    baseline: BaselineDto,
     looked_at: usize,
     limits: Option<LimitsDto>,
     scale: ScaleDto,
@@ -1311,8 +1989,93 @@ struct CompareRowDto<'a> {
     /// verdict and the cost); left out without a cost. Added to version 1.
     #[serde(skip_serializing_if = "Option::is_none")]
     cost_units: Option<CostUnitsDto>,
+    /// What the rule of the units left out says of a group's cost, one
+    /// entry a group with a problem; left out when there is none. Added to
+    /// version 1.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    cost_problems: Vec<CostProblemDto<'a>>,
+    /// The time range of each group, for an experiment whose groups do not
+    /// overlap in time; added to version 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    time_ranges: Option<TimeRangesDto>,
     #[serde(flatten)]
     state: CompareStateDto,
+}
+
+#[derive(Serialize)]
+struct CostProblemDto<'a> {
+    group: &'a str,
+    #[serde(flatten)]
+    problem: LeftOutProblemDto,
+    words: String,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "problem", rename_all = "snake_case")]
+enum LeftOutProblemDto {
+    EveryBadLeftOut {
+        bad: u64,
+    },
+    RateShifted {
+        judged_rate: f64,
+        with_both_rate: f64,
+        margin: f64,
+    },
+}
+
+fn left_out_problem_dto(problem: LeftOutProblem) -> LeftOutProblemDto {
+    match problem {
+        LeftOutProblem::EveryBadLeftOut { bad } => LeftOutProblemDto::EveryBadLeftOut { bad },
+        LeftOutProblem::RateShifted {
+            judged_rate,
+            with_both_rate,
+            margin,
+        } => LeftOutProblemDto::RateShifted {
+            judged_rate,
+            with_both_rate,
+            margin,
+        },
+    }
+}
+
+/// The problems of the cost of a comparison, the reference group first.
+fn cost_problems_dto<'a>(
+    comparison: &Comparison,
+    reference: &'a str,
+    other: &'a str,
+) -> Vec<CostProblemDto<'a>> {
+    let Some((reference_problem, other_problem)) = comparison.cost_problems() else {
+        return Vec::new();
+    };
+    [(reference, reference_problem), (other, other_problem)]
+        .into_iter()
+        .filter_map(|(group, problem)| {
+            problem.map(|problem| CostProblemDto {
+                group,
+                problem: left_out_problem_dto(problem),
+                words: problem.words(group),
+            })
+        })
+        .collect()
+}
+
+#[derive(Serialize)]
+struct TimeRangesDto {
+    reference: RangeDto,
+    other: RangeDto,
+}
+
+#[derive(Serialize)]
+struct RangeDto {
+    first: String,
+    last: String,
+}
+
+fn range_dto(range: TimeRange) -> RangeDto {
+    RangeDto {
+        first: time::format(range.first()),
+        last: time::format(range.last()),
+    }
 }
 
 #[derive(Serialize)]
@@ -1326,6 +2089,10 @@ struct GroupCostUnitsDto {
     judged: u64,
     carrying: u64,
     with_both: u64,
+    /// The units judged that carry no cost, and the bad ones among them;
+    /// added to version 1.
+    left_out: u64,
+    left_out_bad: u64,
 }
 
 fn group_cost_units_dto(units: CostUnits) -> GroupCostUnitsDto {
@@ -1333,6 +2100,8 @@ fn group_cost_units_dto(units: CostUnits) -> GroupCostUnitsDto {
         judged: units.judged,
         carrying: units.carrying,
         with_both: units.with_both,
+        left_out: units.left_out,
+        left_out_bad: units.left_out_bad,
     }
 }
 
@@ -1340,6 +2109,9 @@ fn group_cost_units_dto(units: CostUnits) -> GroupCostUnitsDto {
 #[serde(rename_all = "snake_case")]
 enum AssignmentDto {
     Experiment,
+    /// The groups of an experiment that do not overlap in time; added to
+    /// version 1.
+    ApartInTime,
     AfterTheFact,
 }
 
@@ -1569,6 +2341,132 @@ fn point_dto(point: &SignalPoint) -> PointDto {
 fn rate_rule_dto(rule: RateRule) -> RateRuleDto {
     match rule {
         RateRule::AboveLimit => RateRuleDto::AboveLimit,
+        RateRule::LowerAboveLimit => RateRuleDto::LowerAboveLimit,
+        RateRule::PeriodAbove => RateRuleDto::PeriodAbove,
+        RateRule::PeriodBelow => RateRuleDto::PeriodBelow,
+    }
+}
+
+fn baseline_dto(
+    points: usize,
+    range: Option<TimeRange>,
+    centre: Option<f64>,
+    fitted: Option<DefaultBaseline>,
+) -> BaselineDto {
+    BaselineDto {
+        points,
+        first: range.map(|range| time::format(range.first())),
+        last: range.map(|range| time::format(range.last())),
+        centre,
+        shortened_from: shortened(fitted).map(|fitted| fitted.count()),
+    }
+}
+
+fn false_signals_dto(found: &FalseSignals) -> FalseSignalsDto {
+    FalseSignalsDto {
+        points: found.points(),
+        expected: found.expected(),
+        at_most: found.at_most(),
+        count: found.count(),
+        reading: match found.reading() {
+            crate::domain::chart::ChanceReading::Within => ChanceDto::Within,
+            crate::domain::chart::ChanceReading::Above => ChanceDto::Above,
+        },
+    }
+}
+
+fn side_dto(side: &SideChart) -> SideDto {
+    SideDto {
+        design: design_dto(&side.design),
+        statistic: side.statistic,
+        signals: side.signals.as_ref().map(|signals| signals.count),
+        end_statistic: side.end_statistic,
+        false_signals: side.false_signals.as_ref().map(false_signals_dto),
+    }
+}
+
+fn period_standing_dto(standing: PeriodStanding) -> PeriodStandingDto {
+    match standing {
+        PeriodStanding::Reference => PeriodStandingDto::Reference,
+        PeriodStanding::NotJudged => PeriodStandingDto::NotJudged,
+        PeriodStanding::Within => PeriodStandingDto::Within,
+        PeriodStanding::Above => PeriodStandingDto::Above,
+        PeriodStanding::Below => PeriodStandingDto::Below,
+    }
+}
+
+fn rate_state_dto(state: &RateState) -> RateStateDto {
+    match state {
+        RateState::InControl => RateStateDto::InControl,
+        RateState::Signal { point, rule } => RateStateDto::Signal {
+            point: point_dto(point),
+            rule: rate_rule_dto(*rule),
+        },
+        RateState::TooShort { have, need } => RateStateDto::TooShort {
+            have: *have,
+            need: *need,
+        },
+        RateState::ReferenceTooShort { have, need } => RateStateDto::ReferenceTooShort {
+            have: *have,
+            need: *need,
+        },
+    }
+}
+
+fn period_chart_dto(chart: &PChart) -> PChartDto {
+    PChartDto {
+        method: MethodDto::PChart,
+        state: rate_state_dto(&chart.state),
+        period: chart.spec.period().name(),
+        utc_offset: chart.offset.to_string(),
+        min_units: chart.spec.min_units(),
+        reference_units: chart.reference_units,
+        baseline: baseline_dto(
+            chart.reference_periods,
+            chart.reference_range,
+            chart.centre,
+            chart.default_baseline,
+        ),
+        looked_at: chart.looked_at,
+        periods: chart
+            .rows
+            .iter()
+            .map(|row| PeriodDto {
+                key: row.key.clone(),
+                units: row.units,
+                good: row.good,
+                rate: row.rate(),
+                limits: row.limits.map(|limits| [limits.lower(), limits.upper()]),
+                standing: period_standing_dto(row.standing),
+            })
+            .collect(),
+        signals: chart
+            .signals
+            .as_ref()
+            .map(|signals| signals_dto(signals, rate_rule_dto, rate_at_end_dto, None)),
+        signal_list: None,
+        episodes: None,
+    }
+}
+
+fn row_events_dto(events: &RowEvents, distance: Distance) -> RowEventsDto<'_> {
+    fn list(found: &[Event]) -> Vec<EventDto<'_>> {
+        found.iter().map(event_dto).collect()
+    }
+    RowEventsDto {
+        distance: distance.to_string(),
+        in_series: list(&events.in_series),
+        before_first: list(&events.before_first),
+        before_signals: events
+            .before_signals
+            .iter()
+            .map(|found| list(found))
+            .collect(),
+        before_episodes: events
+            .before_episodes
+            .iter()
+            .map(|found| list(found))
+            .collect(),
     }
 }
 
@@ -1582,6 +2480,7 @@ fn value_rule_dto(rule: ValueRule) -> ValueRuleDto {
 
 fn design_dto(design: &CusumDesign) -> DesignDto {
     DesignDto {
+        side: design.side.name(),
         p0: design.p0,
         p1: design.p1,
         k: design.k,
@@ -1649,28 +2548,31 @@ fn scale_dto(scale: Scale) -> ScaleDto {
 }
 
 fn rate_chart_dto(chart: &RateChart) -> RateChartDto {
-    let state = match &chart.state {
-        RateState::InControl => RateStateDto::InControl,
-        RateState::Signal { point, rule } => RateStateDto::Signal {
-            point: point_dto(point),
-            rule: rate_rule_dto(*rule),
-        },
-        RateState::TooShort { have, need } => RateStateDto::TooShort {
-            have: *have,
-            need: *need,
-        },
-        RateState::ReferenceTooShort { have, need } => RateStateDto::ReferenceTooShort {
-            have: *have,
-            need: *need,
-        },
-    };
+    let first = chart.sides().map(Watch::first);
     RateChartDto {
         method: MethodDto::BernoulliCusum,
-        state,
-        reference_points: chart.reference_points,
-        looked_at: chart.looked_at,
-        statistic: chart.statistic,
-        design: chart.design.as_ref().map(design_dto),
+        state: rate_state_dto(chart.state()),
+        reference_points: chart.reference_points(),
+        looked_at: chart.looked_at(),
+        statistic: first.map_or(0.0, |side| side.statistic),
+        design: chart.design().map(design_dto),
+        sides: chart
+            .sides()
+            .map(|sides| {
+                sides
+                    .sides()
+                    .into_iter()
+                    .map(|(_, side)| side_dto(side))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        baseline: baseline_dto(
+            chart.reference_points(),
+            chart.reference_range(),
+            chart.design().map(|design| design.p0),
+            chart.default_baseline(),
+        ),
+        false_signals: chart.false_signals().map(false_signals_dto),
         signals: rate_signals_dto(chart),
         signal_list: None,
         episodes: None,
@@ -1707,9 +2609,14 @@ fn listing_dtos<R: Copy, D>(
     (list, EpisodesDto { gap, items })
 }
 
-/// The signals of a rate chart, with its statistic at the end.
+/// The signals of a rate chart, with the statistic at the end of a chart
+/// that watches one side.
 fn rate_signals_dto(chart: &RateChart) -> Option<SignalsDto<RateRuleDto, RateAtEndDto>> {
-    let (signals, end) = (chart.signals.as_ref()?, chart.end_statistic);
+    let end = match chart.sides() {
+        Some(Watch::Upper(side) | Watch::Lower(side)) => side.end_statistic,
+        Some(Watch::Both { .. }) | None => None,
+    };
+    let signals = chart.signals()?;
     Some(signals_dto(signals, rate_rule_dto, rate_at_end_dto, end))
 }
 
@@ -1733,6 +2640,12 @@ fn value_chart_dto(chart: &ValueChart) -> ValueChartDto {
         method: MethodDto::Xmr,
         state,
         reference_points: chart.reference_points,
+        baseline: baseline_dto(
+            chart.reference_points,
+            chart.reference_range,
+            chart.limits.map(|limits| limits.centre),
+            chart.default_baseline,
+        ),
         looked_at: chart.looked_at,
         limits: chart.limits.as_ref().map(limits_dto),
         scale: scale_dto(chart.scale),
@@ -1749,10 +2662,22 @@ fn value_chart_dto(chart: &ValueChart) -> ValueChartDto {
 fn chart_row_dto<'a>(
     row: &'a Drawn,
     listing: Option<(Option<&Episodes>, usize)>,
+    events: Option<(&'a RowEvents, Distance)>,
 ) -> ChartRowDto<'a> {
     let chart = match &row.chart {
         Ok(Chart::Rate(chart)) => {
             let mut dto = rate_chart_dto(chart);
+            if let (Some((Some(Episodes::Rate(found)), gap)), Some(signals)) =
+                (listing, chart.signals())
+            {
+                let (list, episodes) = listing_dtos(signals, found, gap, rate_rule_dto);
+                dto.signal_list = Some(list);
+                dto.episodes = Some(episodes);
+            }
+            DrawnDto::Chart(Box::new(ChartDto::Rate(dto)))
+        }
+        Ok(Chart::Period(chart)) => {
+            let mut dto = period_chart_dto(chart);
             if let (Some((Some(Episodes::Rate(found)), gap)), Some(signals)) =
                 (listing, &chart.signals)
             {
@@ -1760,7 +2685,7 @@ fn chart_row_dto<'a>(
                 dto.signal_list = Some(list);
                 dto.episodes = Some(episodes);
             }
-            DrawnDto::Chart(Box::new(ChartDto::Rate(dto)))
+            DrawnDto::Chart(Box::new(ChartDto::Period(dto)))
         }
         Ok(Chart::Value(chart)) => {
             let mut dto = value_chart_dto(chart);
@@ -1782,6 +2707,7 @@ fn chart_row_dto<'a>(
         version: row.key.version.get(),
         counts: counts_dto(row.counts),
         chart,
+        events: events.map(|(found, distance)| row_events_dto(found, distance)),
     }
 }
 
@@ -1800,7 +2726,11 @@ pub fn chart_json(report: &ChartReport) -> Result<String, serde_json::Error> {
                 let episodes = listing.episodes.get(index).and_then(Option::as_ref);
                 (episodes, listing.gap)
             });
-            chart_row_dto(row, listing)
+            let events = report
+                .events
+                .as_ref()
+                .and_then(|events| events.rows.get(index).map(|found| (found, events.distance)));
+            chart_row_dto(row, listing, events)
         })
         .collect();
     document("chart", &report.slice, &report.input, rows)
@@ -1839,11 +2769,25 @@ fn compare_row_dto(row: &CompareRow) -> CompareRowDto<'_> {
                 },
             },
         ),
+        CompareKind::ApartInTime { name, .. } => (
+            Some(name.as_str()),
+            AssignmentDto::ApartInTime,
+            CompareStateDto::NotJudged,
+        ),
         CompareKind::AfterTheFact => (
             None,
             AssignmentDto::AfterTheFact,
             CompareStateDto::NotJudged,
         ),
+    };
+    let time_ranges = match &row.kind {
+        CompareKind::ApartInTime {
+            reference, other, ..
+        } => Some(TimeRangesDto {
+            reference: range_dto(*reference),
+            other: range_dto(*other),
+        }),
+        CompareKind::Experiment { .. } | CompareKind::AfterTheFact => None,
     };
     let key = row.comparison.key();
     CompareRowDto {
@@ -1870,8 +2814,103 @@ fn compare_row_dto(row: &CompareRow) -> CompareRowDto<'_> {
                 reference: group_cost_units_dto(reference),
                 other: group_cost_units_dto(other),
             }),
+        cost_problems: cost_problems_dto(&row.comparison, &row.split.reference, &row.split.other),
+        time_ranges,
         state,
     }
+}
+
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum SplitPointDto<'a> {
+    Event(EventDto<'a>),
+    Moment { at: String },
+}
+
+#[derive(Serialize)]
+struct SideOfMomentDto {
+    estimate: EstimateDto,
+    first: Option<String>,
+    last: Option<String>,
+}
+
+#[derive(Serialize)]
+struct BeforeAfterRowDto<'a> {
+    point: SplitPointDto<'a>,
+    assignment: AssignmentDto,
+    metric: &'a str,
+    version: u32,
+    before: SideOfMomentDto,
+    after: SideOfMomentDto,
+    difference: Option<DifferenceDto>,
+    cost_ratio: Option<f64>,
+    cost_mean_change: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cost_units: Option<CostUnitsDto>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    cost_problems: Vec<CostProblemDto<'a>>,
+}
+
+fn event_dto(event: &Event) -> EventDto<'_> {
+    EventDto {
+        name: event.name.as_str(),
+        at: time::format(event.at),
+        note: event.note.as_ref().map(|note| note.as_str()),
+        scope: event.scope.as_ref().map(|scope| ScopeDto {
+            key: scope.key.as_str(),
+            value: &scope.value,
+        }),
+    }
+}
+
+fn side_of_moment_dto(estimate: &RateEstimate, range: Option<TimeRange>) -> SideOfMomentDto {
+    SideOfMomentDto {
+        estimate: estimate_dto(estimate),
+        first: range.map(|range| time::format(range.first())),
+        last: range.map(|range| time::format(range.last())),
+    }
+}
+
+fn before_after_row_dto(row: &BeforeAfterRow) -> BeforeAfterRowDto<'_> {
+    let point = match &row.point {
+        SplitPoint::Event(event) => SplitPointDto::Event(event_dto(event)),
+        SplitPoint::Moment(at) => SplitPointDto::Moment {
+            at: time::format(*at),
+        },
+    };
+    let key = row.comparison.key();
+    BeforeAfterRowDto {
+        point,
+        assignment: AssignmentDto::AfterTheFact,
+        metric: key.metric.as_str(),
+        version: key.version.get(),
+        before: side_of_moment_dto(row.comparison.reference(), row.before),
+        after: side_of_moment_dto(row.comparison.other(), row.after),
+        difference: row.comparison.difference().map(difference_dto),
+        cost_ratio: row.comparison.cost_ratio(),
+        cost_mean_change: row.comparison.cost_mean_change(),
+        cost_units: row
+            .comparison
+            .cost_units()
+            .map(|(before, after)| CostUnitsDto {
+                reference: group_cost_units_dto(before),
+                other: group_cost_units_dto(after),
+            }),
+        cost_problems: cost_problems_dto(&row.comparison, "before", "from it on"),
+    }
+}
+
+/// A before/after report as one JSON document, in the envelope of the other
+/// commands (`command` `compare`): one row a moment, each with its point
+/// (`kind` `event` with the event, or `moment`), the assignment
+/// `after_the_fact`, and each side's estimate and time range.
+///
+/// # Errors
+///
+/// `serde_json` could not write the document.
+pub fn before_after_json(report: &BeforeAfterReport) -> Result<String, serde_json::Error> {
+    let rows: Vec<BeforeAfterRowDto<'_>> = report.rows.iter().map(before_after_row_dto).collect();
+    document("compare", &report.slice, &report.input, rows)
 }
 
 /// A compare report as one JSON document.
@@ -1940,8 +2979,18 @@ struct AnalysisGroupsDto<'a> {
 #[serde(tag = "state", rename_all = "snake_case")]
 enum EvidenceDto<'a> {
     Enough,
-    TooFew { have: u64, need: u64 },
-    Unavailable { reason: &'a str },
+    TooFew {
+        have: u64,
+        need: u64,
+    },
+    Unavailable {
+        reason: &'a str,
+    },
+    /// Added to version 1: the units the figures rest on leave out units in
+    /// a way that can change the answer.
+    Unrepresentative {
+        reason: &'a str,
+    },
 }
 
 #[derive(Serialize)]
@@ -2098,6 +3147,7 @@ fn finding_dto(finding: &Finding) -> FindingDto<'_> {
                 need: *need,
             },
             Evidence::Unavailable(reason) => EvidenceDto::Unavailable { reason },
+            Evidence::Unrepresentative(reason) => EvidenceDto::Unrepresentative { reason },
         },
         figures: labelled_dtos(finding.figures()),
         parts: finding
@@ -2405,6 +3455,179 @@ mod tests {
         let json = serde_json::to_value(rate_chart_dto(&chart)).unwrap();
         assert_eq!(json["signals"]["at_end"]["state"], "in_control");
         assert_eq!(json["signals"]["end_statistic"], 0.0);
+    }
+
+    #[test]
+    fn a_shortened_default_baseline_says_so_in_both_forms() {
+        use crate::domain::chart::{CusumSpec, ReferencePeriod, ReferenceRate};
+        use crate::domain::fact::Rate;
+        let spec =
+            CusumSpec::new(ReferenceRate::FromReference, Rate::new(0.4).unwrap(), 370.0).unwrap();
+        // 74 points: the default of 100 takes half, 37.
+        let verdicts: Vec<bool> = (0..74).map(|i| i % 5 != 0).collect();
+        let chart = RateChart::of(
+            &crate::domain::metric::tests::rate_series(&verdicts),
+            &ReferencePeriod::Default(100),
+            &spec,
+        )
+        .unwrap();
+        let text = rate_chart_text(&chart);
+        assert!(
+            text.contains(
+                "; shortened from 100 to 37: the series has 74 points; fix it with --baseline-first"
+            ),
+            "{text}"
+        );
+        let json = serde_json::to_value(rate_chart_dto(&chart)).unwrap();
+        assert_eq!(json["baseline"]["points"], 37);
+        assert_eq!(json["baseline"]["shortened_from"], 100);
+        // 30 points: half is under the 20 a p0 needs.
+        let short = RateChart::of(
+            &crate::domain::metric::tests::rate_series(&[true; 30]),
+            &ReferencePeriod::Default(100),
+            &spec,
+        )
+        .unwrap();
+        let text = rate_chart_text(&short);
+        assert!(
+            text.starts_with("too short to chart: it has 30 points and needs 40; the default baseline is half the series and needs at least 20 points: give one with --baseline-first"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_rate_chart_gives_its_baseline_and_its_count_against_chance_in_both_forms() {
+        use crate::domain::chart::{CusumSpec, ReferencePeriod, Sides};
+        use crate::domain::fact::Rate;
+        let mut verdicts: Vec<bool> = (0..200).map(|i| i % 5 != 0).collect();
+        verdicts.extend(vec![true; 200]);
+        let spec = CusumSpec::from_keys(
+            Some(Rate::new(0.2).unwrap()),
+            Sides::Both,
+            Some(Rate::new(0.4).unwrap()),
+            Some(Rate::new(0.1).unwrap()),
+            None,
+        )
+        .unwrap();
+        let chart = RateChart::of(
+            &crate::domain::metric::tests::rate_series(&verdicts),
+            &ReferencePeriod::First(0),
+            &spec,
+        )
+        .unwrap();
+        let text = rate_chart_text(&chart);
+        assert!(text.starts_with("SIGNAL at point "), "{text}");
+        assert!(text.contains("the rate of failure fell"), "{text}");
+        assert!(
+            text.contains("\n    lower Bernoulli CUSUM (a fall of the rate of failure, p1 below p0): p0 0.200, p1 0.100,"),
+            "{text}"
+        );
+        assert!(text.contains("\n    upper side: signals 0"), "{text}");
+        assert!(
+            text.contains("\n    baseline: no points; centre p0 0.200"),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "\n    false signals expected by chance at the average run length reached: "
+            ),
+            "{text}"
+        );
+        let json = serde_json::to_value(rate_chart_dto(&chart)).unwrap();
+        assert_eq!(json["rule"], "lower_above_limit");
+        assert_eq!(json["sides"].as_array().unwrap().len(), 2);
+        assert_eq!(json["sides"][1]["design"]["side"], "lower");
+        assert_eq!(json["sides"][0]["signals"], 0);
+        assert_eq!(json["baseline"]["centre"], 0.2);
+        assert!(json["false_signals"]["expected"].is_number(), "{json}");
+        let read = chart.false_signals().copied().unwrap();
+        assert_eq!(json["false_signals"]["count"], read.count());
+        // A declared baseline is never said to be shortened.
+        assert!(json["baseline"].get("shortened_from").is_none(), "{json}");
+        assert!(!text.contains("shortened from"), "{text}");
+        // Two sides: no single statistic at the end.
+        assert!(json["signals"].get("end_statistic").is_none());
+    }
+
+    #[test]
+    fn a_finding_that_is_not_representative_says_why_in_every_form() {
+        use crate::app::usecase::Split;
+        use crate::domain::metric::MetricId;
+        // Two groups of six; in `a` the two bad units carry no cost.
+        let key = crate::domain::fact::ConditionKey::new("group").unwrap();
+        let mut trials = Vec::new();
+        let mut judgements = Vec::new();
+        for index in 0..12_i64 {
+            let unit = format!("u{index:02}");
+            let mut one = trial(&format!("t{index:02}"), &unit, "implement", index * 10);
+            let group = if index < 6 { "a" } else { "b" };
+            let good = index % 6 < 4;
+            one.conditions.insert(key.clone(), group.to_owned());
+            if group == "a" && !good {
+                one.cost = crate::domain::fact::Measure::Absent(
+                    crate::domain::fact::AbsentReason::new("not recorded").unwrap(),
+                );
+            }
+            trials.push(one);
+            judgements.push(judgement("review", &unit, good, index * 10 + 1));
+        }
+        let input = Input {
+            records: Records::new(trials, judgements).unwrap(),
+            summary: InputSummary::default(),
+        };
+        let definitions = Definitions::defaults_for(&input.records);
+        let split = Split {
+            condition: key,
+            reference: "a".to_owned(),
+            other: "b".to_owned(),
+            cost: None,
+        };
+        let given = std::collections::BTreeMap::from([
+            (
+                "value_metric".to_owned(),
+                crate::domain::analysis::Param::Text("cost".to_owned()),
+            ),
+            (
+                "needed".to_owned(),
+                crate::domain::analysis::Param::Number(1.0),
+            ),
+            (
+                "draws".to_owned(),
+                crate::domain::analysis::Param::Number(200.0),
+            ),
+        ]);
+        let report = usecase::analyse_one(
+            &input,
+            &definitions,
+            &Slice::whole(),
+            "utility",
+            given,
+            &MetricId::new("review").unwrap(),
+            Some(&split),
+        )
+        .unwrap();
+        let full = analysis_text(&report);
+        let compact = analysis_compact_text(&report);
+        let reason = "every bad unit of the group a (2) carries no value";
+        for text in [&full, &compact] {
+            assert!(text.contains("not representative: "), "{text}");
+            assert!(text.contains(reason), "{text}");
+        }
+        assert!(
+            full.contains("        units left out for the value: 2\n"),
+            "{full}"
+        );
+        assert!(full.contains("        bad among them: 2\n"), "{full}");
+        assert!(
+            compact.contains("units left out for the value 2, bad among them 2"),
+            "{compact}"
+        );
+        assert!(full.contains("    left-out margin: 0.050\n"), "{full}");
+        let json: Value = serde_json::from_str(&analysis_json(&report).unwrap()).unwrap();
+        let row = &json["rows"][0];
+        assert_eq!(row["evidence"]["state"], "unrepresentative");
+        assert!(row["evidence"]["reason"].as_str().unwrap().contains(reason));
+        assert!(row["conclusion"].is_null());
     }
 
     #[test]

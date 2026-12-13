@@ -20,7 +20,7 @@
 //! |---|---|
 //! | `wilson` | none |
 //! | `summary` | none |
-//! | `cusum` | `p1` (required): the rate of failure to detect; `p0`: the reference rate of failure, taken from the reference period when left out; `arl0` (default 370): the average number of observations to a false signal; `reference = { first = N }`: the reference period, required when `p0` is left out (then at least 20 points), `{ first = 0 }` otherwise; `list` (default false): list every signal and the episodes; `episode_gap` (only with `list`, default 20): two signals are in one episode when fewer points than this lie between them |
+//! | `cusum` | `side` (default `"upper"`): `"upper"` watches a rise of the rate of failure, `"lower"` a fall, `"both"` both, each side with its own statistic, signals and restart; `p1`: the rate of failure to detect above `p0`, required without `side`, and with `side` the odds of failure doubled when left out; `p1_lower`: the rate below `p0` the lower side detects, the odds halved when left out; `p0`: the reference rate of failure, taken from the reference period when left out; `arl0` (default 370): the average number of observations to a false signal, of each side; `reference = { first = N }`: the reference period, required when `p0` is left out (then at least 20 points), `{ first = 0 }` otherwise; `list` (default false): list every signal and the episodes; `episode_gap` (only with `list`, default 20): two signals are in one episode when fewer points than this lie between them |
 //! | `xmr` | `reference = { first = N }` (required, at least 8 points); `scale` (default `"linear"`): `"log"` draws the chart on the natural logarithm of the values, leaves values of 0 out and counts them, and gives the limits back on the values' own scale; `list` and `episode_gap` as for `cusum` |
 //! | `newcombe` | none |
 //!
@@ -41,15 +41,25 @@
 //!   for a value) with `at` and `rule`, and a part for each episode
 //!   (`episode <i>`) with `first`, `last` and `signals` (a value: `points to
 //!   look at`). Without `list` there are no parts, as before.
-//! - `cusum`: `reference points`, `points looked at`, `statistic`, and with a
-//!   design `p0`, `p1`, `k`, `k used`, `h`, `arl0 target`, `arl0 reached`;
-//!   once drawn, `signals` (how many, the statistic set back to 0 after
-//!   each), `latest signal` when there was one, `at the end` (`in control`
-//!   or `in a signal: <rule>`) and `statistic at the end` (the statistic at
-//!   the last point, the restarts included); `signal at` with a signal, the
-//!   first one. Conclusion `signal` or `in_control`, from the first signal; a
-//!   series too short, or a reference period too short, is too few and
-//!   concludes nothing.
+//! - `cusum`: `reference points`, `points looked at`; with a design `sides`
+//!   (`upper`, `lower` or `both`); for one side `statistic` and `p0`, `p1`
+//!   (on the lower side the rate below `p0`), `k`, `k used`, `h`, `arl0
+//!   target`, `arl0 reached`, and for both sides a part `upper side` and a
+//!   part `lower side` with those figures and the side's own `signals`,
+//!   `statistic at the end` and reading against chance; once drawn,
+//!   `signals` (how many over the sides, each side's statistic set back to 0
+//!   after each), `latest signal` when there was one, `at the end` (`in
+//!   control` or `in a signal: <rule>`), `statistic at the end` for one side
+//!   (the statistic at the last point, the restarts included), and the
+//!   count read against chance: `false signals expected` (a number of
+//!   signals: the points looked at over the ARL reached, summed over the
+//!   sides), `false signals at most` (the 99% Poisson quantile of that) and
+//!   `signals against chance` (`within what chance gives` or `more than
+//!   chance gives`; [`chart`](crate::domain::chart) says how);
+//!   `signal at` with a signal, the first one. Conclusion `signal` or
+//!   `in_control`, from the first signal of either side; a series too
+//!   short, or a reference period too short, is too few and concludes
+//!   nothing.
 //! - `xmr`: `reference points`, `points looked at`, `scale` (`linear` or
 //!   `log`), `left out at 0` on the log scale, and with limits `centre`,
 //!   `mean range`, `lower limit`, `upper limit`, `range limit` (on the
@@ -78,13 +88,13 @@ use super::{
     ValueInput, labelled,
 };
 use crate::domain::chart::{
-    AtEnd, ChartError, CusumSpec, DEFAULT_EPISODE_GAP, MIN_REFERENCE_RATE, MIN_REFERENCE_VALUE,
-    RateChart, RateRule, RateState, ReferencePeriod, Scale, SignalPoint, Signals, ValueChart,
-    ValueRule, ValueState, episodes,
+    AtEnd, ChanceReading, CusumDesign, CusumSpec, DEFAULT_EPISODE_GAP, FalseSignals,
+    MIN_REFERENCE_RATE, MIN_REFERENCE_VALUE, NoSideNamed, RateChart, RateRule, RateState,
+    ReferencePeriod, Scale, SideChart, Sides, SignalPoint, Signals, ValueChart, ValueRule,
+    ValueState, Watch, episodes,
 };
 use crate::domain::compare::Comparison;
 use crate::domain::estimate::{MIN_FOR_TENTH, RateEstimate, Standing, ValueSummary};
-use crate::domain::fact::Rate;
 
 /// The Wilson interval of a rate and its standing against the baseline.
 pub const WILSON: Method = Method::new(
@@ -258,16 +268,6 @@ fn reference(params: &mut Params) -> Result<Option<ReferencePeriod>, ParamError>
     Ok(Some(ReferencePeriod::First(first)))
 }
 
-/// Takes a rate between 0 and 1.
-fn rate(params: &mut Params, key: &str) -> Result<Option<Rate>, ParamError> {
-    match params.number(key)? {
-        None => Ok(None),
-        Some(value) => Rate::new(value)
-            .map(Some)
-            .map_err(|_| params.invalid(key, "a rate between 0 and 1")),
-    }
-}
-
 // ------------------------------------------------------------------ wilson
 
 #[derive(Debug)]
@@ -367,20 +367,14 @@ struct Cusum {
 }
 
 fn build_cusum(params: &mut Params) -> Result<Analysis, ParamError> {
-    let p1 = rate(params, "p1")?.ok_or_else(|| params.missing("p1"))?;
-    let p0 = rate(params, "p0")?;
-    let arl0 = params.number("arl0")?;
-    let reference = match (reference(params)?, p0) {
+    // The keys are read by the chart's own inputs, as a chart of the
+    // definitions file reads them.
+    let spec = CusumSpec::from_params(params, NoSideNamed::NeedsP1)?;
+    let reference = match (reference(params)?, spec.min_reference()) {
         (Some(reference), _) => reference,
-        (None, Some(_)) => ReferencePeriod::First(0),
-        (None, None) => return Err(params.missing("reference")),
+        (None, 0) => ReferencePeriod::First(0),
+        (None, _) => return Err(params.missing("reference")),
     };
-    let spec = CusumSpec::from_definition(p0, p1, arl0).map_err(|error| match error {
-        ChartError::Target { .. } => params.invalid("arl0", error.to_string()),
-        ChartError::RateOrder { .. } | ChartError::LimitNotFound | ChartError::WrongKind => {
-            params.invalid("p0", error.to_string())
-        }
-    })?;
     if !reference.can_hold(spec.min_reference()) {
         return Err(params.invalid(
             "reference",
@@ -407,7 +401,7 @@ impl RateAnalysis for Cusum {
 }
 
 fn rate_chart_finding(chart: &RateChart, listing: Option<usize>) -> Finding {
-    let evidence = match &chart.state {
+    let evidence = match chart.state() {
         RateState::InControl | RateState::Signal { .. } => Evidence::Enough,
         RateState::TooShort { have, need } | RateState::ReferenceTooShort { have, need } => {
             Evidence::TooFew {
@@ -417,26 +411,33 @@ fn rate_chart_finding(chart: &RateChart, listing: Option<usize>) -> Finding {
         }
     };
     let mut finding = Finding::new(CUSUM.name, evidence)
-        .figure("reference points", count(chart.reference_points))
-        .figure("points looked at", count(chart.looked_at))
-        .figure("statistic", Quantity::scalar(chart.statistic, Unit::Number));
-    if let Some(design) = &chart.design {
+        .figure("reference points", count(chart.reference_points()))
+        .figure("points looked at", count(chart.looked_at()));
+    let one_side = match chart.sides() {
+        Some(Watch::Both { upper, lower }) => {
+            finding = finding.figure("sides", Quantity::Text(Sides::Both.name().to_owned()));
+            for (heading, side) in [("upper side", upper), ("lower side", lower)] {
+                finding = finding.part(Part {
+                    heading: heading.to_owned(),
+                    figures: side_figures(side),
+                });
+            }
+            None
+        }
+        Some(Watch::Upper(side) | Watch::Lower(side)) => Some(side),
+        None => None,
+    };
+    if let Some(side) = one_side {
         finding = finding
-            .figure("p0", Quantity::scalar(design.p0, Unit::Proportion))
-            .figure("p1", Quantity::scalar(design.p1, Unit::Proportion))
-            .figure("k", Quantity::scalar(design.k, Unit::Number))
-            .figure("k used", Quantity::scalar(design.k_used, Unit::Number))
-            .figure("h", Quantity::scalar(design.h, Unit::Number))
-            .figure(
-                "arl0 target",
-                Quantity::scalar(design.arl0_target, Unit::Number),
-            )
-            .figure(
-                "arl0 reached",
-                Quantity::scalar(design.arl0_reached, Unit::Number),
-            );
+            .figure("sides", Quantity::Text(side.design.side.name().to_owned()))
+            .figure("statistic", Quantity::scalar(side.statistic, Unit::Number));
+        for figure in design_figures(&side.design) {
+            finding = finding.figure(figure.label, figure.quantity);
+        }
+    } else if chart.sides().is_none() {
+        finding = finding.figure("statistic", Quantity::scalar(0.0, Unit::Number));
     }
-    if let Some(signals) = &chart.signals {
+    if let Some(signals) = chart.signals() {
         finding = signal_figures(finding, signals, RateRule::words, "in a signal");
         if let Some(gap) = listing {
             finding = listed(
@@ -448,13 +449,18 @@ fn rate_chart_finding(chart: &RateChart, listing: Option<usize>) -> Finding {
             );
         }
     }
-    if let Some(statistic) = chart.end_statistic {
+    if let Some(statistic) = one_side.and_then(|side| side.end_statistic) {
         finding = finding.figure(
             "statistic at the end",
             Quantity::scalar(statistic, Unit::Number),
         );
     }
-    match &chart.state {
+    if let Some(false_signals) = chart.false_signals() {
+        for figure in chance_figures(false_signals) {
+            finding = finding.figure(figure.label, figure.quantity);
+        }
+    }
+    match chart.state() {
         RateState::Signal { point: at, rule } => conclude(
             finding.figure("signal at", point(at)),
             "signal",
@@ -472,6 +478,80 @@ fn rate_chart_finding(chart: &RateChart, listing: Option<usize>) -> Finding {
     }
 }
 
+/// The figures of the design of a side: `p0`, `p1` (on the lower side, the
+/// rate below `p0`), `k`, `k used`, `h`, `arl0 target`, `arl0 reached`.
+fn design_figures(design: &CusumDesign) -> Vec<Labelled> {
+    vec![
+        labelled("p0", Quantity::scalar(design.p0, Unit::Proportion)),
+        labelled("p1", Quantity::scalar(design.p1, Unit::Proportion)),
+        labelled("k", Quantity::scalar(design.k, Unit::Number)),
+        labelled("k used", Quantity::scalar(design.k_used, Unit::Number)),
+        labelled("h", Quantity::scalar(design.h, Unit::Number)),
+        labelled(
+            "arl0 target",
+            Quantity::scalar(design.arl0_target, Unit::Number),
+        ),
+        labelled(
+            "arl0 reached",
+            Quantity::scalar(design.arl0_reached, Unit::Number),
+        ),
+    ]
+}
+
+/// The figures of the count of signals read against chance: `false signals
+/// expected` (a number of signals), `false signals at most` (the 99%
+/// quantile) and `signals against chance` (`within what chance gives` or
+/// `more than chance gives`).
+pub(crate) fn chance_figures(false_signals: &FalseSignals) -> Vec<Labelled> {
+    vec![
+        labelled(
+            "false signals expected",
+            Quantity::scalar(false_signals.expected(), Unit::Number),
+        ),
+        labelled(
+            "false signals at most",
+            Quantity::Count(false_signals.at_most()),
+        ),
+        labelled(
+            "signals against chance",
+            Quantity::Text(chance_words(false_signals.reading()).to_owned()),
+        ),
+    ]
+}
+
+/// A reading of the count of signals in words.
+#[must_use]
+pub fn chance_words(reading: ChanceReading) -> &'static str {
+    match reading {
+        ChanceReading::Within => "within what chance gives",
+        ChanceReading::Above => "more than chance gives",
+    }
+}
+
+/// The figures of one side of a chart that watches both: its statistic and
+/// design, its count of signals, its statistic at the end, and its count
+/// read against chance.
+fn side_figures(side: &SideChart) -> Vec<Labelled> {
+    let mut figures = vec![labelled(
+        "statistic",
+        Quantity::scalar(side.statistic, Unit::Number),
+    )];
+    figures.extend(design_figures(&side.design));
+    if let Some(signals) = &side.signals {
+        figures.push(labelled("signals", count(signals.count)));
+    }
+    if let Some(statistic) = side.end_statistic {
+        figures.push(labelled(
+            "statistic at the end",
+            Quantity::scalar(statistic, Unit::Number),
+        ));
+    }
+    if let Some(false_signals) = &side.false_signals {
+        figures.extend(chance_figures(false_signals));
+    }
+    figures
+}
+
 // --------------------------------------------------------------------- xmr
 
 #[derive(Debug)]
@@ -479,17 +559,6 @@ struct Xmr {
     reference: ReferencePeriod,
     scale: Scale,
     listing: Option<usize>,
-}
-
-/// Takes `scale`: `"linear"` (the default) or `"log"`, read by
-/// [`Scale::from_name`]; only the error is this function's.
-fn scale(params: &mut Params) -> Result<Scale, ParamError> {
-    match params.text("scale")? {
-        None => Ok(Scale::default()),
-        Some(name) => {
-            Scale::from_name(&name).ok_or_else(|| params.invalid("scale", "\"linear\" or \"log\""))
-        }
-    }
 }
 
 fn build_xmr(params: &mut Params) -> Result<Analysis, ParamError> {
@@ -500,7 +569,7 @@ fn build_xmr(params: &mut Params) -> Result<Analysis, ParamError> {
             format!("a reference period of at least {MIN_REFERENCE_VALUE} points"),
         ));
     }
-    let scale = scale(params)?;
+    let scale = Scale::from_params(params)?;
     let listing = listing(params)?;
     Ok(Analysis::Value(Arc::new(Xmr {
         reference,
@@ -720,6 +789,94 @@ mod tests {
             build("cusum", short),
             Err(ParamError::Invalid { ref key, .. }) if key == "reference"
         ));
+    }
+
+    #[test]
+    fn cusum_watches_both_sides_and_reads_its_count_against_chance() {
+        let given = BTreeMap::from([
+            ("side".to_owned(), Param::Text("both".to_owned())),
+            ("p0".to_owned(), Param::Number(0.2)),
+            ("p1".to_owned(), Param::Number(0.4)),
+            ("p1_lower".to_owned(), Param::Number(0.1)),
+        ]);
+        // One failure in five for 200 points, then none.
+        let mut verdicts: Vec<bool> = (0..200).map(|i| i % 5 != 0).collect();
+        verdicts.extend(vec![true; 200]);
+        let finding = rate_finding("cusum", given, &verdicts);
+        assert_eq!(finding.conclusion().unwrap().code, "signal");
+        assert!(
+            finding
+                .conclusion()
+                .unwrap()
+                .words
+                .contains("the rate of failure fell"),
+            "{finding:?}"
+        );
+        assert_eq!(
+            figure(&finding, "sides"),
+            &Quantity::Text("both".to_owned())
+        );
+        let headings: Vec<&str> = finding.parts().iter().map(|p| p.heading.as_str()).collect();
+        assert_eq!(headings, ["upper side", "lower side"]);
+        let upper = &finding.parts()[0];
+        let upper_signals = upper.figures.iter().find(|f| f.label == "signals").unwrap();
+        assert_eq!(upper_signals.quantity, Quantity::Count(0));
+        assert!(matches!(
+            figure(&finding, "false signals expected"),
+            Quantity::Scalar {
+                unit: Unit::Number,
+                ..
+            }
+        ));
+        assert!(matches!(
+            figure(&finding, "false signals at most"),
+            Quantity::Count(_)
+        ));
+        // A side's rate is refused on a side not watched, and a side's name
+        // is one of three.
+        let lower_p1 = BTreeMap::from([
+            ("side".to_owned(), Param::Text("lower".to_owned())),
+            ("p0".to_owned(), Param::Number(0.2)),
+            ("p1".to_owned(), Param::Number(0.4)),
+        ]);
+        assert!(matches!(
+            build("cusum", lower_p1),
+            Err(ParamError::Invalid { ref key, .. }) if key == "p1"
+        ));
+        let left = BTreeMap::from([
+            ("side".to_owned(), Param::Text("left".to_owned())),
+            ("p0".to_owned(), Param::Number(0.2)),
+        ]);
+        assert!(matches!(
+            build("cusum", left),
+            Err(ParamError::Invalid { ref key, .. }) if key == "side"
+        ));
+    }
+
+    #[test]
+    fn a_cusum_in_control_reads_its_count_as_within_chance() {
+        let given = BTreeMap::from([
+            ("p0".to_owned(), Param::Number(0.2)),
+            ("p1".to_owned(), Param::Number(0.4)),
+        ]);
+        let stable: Vec<bool> = (0..1000).map(|i| i % 5 != 0).collect();
+        let finding = rate_finding("cusum", given, &stable);
+        assert_eq!(finding.conclusion().unwrap().code, "in_control");
+        assert_eq!(figure(&finding, "signals"), &Quantity::Count(0));
+        assert_eq!(
+            figure(&finding, "signals against chance"),
+            &Quantity::Text("within what chance gives".to_owned())
+        );
+        // 1000 points over the ARL reached.
+        let arl = match figure(&finding, "arl0 reached") {
+            Quantity::Scalar { value, .. } => *value,
+            other => panic!("{other:?}"),
+        };
+        let expected = match figure(&finding, "false signals expected") {
+            Quantity::Scalar { value, .. } => *value,
+            other => panic!("{other:?}"),
+        };
+        assert!((expected - 1000.0 / arl).abs() < 1e-9);
     }
 
     #[test]

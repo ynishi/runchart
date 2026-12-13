@@ -46,7 +46,10 @@
 //!   skips that check. The variants of [`Analysis`] are public so that a
 //!   caller can run an analysis;
 //! - a [`Finding`] without enough evidence carries no conclusion
-//!   ([`Finding::with_conclusion`] refuses it);
+//!   ([`Finding::with_conclusion`] refuses it); evidence that is not
+//!   representative ([`Evidence::Unrepresentative`]: the units the figures
+//!   rest on leave out units in a way that can change the answer) is not
+//!   enough;
 //! - an analysis is a pure function of its input and its parameters. One that
 //!   draws random numbers takes its seed as a parameter and makes its own
 //!   [`random::Generator`], so the same records give the same figures;
@@ -205,6 +208,11 @@ pub enum Evidence {
     },
     /// The method could not run on this data, and why.
     Unavailable(String),
+    /// The method ran, and the units its figures rest on leave out units in
+    /// a way that can change the answer (every bad unit of a group, or a
+    /// shift of a group's rate past a declared margin), and why. The figures
+    /// are given; there is no conclusion.
+    Unrepresentative(String),
 }
 
 /// What a method concludes, in words, with a stable code for other tools.
@@ -345,7 +353,6 @@ impl Finding {
 /// The note of a finding on groups split after the fact.
 pub(super) const AFTER_THE_FACT: &str =
     "the groups were split after the fact: a difference here says nothing about cause";
-
 /// A figure with its label.
 pub(super) fn labelled(label: impl Into<String>, quantity: Quantity) -> Labelled {
     Labelled {
@@ -688,6 +695,12 @@ impl Params {
             method: self.method.clone(),
             key: key.to_owned(),
         }
+    }
+
+    /// Whether a key is given and not taken yet.
+    #[must_use]
+    pub fn has(&self, key: &str) -> bool {
+        self.given.contains_key(key)
     }
 
     /// Takes the value under a key, whatever it is.

@@ -249,6 +249,25 @@ impl Slice {
         Ok(self)
     }
 
+    /// The two sides of a moment within this slice: the units whose latest
+    /// trial is before it, and those whose latest trial is at it or after,
+    /// each narrowed by [`Slice::within`] as `--until` and `--since` of the
+    /// same moment narrow it. The one place a before/after reading is split,
+    /// so a split at an event and the same split written with dates select
+    /// the same units.
+    ///
+    /// # Errors
+    ///
+    /// The moment is outside the slice's own period, so one side would be
+    /// empty by construction: the period it would have is given back.
+    pub fn split_at(&self, at: Timestamp) -> Result<(Self, Self), PeriodError> {
+        let until = self.until.map_or(at, |until| until.min(at));
+        let since = self.since.map_or(at, |since| since.max(at));
+        let before = self.clone().within(self.since, Some(until))?;
+        let after = self.clone().within(Some(since), self.until)?;
+        Ok((before, after))
+    }
+
     /// This slice, with the offset from UTC its derived keys are read at.
     #[must_use]
     pub fn with_offset(mut self, offset: UtcOffset) -> Self {
@@ -532,6 +551,40 @@ mod tests {
                 )
                 .is_err()
         );
+    }
+
+    #[test]
+    fn a_split_at_a_moment_is_until_and_since_of_that_moment() {
+        let records = records(vec![
+            trial("t1", "u1", "c", 1000),
+            trial("t2", "u2", "c", 2000),
+            trial("t3", "u3", "c", 3000),
+        ]);
+        let at = Timestamp::from_millis(2000);
+        let (before, after) = Slice::whole().split_at(at).unwrap();
+        assert_eq!(unit_ids(&before.units(&records, &Slice::whole())), ["u1"]);
+        assert_eq!(
+            unit_ids(&after.units(&records, &Slice::whole())),
+            ["u2", "u3"]
+        );
+        // The same as the slices of --until and --since of the moment.
+        assert_eq!(before, Slice::whole().within(None, Some(at)).unwrap());
+        assert_eq!(after, Slice::whole().within(Some(at), None).unwrap());
+        // Within a period, each side keeps the other end of it.
+        let period = Slice::whole()
+            .within(Some(Timestamp::from_millis(1500)), None)
+            .unwrap();
+        let (before, after) = period.split_at(at).unwrap();
+        assert_eq!(
+            unit_ids(&before.units(&records, &Slice::whole())),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            unit_ids(&after.units(&records, &Slice::whole())),
+            ["u2", "u3"]
+        );
+        // A moment before the period leaves no time before it.
+        assert!(period.split_at(Timestamp::from_millis(1000)).is_err());
     }
 
     #[test]

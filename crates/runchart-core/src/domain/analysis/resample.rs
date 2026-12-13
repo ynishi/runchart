@@ -37,20 +37,27 @@
 //! | `value_metric` | required | the id of the value metric |
 //! | `draws` | 10000 | the number of draws, from 100 to 1000000 |
 //! | `seed` | 0 | the seed of the generator, a whole number |
+//! | `left_out_margin` | 0.05 | the margin of the rule of the units left out, a proportion from 0 to below 1 |
 //!
 //! Figures: `value`, `observed change` (the change of the mean, percent),
 //! `ratio of medians`, `change of the mean` (percent; the same number as
 //! `observed change`, named as `compare` and `utility` name it), `median
-//! change` and `change interval` (percent), `draws`, `draws used`, `seed`.
-//! Parts, one for each group: `units judged`, `units carrying the value`,
-//! `units with both`, `mean`.
+//! change` and `change interval` (percent), `draws`, `draws used`, `seed`,
+//! `left-out margin` (proportion). Parts, one for each group: `units
+//! judged`, `units carrying the value`, `units with both`, `units left out
+//! for the value` (units judged that carry no value), `bad among them`,
+//! `mean`.
 //!
 //! The value is read over the units of each group that have both a verdict
 //! of the rate and the value, the points of the two series matched by their
 //! unit: every figure of the change (the means, the medians, the draws)
-//! rests on the units with both, and the three counts of a part say how many
-//! units of the group were left out. `posterior-difference` reads no value
-//! and counts every unit judged.
+//! rests on the units with both, and the counts of a part say how many
+//! units of the group were left out and how many of those were bad. When
+//! the rule of the units left out
+//! ([`LeftOutRule`]) finds a problem in
+//! a group (every bad unit left out, or a rate moved past the margin), the
+//! evidence is not representative, with the reason.
+//! `posterior-difference` reads no value and counts every unit judged.
 //!
 //! Invariants:
 //!
@@ -67,7 +74,9 @@ use super::{
     AFTER_THE_FACT, Analysis, ComparedGroup, Evidence, Finding, GroupAnalysis, GroupInput,
     Labelled, Method, ParamError, Params, Part, Quantity, Shape, Unit, labelled,
 };
-use crate::domain::compare::{ValueChange, WithBoth};
+use crate::domain::compare::{
+    Coverage, DEFAULT_LEFT_OUT_MARGIN, LeftOutRule, ValueChange, WithBoth,
+};
 use crate::domain::estimate::quantile;
 use crate::domain::fact::{Amount, Verdict};
 use crate::domain::metric::{MetricId, Series};
@@ -225,6 +234,9 @@ pub(super) struct Both {
     pub(super) rate: RateCount,
     /// The values of the units with both, in the order of the value's series.
     pub(super) values: Vec<f64>,
+    /// What the units with both cover of the units judged: the counts the
+    /// rule of the units left out reads.
+    pub(super) coverage: Coverage,
 }
 
 /// Reads a group over the units with both its verdict and the value of a
@@ -250,6 +262,29 @@ pub(super) fn both(group: &ComparedGroup<'_>, metric: &MetricId) -> Result<Both,
             total: matched.with_both,
         },
         values: matched.values,
+        coverage: matched.coverage,
+    })
+}
+
+/// Takes `left_out_margin`: the margin of the rule of the units left out,
+/// [`DEFAULT_LEFT_OUT_MARGIN`] when it is not given.
+pub(super) fn left_out_param(params: &mut Params) -> Result<LeftOutRule, ParamError> {
+    let margin = params.number_or("left_out_margin", DEFAULT_LEFT_OUT_MARGIN)?;
+    LeftOutRule::new(margin)
+        .map_err(|_| params.invalid("left_out_margin", "a proportion from 0 to below 1"))
+}
+
+/// The evidence the units left out leave: not representative, with the
+/// reason, when the rule finds a problem in either group (the reference
+/// group first); `None` when it finds none, or a group was not read.
+pub(super) fn left_out_evidence(
+    rule: LeftOutRule,
+    groups: [(&ComparedGroup<'_>, &Result<Both, String>); 2],
+) -> Option<Evidence> {
+    groups.into_iter().find_map(|(group, read)| {
+        let both = read.as_ref().ok()?;
+        let problem = rule.judge(&both.coverage)?;
+        Some(Evidence::Unrepresentative(problem.words(group.name)))
     })
 }
 
@@ -276,16 +311,26 @@ pub(super) fn usable<'a>(
 }
 
 /// The figures of the units of a group with both: `units judged`, `units
-/// carrying the value`, `units with both`; 0 for a value not given.
-pub(super) fn unit_counts(read: &Result<Both, String>, group: &ComparedGroup<'_>) -> [Labelled; 3] {
-    let (judged, carrying, with_both) = match read {
-        Ok(both) => (both.judged, both.carrying, both.rate.total),
-        Err(_) => (group.rate.points().len() as u64, 0, 0),
+/// carrying the value`, `units with both`, `units left out for the value`
+/// (units judged that carry no value) and `bad among them`; for a value not
+/// given, the units judged and 0 for the rest.
+pub(super) fn unit_counts(read: &Result<Both, String>, group: &ComparedGroup<'_>) -> [Labelled; 5] {
+    let (judged, carrying, with_both, left_out, left_out_bad) = match read {
+        Ok(both) => (
+            both.judged,
+            both.carrying,
+            both.rate.total,
+            both.coverage.left_out(),
+            both.coverage.left_out_bad(),
+        ),
+        Err(_) => (group.rate.points().len() as u64, 0, 0, 0, 0),
     };
     [
         labelled("units judged", Quantity::Count(judged)),
         labelled("units carrying the value", Quantity::Count(carrying)),
         labelled("units with both", Quantity::Count(with_both)),
+        labelled("units left out for the value", Quantity::Count(left_out)),
+        labelled("bad among them", Quantity::Count(left_out_bad)),
     ]
 }
 
@@ -518,21 +563,24 @@ impl GroupAnalysis for PosteriorDifference {
 // ----------------------------------------------------- bootstrap-change
 
 /// The bootstrap change of the mean of a value, with its parameters.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 struct BootstrapChange {
     value: MetricId,
     draws: usize,
     seed: u64,
+    left_out: LeftOutRule,
 }
 
 fn build_change(params: &mut Params) -> Result<Analysis, ParamError> {
     let value = metric_param(params, "value_metric")?;
     let draws = draws_param(params)?;
     let seed = seed_param(params)?;
+    let left_out = left_out_param(params)?;
     Ok(Analysis::Groups(Arc::new(BootstrapChange {
         value,
         draws,
         seed,
+        left_out,
     })))
 }
 
@@ -572,6 +620,17 @@ impl GroupAnalysis for BootstrapChange {
             ),
         };
         let [median, interval] = summary_figures(summary, Unit::Percent, &reason);
+        let evidence = match evidence {
+            Evidence::Enough => left_out_evidence(
+                self.left_out,
+                [
+                    (&input.reference, &reference_read),
+                    (&input.other, &other_read),
+                ],
+            )
+            .unwrap_or(Evidence::Enough),
+            other => other,
+        };
         let mut finding = Finding::new(name, evidence);
         for part in parts {
             finding = finding.part(part);
@@ -588,7 +647,11 @@ impl GroupAnalysis for BootstrapChange {
             .figure("change interval", interval)
             .figure("draws", Quantity::Count(self.draws as u64))
             .figure("draws used", Quantity::Count(used as u64))
-            .figure("seed", Quantity::Count(self.seed));
+            .figure("seed", Quantity::Count(self.seed))
+            .figure(
+                "left-out margin",
+                Quantity::scalar(self.left_out.margin(), Unit::Proportion),
+            );
         if !input.assigned {
             finding = finding.note(AFTER_THE_FACT);
         }
