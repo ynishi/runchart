@@ -21,7 +21,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::{Context, bail};
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use runchart::app::ports::{CostSource, DefinitionSource, EventSource};
 use runchart::app::usecase::{self, Input, InputSummary, Split, SplitPoint};
 use runchart::domain::analysis::{METHODS, Param};
@@ -148,6 +148,28 @@ struct Common {
     /// Print one JSON document instead of text.
     #[arg(long)]
     json: bool,
+    /// How the lines not read are listed on the error stream: `first`, for
+    /// each reason its count and its first 3 lines; `all`, every line.
+    #[arg(long, value_enum, value_name = "first|all", default_value = "first")]
+    unread: UnreadArg,
+}
+
+/// The values of `--unread`.
+#[derive(Clone, Copy, ValueEnum)]
+enum UnreadArg {
+    /// For each reason, its count and its first lines.
+    First,
+    /// Every line.
+    All,
+}
+
+impl From<UnreadArg> for view::UnreadListing {
+    fn from(arg: UnreadArg) -> Self {
+        match arg {
+            UnreadArg::First => Self::First,
+            UnreadArg::All => Self::All,
+        }
+    }
 }
 
 #[derive(Args)]
@@ -161,6 +183,10 @@ struct ReportArgs {
     /// With --by: fold the values with fewer units than this into one row.
     #[arg(long, value_name = "N", requires = "by", value_parser = clap::value_parser!(u64).range(1..))]
     min_units: Option<u64>,
+    /// With --by: print one row a group, the metrics as columns, and the
+    /// counts of units in a closing line.
+    #[arg(long, requires = "by", conflicts_with = "json")]
+    compact: bool,
 }
 
 #[derive(Args)]
@@ -180,7 +206,7 @@ struct ChartArgs {
     #[arg(long, value_name = "ID")]
     metric: Option<String>,
     /// What a definition would set for the chart of --metric (p0, p1,
-    /// p1_lower, side, arl0, period, min_units, scale); may be given
+    /// p1_lower, side, arl0, period, min_units, limits, scale); may be given
     /// several times, read as for `analyse --param`.
     #[arg(long = "param", value_name = "KEY=VALUE", requires = "metric")]
     params: Vec<String>,
@@ -196,8 +222,9 @@ struct ChartArgs {
     )]
     baseline_until: Option<String>,
     /// The baseline of --metric: its first N points (of a p chart: periods).
-    /// Without it or --baseline-until: 100 points of a CUSUM, 20 of XmR, 4
-    /// periods of a p chart, or half a shorter series.
+    /// Without it or --baseline-until: a tenth of the series, 100 to 1000
+    /// points of a CUSUM and 20 to 100 of XmR, 12 periods of a p chart, or
+    /// half a shorter series.
     #[arg(long, value_name = "N", requires = "metric")]
     baseline_first: Option<usize>,
     /// An events file (TOML, version 1): each chart lists the events in its
@@ -334,6 +361,8 @@ fn run(cli: Cli) -> anyhow::Result<u8> {
                     let report = usecase::report_by(&input, &definitions, &slice, &key, min_units)?;
                     if common.json {
                         view::report_by_json(&report)?
+                    } else if args.compact {
+                        view::report_by_compact_text(&report)
                     } else {
                         view::report_by_text(&report)
                     }
@@ -526,7 +555,23 @@ fn run(cli: Cli) -> anyhow::Result<u8> {
         }
     };
     print!("{output}");
-    Ok(finish(&summary))
+    Ok(finish(&summary, cli.command.unread()))
+}
+
+impl Command {
+    /// How the notice lists the unread lines: the `--unread` of a command
+    /// that reads records.
+    fn unread(&self) -> view::UnreadListing {
+        let common = match self {
+            Self::Report(args) => &args.common,
+            Self::Chart(args) => &args.common,
+            Self::Compare(args) => &args.common,
+            Self::Analyse(args) => &args.common,
+            Self::Agree(args) => &args.common,
+            Self::Methods => return view::UnreadListing::First,
+        };
+        common.unread.into()
+    }
 }
 
 /// The groups split by hand: `--by`, `--reference` and `--other`, which clap
@@ -582,12 +627,13 @@ fn params(given: &[String]) -> anyhow::Result<BTreeMap<String, Param>> {
     Ok(params)
 }
 
-/// Reports the unread lines on the error stream and picks the exit code.
-fn finish(summary: &InputSummary) -> u8 {
+/// Reports the unread lines on the error stream, listed as `--unread`
+/// asks, and picks the exit code, whatever the listing.
+fn finish(summary: &InputSummary, listing: view::UnreadListing) -> u8 {
     if summary.unread.is_empty() {
         EXIT_OK
     } else {
-        eprint!("{}", view::unread_text(summary));
+        eprint!("{}", view::unread_text(summary, listing));
         EXIT_UNREAD
     }
 }

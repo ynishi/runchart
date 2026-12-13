@@ -161,6 +161,8 @@ impl CusumSpec {
             | ChartError::LimitNotFound
             | ChartError::NoReferenceValue { .. }
             | ChartError::NoVariation { .. }
+            | ChartError::TooFewForLaney { .. }
+            | ChartError::NoScale
             | ChartError::MinUnits
             | ChartError::WrongKind => params.invalid("p0", error.to_string()),
         })
@@ -739,9 +741,19 @@ impl RateChart {
             sides: Some(sides),
             signals: Some(signals),
             false_signals: FalseSignals::sum(&parts),
-            default_baseline: fitted,
+            // The centre of a default baseline read against the rest of the
+            // series, both as the rate of failure p0 is.
+            default_baseline: fitted
+                .map(|fitted| fitted.read_against(failures_of(before), failures_of(after))),
         })
     }
+}
+
+/// The failures among points, and the points: the counts of a rate of
+/// failure.
+fn failures_of(points: &[Point<Verdict>]) -> (u64, u64) {
+    let failures = points.iter().filter(|p| p.value == Verdict::Bad).count();
+    (failures as u64, points.len() as u64)
 }
 
 /// One side over the points looked at: its statistic from 0, back to 0
@@ -1114,28 +1126,54 @@ mod tests {
 
     #[test]
     fn a_default_baseline_of_a_short_series_is_half_of_it_and_says_so() {
-        // 74 points, one failure in five: the default of 100 takes 37.
+        use crate::domain::chart::{Bounds, Chosen, DefaultCount};
+        let default = ReferencePeriod::Default(DefaultCount::Tenth(Bounds::new(100, 1000)));
+        // 74 points, one failure in five: a tenth is 7, held at the least
+        // of 100, and half the series is 37.
         let verdicts: Vec<bool> = (0..74).map(|i| i % 5 != 0).collect();
         let spec =
             CusumSpec::new(ReferenceRate::FromReference, Rate::new(0.4).unwrap(), 370.0).unwrap();
-        let chart = RateChart::of(
-            &rate_series(&verdicts),
-            &ReferencePeriod::Default(100),
-            &spec,
-        )
-        .unwrap();
+        let chart = RateChart::of(&rate_series(&verdicts), &default, &spec).unwrap();
         assert_eq!((chart.reference_points(), chart.looked_at()), (37, 37));
         let fitted = chart.default_baseline().unwrap();
         assert!(fitted.shortened());
+        assert_eq!((fitted.count(), fitted.chosen()), (100, Chosen::Least));
+        // The rest fails as the baseline does: not far.
+        assert_eq!(fitted.far(), None);
         // Half of 30 is under the 20 points p0 needs: too short, needs 40.
-        let short = RateChart::of(
-            &rate_series(&[true; 30]),
-            &ReferencePeriod::Default(100),
-            &spec,
-        )
-        .unwrap();
+        let short = RateChart::of(&rate_series(&[true; 30]), &default, &spec).unwrap();
         assert_eq!(short.state(), &RateState::TooShort { have: 30, need: 40 });
         assert!(short.default_baseline().unwrap().refused());
+        // 3000 points: a tenth, 300, as it is.
+        let long: Vec<bool> = (0..3000).map(|i| i % 5 != 0).collect();
+        let chart = RateChart::of(&rate_series(&long), &default, &spec).unwrap();
+        assert_eq!((chart.reference_points(), chart.looked_at()), (300, 2700));
+        assert_eq!(chart.default_baseline().unwrap().chosen(), Chosen::Tenth);
+    }
+
+    #[test]
+    fn a_default_baseline_far_from_the_rest_of_the_series_says_so_and_a_declared_one_does_not() {
+        use crate::domain::chart::{Bounds, DefaultCount};
+        let default = ReferencePeriod::Default(DefaultCount::Tenth(Bounds::new(100, 1000)));
+        // 1000 points: the default baseline is the first 100, one failure
+        // in five (20 of 100, whose 99% Wilson interval is about [0.117,
+        // 0.320]); the 900 after it fail one in two (0.5): far.
+        let verdicts: Vec<bool> = (0..1000)
+            .map(|i| if i < 100 { i % 5 != 0 } else { i % 2 != 0 })
+            .collect();
+        let spec =
+            CusumSpec::new(ReferenceRate::FromReference, Rate::new(0.4).unwrap(), 370.0).unwrap();
+        let chart = RateChart::of(&rate_series(&verdicts), &default, &spec).unwrap();
+        let far = chart.default_baseline().unwrap().far().unwrap();
+        assert!((far.rest() - 0.5).abs() < 1e-12);
+        assert!(far.interval().lower < 0.2 && far.interval().upper < 0.5);
+        // The same baseline given by hand is the same chart and is never
+        // read against the rest: a declared baseline is left alone.
+        let declared =
+            RateChart::of(&rate_series(&verdicts), &ReferencePeriod::First(100), &spec).unwrap();
+        assert_eq!(declared.default_baseline(), None);
+        assert_eq!(declared.state(), chart.state());
+        assert_eq!(declared.reference_points(), 100);
     }
 
     /// Two hundred points at one failure in five, then two hundred without

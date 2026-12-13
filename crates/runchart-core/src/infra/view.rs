@@ -68,12 +68,33 @@
 //!   centre <c>` (the window of its reference and the centre it gave: `p0`
 //!   of a CUSUM, the centre line of XmR, the pooled share of a p chart), and
 //!   its JSON row gains `baseline` (`points`, `first`, `last`, `centre`). A
-//!   default baseline shortened to half the series adds to the line `;
-//!   shortened from <count> to <N>: the series has <n> points; fix it with
-//!   --baseline-first`, and `baseline` gains `shortened_from` (left out
-//!   otherwise); a chart too short for half its series to reach the floor of
-//!   its method adds to its state `; the default baseline is half the series
-//!   and needs at least <f> points: give one with --baseline-first`;
+//!   default baseline says after its count how the count was chosen (`(a
+//!   tenth of the series)`, `(a tenth of the series, at least 100)`, `(a
+//!   tenth of the series, at most 1000)`, `(the default)`), and `baseline`
+//!   gains `chosen` (`tenth`, `tenth_below_least`, `tenth_above_most`,
+//!   `fixed`; left out for a baseline the user gave, whose line says
+//!   nothing more). A default baseline shortened to half the series adds to
+//!   the line `; shortened from <count> to <N>: the series has <n> points;
+//!   fix it with --baseline-first or --baseline-until`, and `baseline` gains
+//!   `shortened_from` (left out otherwise); a chart too short for half its
+//!   series to reach the floor of its method adds to its state `; the
+//!   default baseline is half the series and needs at least <f> points:
+//!   give one with --baseline-first or --baseline-until`. A default baseline
+//!   of a CUSUM whose centre is far from the rest of the series is followed
+//!   by the line `the default baseline is far from the rest of the series:
+//!   the <rate> after it, r, lies outside the 99% interval of the
+//!   baseline's, [l, u]; give a baseline with --baseline-first or
+//!   --baseline-until`, and `baseline` gains `far_from_rest` (`rest`,
+//!   `interval`; left out otherwise, and always for XmR and a p chart).
+//!   Every way to fix a chart is named where
+//!   the chart came from: the options for `chart --metric`, the keys
+//!   (`"reference"`, `"period"`, …) for a chart of the definitions file; a
+//!   reference too short says `change it with --baseline-first or
+//!   --baseline-until` (of a p chart `…, or --param period=`) or `change
+//!   "reference" of the chart in the definitions file` where it said
+//!   `change the period in the definition`, and a chart that cannot be
+//!   drawn for a reason of its baseline or its limits ends its reason (JSON
+//!   `reason` too) with the same words;
 //! - a rate chart prints, before its line of signals, `false signals
 //!   expected by chance at the average run length reached: e in n points
 //!   looked at, at most m at 99%; c counted: within what chance gives` (or
@@ -91,7 +112,21 @@
 //!   period, its limits rule, its baseline and one line a period (`key:
 //!   good/units  rate r  limits [l, u]: within`, `SIGNAL above its upper
 //!   limit`, `SIGNAL below its lower limit`, `not judged (too few units)` or
-//!   `reference`); its points are periods (`period N looked at`);
+//!   `reference`); its points are periods (`period N looked at`). With
+//!   Laney's p′ limits the rule reads `Laney's p′ limits of a period of n
+//!   units p ± 3 s sqrt(p (1 - p) / n)` and a line follows it, `limits:
+//!   laney, scale s <s> from <k> judged reference periods` (with `; chosen
+//!   by auto: …` when `limits` was auto); binomial limits chosen by auto
+//!   add `limits: binomial, chosen by auto: the reference holds <k> judged
+//!   periods, and laney takes 6 or more`, and binomial limits asked for add
+//!   `limits: binomial, asked; <k> judged reference periods`, so the count
+//!   of judged reference periods is in the text as in the JSON. While the
+//!   chart has no centre, no limits were used yet: the rule is that of the
+//!   limits asked for, and under auto it says that the limits are chosen
+//!   once the reference is drawn. Its JSON row gains `limits_used`
+//!   (`limits` `binomial` or `laney`, `chosen_by` `auto` or `asked`,
+//!   `judged_periods`, and `scale` for laney; null while the chart has no
+//!   centre);
 //! - with `--events`, each chart prints `events in the series: …` and, when
 //!   it signalled, `events within <distance> before the first signal: …`
 //!   (of a value chart: the first point to look at); with `--signals` too,
@@ -141,6 +176,34 @@
 //! by no unit of the slice adds the line `no unit of the slice was judged
 //! so: <condition>` after the header.
 //!
+//! A metric with no counted unit in the whole slice is left out of the text
+//! of `report` (of `report --by`: no counted unit in any group), and one
+//! closing line names the metrics left out, `metrics left out, no unit of
+//! the slice counted: <metric>, … (--json gives them)`. The JSON keeps
+//! their rows. On files of many lines such a metric (a cost or a duration
+//! that is not recorded) printed a full line for every group, every time.
+//!
+//! The notice of unread lines on the error stream gives, by default, a line
+//! a reason: `<n> lines not read: <reason> (at <source>:<line>, …)`, the
+//! first [`UNREAD_SHOWN`] lines of the reason and `and <m> more`, the
+//! reasons in the order first met, then the count of every unread line;
+//! [`UnreadListing::All`] (`--unread all`) lists every line as
+//! `<source>:<line>: not read: <reason>`. A reason is its text word for
+//! word, as `input.unread[].reason` of the JSON holds it, so the count of a
+//! reason is the count of the JSON lines with that text; a reason that
+//! names something of its own line (the id and line of the first trial of
+//! an id, a column of a line that is not JSON) is a reason of its own.
+//!
+//! `report --by --compact` is a second text form of a report by a key: the
+//! header and the heading of the long form, a table of one row a group with
+//! the metrics as columns (a rate: `good/total`, `rate`, `95%`; a value:
+//! `n`, `median`, `p90`, `sum`), each figure printed as the long form prints
+//! it, then the line `over every group: <metric> units …; …` with the counts
+//! of each metric added over its groups. That line has no key in the JSON:
+//! it is the sum of the per-group counts the JSON gives in each group's
+//! row. The standing against the baseline
+//! and the other figures of a value are in the long form and the JSON.
+//!
 //! `analyse --compact` is a second text form of an analysis, built from the
 //! [`Finding`] alone as the first is: the conclusion and the finding's own
 //! figures on one line (`label value, label value`), each part on one line
@@ -184,20 +247,25 @@
 //! Errors: a `*_json` function fails only when `serde_json` cannot write the
 //! document; the error is handed back as it is.
 
+use std::collections::HashMap;
+
 use serde::Serialize;
 
 use super::time;
+use crate::app::ports::Unread;
 use crate::app::usecase::{
     AgreementReport, AnalysisReport, AnalysisRow, BeforeAfterReport, BeforeAfterRow, ByReport,
-    ChartReport, CompareKind, CompareReport, CompareRow, Episodes, InputSummary, Report, RowEvents,
-    SplitPoint,
+    ByRow, ChartReport, CompareKind, CompareReport, CompareRow, Episodes, InputSummary, Report,
+    RowEvents, SplitPoint,
 };
 use crate::domain::analysis::classic::chance_words;
 use crate::domain::analysis::{Evidence, Finding, Labelled, Method, Quantity, Unit};
 use crate::domain::chart::{
-    AtEnd, Chart, CusumDesign, DefaultBaseline, Episode, FalseSignals, PChart, PeriodRow,
-    PeriodStanding, Raised, RateChart, RateRule, RateState, Scale, Side, SideChart, SignalPoint,
-    Signals, ValueChart, ValueRule, ValueState, Watch, XmrLimits,
+    AtEnd, Chart, ChartOrigin, Chosen, CusumDesign, DefaultBaseline, Episode, FalseSignals,
+    LANEY_AUTO_PERIODS, LimitsChoice, LimitsUsed, PChart, PERIOD_REFERENCE_SETTINGS, PeriodRow,
+    PeriodStanding, REFERENCE_SETTINGS, Raised, RateChart, RateRule, RateState, Scale, Setting,
+    Side, SideChart, SignalPoint, Signals, Spread, ValueChart, ValueRule, ValueState, Watch,
+    XmrLimits,
 };
 use crate::domain::compare::{
     APART_IN_TIME, Comparison, CostUnits, Difference, ExperimentState, LeftOutProblem, Outcome,
@@ -206,7 +274,7 @@ use crate::domain::definitions::{Drawn, Target};
 use crate::domain::estimate::{Interval, RateEstimate, Standing};
 use crate::domain::event::{Distance, Event};
 use crate::domain::group::Group;
-use crate::domain::metric::{Counts, Figure, Measurement};
+use crate::domain::metric::{Counts, Figure, Measurement, SeriesKey};
 use crate::domain::period::TimeRange;
 use crate::domain::slice::Judged;
 
@@ -280,25 +348,130 @@ fn header(slice: &impl std::fmt::Display, input: &InputSummary) -> String {
     text
 }
 
-/// The unread lines of the input, one a line, for the error stream. Empty
-/// when every line was read.
-#[must_use]
-pub fn unread_text(input: &InputSummary) -> String {
-    let mut text = String::new();
+/// How the notice of unread lines lists them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnreadListing {
+    /// A line for each reason: its count, its first [`UNREAD_SHOWN`] lines
+    /// and how many more there are.
+    First,
+    /// Every line, one a line.
+    All,
+}
+
+/// How many lines of one reason the notice names before it counts the rest
+/// ([`UnreadListing::First`]).
+pub const UNREAD_SHOWN: usize = 3;
+
+/// The unread lines grouped by their reason, word for word as the line of
+/// JSON `input.unread` holds it, in the order each reason was first met;
+/// the lines of a reason keep their order.
+fn unread_by_reason(input: &InputSummary) -> Vec<(&str, Vec<&Unread>)> {
+    let mut groups: Vec<(&str, Vec<&Unread>)> = Vec::new();
+    let mut index: HashMap<&str, usize> = HashMap::new();
     for unread in &input.unread {
-        text.push_str(&format!(
-            "{}:{}: not read: {}\n",
-            unread.source, unread.line, unread.reason
-        ));
+        let reason = unread.reason.as_str();
+        let at = *index.entry(reason).or_insert_with(|| {
+            groups.push((reason, Vec::new()));
+            groups.len() - 1
+        });
+        if let Some((_, lines)) = groups.get_mut(at) {
+            lines.push(unread);
+        }
     }
-    if !input.unread.is_empty() {
-        text.push_str(&format!(
-            "{} lines were not read{}\n",
-            input.unread.len(),
-            seen_again_text(input)
-        ));
+    groups
+}
+
+/// Where an unread line is: `<source>:<line>`.
+fn unread_at(unread: &Unread) -> String {
+    format!("{}:{}", unread.source, unread.line)
+}
+
+/// The notice of the unread lines of the input, for the error stream, closed
+/// by their count. Empty when every line was read.
+///
+/// [`UnreadListing::First`] gives a line a reason, `<n> lines not read:
+/// <reason> (at <source>:<line>, …)`, naming the first [`UNREAD_SHOWN`]
+/// lines and then `and <m> more`; when it left lines out, the closing line
+/// adds `; --unread all lists every line`. [`UnreadListing::All`] gives
+/// every line as `<source>:<line>: not read: <reason>`.
+#[must_use]
+pub fn unread_text(input: &InputSummary, listing: UnreadListing) -> String {
+    if input.unread.is_empty() {
+        return String::new();
     }
+    let mut text = String::new();
+    let mut cut = false;
+    match listing {
+        UnreadListing::All => {
+            for unread in &input.unread {
+                text.push_str(&format!(
+                    "{}: not read: {}\n",
+                    unread_at(unread),
+                    unread.reason
+                ));
+            }
+        }
+        UnreadListing::First => {
+            for (reason, lines) in unread_by_reason(input) {
+                let shown: Vec<String> = lines
+                    .iter()
+                    .take(UNREAD_SHOWN)
+                    .map(|unread| unread_at(unread))
+                    .collect();
+                let more = lines.len().saturating_sub(shown.len());
+                let more = if more == 0 {
+                    String::new()
+                } else {
+                    cut = true;
+                    format!(" and {more} more")
+                };
+                let count = if lines.len() == 1 {
+                    "1 line".to_owned()
+                } else {
+                    format!("{} lines", lines.len())
+                };
+                text.push_str(&format!(
+                    "{count} not read: {reason} (at {}{more})\n",
+                    shown.join(", ")
+                ));
+            }
+        }
+    }
+    let total = if input.unread.len() == 1 {
+        "1 line was".to_owned()
+    } else {
+        format!("{} lines were", input.unread.len())
+    };
+    text.push_str(&format!(
+        "{total} not read{}{}\n",
+        seen_again_text(input),
+        if cut {
+            "; --unread all lists every line"
+        } else {
+            ""
+        }
+    ));
     text
+}
+
+/// Whether a metric is left out of the text: no unit of the slice was
+/// counted for it, in any of the rows given (the one row of `report`, or
+/// every group of `report --by`). The JSON keeps its rows.
+fn counted_by_none(counts: impl IntoIterator<Item = Counts>) -> bool {
+    counts.into_iter().all(|counts| counts.counted == 0)
+}
+
+/// The closing line naming the metrics left out of the text by
+/// [`counted_by_none`], or nothing when there is none.
+fn left_out_text<'a>(keys: impl IntoIterator<Item = &'a SeriesKey>) -> String {
+    let names: Vec<String> = keys.into_iter().map(ToString::to_string).collect();
+    if names.is_empty() {
+        return String::new();
+    }
+    format!(
+        "metrics left out, no unit of the slice counted: {} (--json gives them)\n",
+        names.join(", ")
+    )
 }
 
 /// One line for each judgement condition of the slice that no unit holds,
@@ -318,9 +491,15 @@ pub fn report_text(report: &Report) -> String {
     if report.rows.is_empty() {
         text.push_str("no metric is defined\n");
     }
+    let mut left_out = Vec::new();
     for row in &report.rows {
-        text.push_str(&report_row_text(row));
+        if counted_by_none([row.counts]) {
+            left_out.push(&row.key);
+        } else {
+            text.push_str(&report_row_text(row));
+        }
     }
+    text.push_str(&left_out_text(left_out));
     text
 }
 
@@ -384,6 +563,31 @@ fn by_heading_text(report: &ByReport) -> String {
     )
 }
 
+/// The rows of `report --by` a metric at a time, each metric's rows in the
+/// order of the groups ([`ByReport::rows`]).
+fn by_metric(report: &ByReport) -> Vec<&[ByRow]> {
+    if report.groups.is_empty() {
+        return Vec::new();
+    }
+    report.rows.chunks(report.groups.len()).collect()
+}
+
+/// Whether no group of a metric of `report --by` has a counted unit.
+fn by_counted_by_none(rows: &[ByRow]) -> bool {
+    counted_by_none(rows.iter().map(|row| row.measurement.counts))
+}
+
+/// The metrics of `report --by` that [`counted_by_none`] leaves out.
+fn by_left_out<'a>(metrics: &[&'a [ByRow]]) -> Vec<&'a SeriesKey> {
+    metrics
+        .iter()
+        .copied()
+        .filter(|rows| by_counted_by_none(rows))
+        .filter_map(<[ByRow]>::first)
+        .map(|row| &row.measurement.key)
+        .collect()
+}
+
 /// A report by a key as text: one line a metric and group, every group of a
 /// metric together.
 #[must_use]
@@ -394,14 +598,133 @@ pub fn report_by_text(report: &ByReport) -> String {
     if report.rows.is_empty() {
         text.push_str("no metric is defined\n");
     }
-    for row in &report.rows {
-        text.push_str(&format!(
-            "{}, {}: {}\n",
-            row.measurement.key,
-            row.group.heading(report.key.as_str()),
-            figure_text(&row.measurement)
-        ));
+    let metrics = by_metric(report);
+    for rows in metrics.iter().filter(|rows| !by_counted_by_none(rows)) {
+        for row in *rows {
+            text.push_str(&format!(
+                "{}, {}: {}\n",
+                row.measurement.key,
+                row.group.heading(report.key.as_str()),
+                figure_text(&row.measurement)
+            ));
+        }
     }
+    text.push_str(&left_out_text(by_left_out(&metrics)));
+    text
+}
+
+/// The figures of a row of `report --by --compact`, as the long form prints
+/// them: a rate's good/total, rate and interval; a value's count, median,
+/// 90th percentile and sum.
+fn compact_cells(figure: &Figure) -> Vec<String> {
+    match figure {
+        Figure::Rate { estimate, .. } => vec![
+            format!("{}/{}", estimate.good, estimate.total),
+            number(estimate.rate),
+            interval_text(estimate.interval),
+        ],
+        Figure::Value(summary) => vec![
+            summary.count.to_string(),
+            number(summary.median),
+            number(summary.p90),
+            number(summary.sum),
+        ],
+    }
+}
+
+/// The names of the columns [`compact_cells`] gives for a figure.
+fn compact_columns(figure: &Figure) -> &'static [&'static str] {
+    match figure {
+        Figure::Rate { .. } => &["good/total", "rate", "95%"],
+        Figure::Value(_) => &["n", "median", "p90", "sum"],
+    }
+}
+
+/// Rows of cells as a table: each column as wide as its widest cell, two
+/// spaces between columns, as [`methods_text`] aligns its list.
+fn table_text(table: &[Vec<String>]) -> String {
+    let columns = table.iter().map(Vec::len).max().unwrap_or(0);
+    let widths: Vec<usize> = (0..columns)
+        .map(|column| {
+            table
+                .iter()
+                .filter_map(|row| row.get(column))
+                .map(|cell| cell.chars().count())
+                .max()
+                .unwrap_or(0)
+        })
+        .collect();
+    let mut text = String::new();
+    for row in table {
+        let cells: Vec<String> = row
+            .iter()
+            .zip(&widths)
+            .map(|(cell, &width)| format!("{cell:<width$}"))
+            .collect();
+        text.push_str(cells.join("  ").trim_end());
+        text.push('\n');
+    }
+    text
+}
+
+/// A report by a key in the compact form: the header and the heading of
+/// the long form, then a table of one row a group, the metrics as columns
+/// (a line of the metrics and a line of the names of their columns above
+/// it), then a line of the counts of each metric over every group. Every
+/// figure in it is printed as the long form prints it. A metric with no
+/// counted unit in any group is left out as in the long form.
+#[must_use]
+pub fn report_by_compact_text(report: &ByReport) -> String {
+    let mut text = header(&report.slice, &report.input);
+    text.push_str(&unheld_text(&report.unheld));
+    text.push_str(&by_heading_text(report));
+    if report.rows.is_empty() {
+        text.push_str("no metric is defined\n");
+    }
+    let metrics = by_metric(report);
+    let shown: Vec<&[ByRow]> = metrics
+        .iter()
+        .copied()
+        .filter(|rows| !by_counted_by_none(rows))
+        .collect();
+    if !shown.is_empty() {
+        let mut names = vec![String::new()];
+        let mut columns = vec![String::new()];
+        for first in shown.iter().filter_map(|rows| rows.first()) {
+            for (index, column) in compact_columns(&first.measurement.figure)
+                .iter()
+                .enumerate()
+            {
+                names.push(if index == 0 {
+                    first.measurement.key.to_string()
+                } else {
+                    String::new()
+                });
+                columns.push((*column).to_owned());
+            }
+        }
+        let mut table = vec![names, columns];
+        for (index, group) in report.groups.iter().enumerate() {
+            let mut cells = vec![group.heading(report.key.as_str())];
+            for row in shown.iter().filter_map(|rows| rows.get(index)) {
+                cells.extend(compact_cells(&row.measurement.figure));
+            }
+            table.push(cells);
+        }
+        text.push_str(&table_text(&table));
+        let counts: Vec<String> = shown
+            .iter()
+            .filter_map(|rows| {
+                let first = rows.first()?;
+                let counts = rows
+                    .iter()
+                    .fold(Counts::default(), |sum, row| sum + row.measurement.counts);
+                Some(format!("{} {}", first.measurement.key, counts_text(counts)))
+            })
+            .collect();
+        text.push_str(&format!("over every group: {}\n", counts.join("; ")));
+    }
+    text.push_str(&left_out_text(by_left_out(&metrics)));
     text
 }
 
@@ -418,9 +741,12 @@ fn too_short_text(have: usize, need: usize) -> String {
     format!("too short to chart: it has {have} points and needs {need}")
 }
 
-fn reference_too_short_text(have: usize, need: usize) -> String {
+/// The state of a chart whose reference holds too few points, with how to
+/// change it where the chart came from.
+fn reference_too_short_text(have: usize, need: usize, origin: ChartOrigin) -> String {
     format!(
-        "the reference period holds {have} points and needs {need}; change the period in the definition"
+        "the reference period holds {have} points and needs {need}; {}",
+        origin.change(REFERENCE_SETTINGS)
     )
 }
 
@@ -517,38 +843,70 @@ fn shortened(fitted: Option<DefaultBaseline>) -> Option<DefaultBaseline> {
     fitted.filter(|fitted| fitted.shortened() && !fitted.refused())
 }
 
-/// The line of the baseline of a chart: the window it covers and the
-/// centre it gave, and, for a default baseline shortened to half the
-/// series, by how much, why, and how to fix it.
+/// How the count of a default baseline was chosen, in words after its
+/// count: ` (a tenth of the series)`; nothing for a baseline the user gave.
+fn chosen_text(fitted: Option<DefaultBaseline>) -> String {
+    fitted.map_or_else(String::new, |fitted| {
+        let how = match fitted.chosen() {
+            Chosen::Tenth => "a tenth of the series".to_owned(),
+            Chosen::Least => format!("a tenth of the series, at least {}", fitted.count()),
+            Chosen::Most => format!("a tenth of the series, at most {}", fitted.count()),
+            Chosen::Fixed => "the default".to_owned(),
+        };
+        format!(" ({how})")
+    })
+}
+
+/// The line of the baseline of a chart: the window it covers (with how a
+/// default count was chosen) and the centre it gave, and, for a default
+/// baseline shortened to half the series, by how much, why, and how to fix
+/// it; then, for a default baseline of a CUSUM far from the rest of the
+/// series, a line that says so (`rate_of` names the rate) and how to give a
+/// baseline. How to fix it is named where the chart came from.
 fn baseline_text(
-    points: usize,
-    noun: &str,
+    (points, noun): (usize, &str),
     range: Option<TimeRange>,
     centre: &str,
     fitted: Option<DefaultBaseline>,
+    origin: ChartOrigin,
+    rate_of: &str,
 ) -> String {
+    let chosen = chosen_text(fitted);
     let window = match range {
-        Some(range) => format!("{points} {noun}, {}", range_text(range)),
-        None => format!("no {noun}"),
+        Some(range) => format!("{points} {noun}{chosen}, {}", range_text(range)),
+        None => format!("no {noun}{chosen}"),
     };
+    let give = origin.name(Setting::Baseline);
     let note = shortened(fitted).map_or_else(String::new, |fitted| {
         format!(
-            "; shortened from {} to {}: the series has {} {noun}; fix it with --baseline-first",
+            "; shortened from {} to {}: the series has {} {noun}; fix it with {give}",
             fitted.count(),
             fitted.used(),
             fitted.series()
         )
     });
-    format!("\n    baseline: {window}; centre {centre}{note}")
+    let far = fitted
+        .and_then(|fitted| fitted.far())
+        .map_or_else(String::new, |far| {
+            format!(
+                "\n    the default baseline is far from the rest of the series: the {rate_of} after it, {:.3}, lies outside the 99% interval of the baseline's, [{:.3}, {:.3}]; give a baseline with {give}",
+                far.rest(),
+                far.interval().lower,
+                far.interval().upper
+            )
+        });
+    format!("\n    baseline: {window}; centre {centre}{note}{far}")
 }
 
 /// What a default baseline adds to the state of a chart too short for it:
-/// the floor half the series did not reach, and how to give a baseline.
-fn refused_text(fitted: Option<DefaultBaseline>, noun: &str) -> String {
+/// the floor half the series did not reach, and how to give a baseline
+/// where the chart came from.
+fn refused_text(fitted: Option<DefaultBaseline>, noun: &str, origin: ChartOrigin) -> String {
     match fitted {
         Some(fitted) if fitted.refused() => format!(
-            "; the default baseline is half the series and needs at least {} {noun}: give one with --baseline-first",
-            fitted.floor()
+            "; the default baseline is half the series and needs at least {} {noun}: give one with {}",
+            fitted.floor(),
+            origin.name(Setting::Baseline)
         ),
         _ => String::new(),
     }
@@ -603,7 +961,7 @@ fn side_signals_text(side: &SideChart) -> String {
     )
 }
 
-fn rate_chart_text(chart: &RateChart) -> String {
+fn rate_chart_text(chart: &RateChart, origin: ChartOrigin) -> String {
     let state = match chart.state() {
         RateState::InControl => format!(
             "in control. Nothing calls for action. ({} points looked at after a reference of {})",
@@ -616,9 +974,11 @@ fn rate_chart_text(chart: &RateChart) -> String {
         RateState::TooShort { have, need } => format!(
             "{}{}",
             too_short_text(*have, *need),
-            refused_text(chart.default_baseline(), "points")
+            refused_text(chart.default_baseline(), "points", origin)
         ),
-        RateState::ReferenceTooShort { have, need } => reference_too_short_text(*have, *need),
+        RateState::ReferenceTooShort { have, need } => {
+            reference_too_short_text(*have, *need, origin)
+        }
     };
     let mut text = state;
     let mut end_statistic = None;
@@ -637,11 +997,12 @@ fn rate_chart_text(chart: &RateChart) -> String {
         }
         let p0 = sides.first().design.p0;
         text.push_str(&baseline_text(
-            chart.reference_points(),
-            "points",
+            (chart.reference_points(), "points"),
             chart.reference_range(),
             &format!("p0 {p0:.3} (the rate of failure)"),
             chart.default_baseline(),
+            origin,
+            "rate of failure",
         ));
     }
     if let Some(false_signals) = chart.false_signals() {
@@ -697,7 +1058,63 @@ fn period_row_text(row: &PeriodRow) -> String {
     )
 }
 
-fn period_chart_text(chart: &PChart) -> String {
+/// The rule of the limits of a p chart, as the line of its period says it:
+/// that of the limits used, or, while none were used (the chart has no
+/// centre), that of the limits asked for; `auto` then says that the limits
+/// are chosen once the reference is drawn.
+fn period_limits_rule(used: Option<&LimitsUsed>, asked: LimitsChoice) -> String {
+    const LANEY: &str =
+        "Laney's p′ limits of a period of n units p ± 3 s sqrt(p (1 - p) / n), clipped to [0, 1]";
+    const BINOMIAL: &str =
+        "limits of a period of n units p ± 3 sqrt(p (1 - p) / n), clipped to [0, 1]";
+    match used.map(LimitsUsed::spread) {
+        Some(Spread::Laney { .. }) => LANEY.to_owned(),
+        Some(Spread::Binomial) => BINOMIAL.to_owned(),
+        None => match asked {
+            LimitsChoice::Laney => LANEY.to_owned(),
+            LimitsChoice::Binomial => BINOMIAL.to_owned(),
+            LimitsChoice::Auto => format!(
+                "limits chosen by auto once the reference is drawn (laney from {LANEY_AUTO_PERIODS} judged reference periods, binomial below)"
+            ),
+        },
+    }
+}
+
+/// The line of the limits a p chart took: the scale of Laney's limits, why
+/// auto chose, or that binomial limits were asked for; each with the count
+/// of judged reference periods the JSON gives.
+fn limits_used_text(used: Option<&LimitsUsed>) -> String {
+    let Some(used) = used else {
+        return String::new();
+    };
+    let auto = used.asked() == LimitsChoice::Auto;
+    match used.spread() {
+        Spread::Laney { scale } => {
+            let why = if auto {
+                format!(
+                    "; chosen by auto: the reference holds {} judged periods, {LANEY_AUTO_PERIODS} or more",
+                    used.judged()
+                )
+            } else {
+                String::new()
+            };
+            format!(
+                "\n    limits: laney, scale s {scale:.3} from {} judged reference periods{why}",
+                used.judged()
+            )
+        }
+        Spread::Binomial if auto => format!(
+            "\n    limits: binomial, chosen by auto: the reference holds {} judged periods, and laney takes {LANEY_AUTO_PERIODS} or more",
+            used.judged()
+        ),
+        Spread::Binomial => format!(
+            "\n    limits: binomial, asked; {} judged reference periods",
+            used.judged()
+        ),
+    }
+}
+
+fn period_chart_text(chart: &PChart, origin: ChartOrigin) -> String {
     let period = chart.spec.period().name();
     let state = match &chart.state {
         RateState::InControl => format!(
@@ -709,27 +1126,32 @@ fn period_chart_text(chart: &PChart) -> String {
         }
         RateState::TooShort { have, need } => format!(
             "too short to chart: it has {have} periods and needs {need}{}",
-            refused_text(chart.default_baseline, "periods")
+            refused_text(chart.default_baseline, "periods", origin)
         ),
         RateState::ReferenceTooShort { have, need } => format!(
-            "the reference periods hold {have} units and need {need}; change the period in the definition"
+            "the reference periods hold {have} units and need {need}; {}",
+            origin.change(PERIOD_REFERENCE_SETTINGS)
         ),
     };
+    let used = chart.limits_used.as_ref();
     let mut text = format!(
-        "{state}\n    p chart of the share judged good by {period} (read at {}): limits of a period of n units p ± 3 sqrt(p (1 - p) / n), clipped to [0, 1]; a period of fewer than {} units is not judged",
+        "{state}\n    p chart of the share judged good by {period} (read at {}): {}; a period of fewer than {} units is not judged{}",
         chart.offset,
-        chart.spec.min_units()
+        period_limits_rule(used, chart.spec.limits()),
+        chart.spec.min_units(),
+        limits_used_text(used)
     );
     let centre = chart.centre.map_or_else(
         || "-".to_owned(),
         |centre| format!("{centre:.3} (the share judged good)"),
     );
     text.push_str(&baseline_text(
-        chart.reference_periods,
-        "periods",
+        (chart.reference_periods, "periods"),
         chart.reference_range,
         &format!("{centre}, over {} units", chart.reference_units),
         chart.default_baseline,
+        origin,
+        "share judged good",
     ));
     for row in &chart.rows {
         text.push_str(&period_row_text(row));
@@ -749,7 +1171,7 @@ fn period_chart_text(chart: &PChart) -> String {
     }
 }
 
-fn value_chart_text(chart: &ValueChart) -> String {
+fn value_chart_text(chart: &ValueChart, origin: ChartOrigin) -> String {
     let state = match &chart.state {
         ValueState::InControl => format!(
             "in control. Nothing calls for action. ({} points looked at after a reference of {})",
@@ -763,9 +1185,11 @@ fn value_chart_text(chart: &ValueChart) -> String {
         ValueState::TooShort { have, need } => format!(
             "{}{}",
             too_short_text(*have, *need),
-            refused_text(chart.default_baseline, "points")
+            refused_text(chart.default_baseline, "points", origin)
         ),
-        ValueState::ReferenceTooShort { have, need } => reference_too_short_text(*have, *need),
+        ValueState::ReferenceTooShort { have, need } => {
+            reference_too_short_text(*have, *need, origin)
+        }
     };
     let text = match &chart.limits {
         Some(limits) => format!(
@@ -773,11 +1197,12 @@ fn value_chart_text(chart: &ValueChart) -> String {
             scale_text(chart),
             limits_text(limits, chart.scale),
             baseline_text(
-                chart.reference_points,
-                "points",
+                (chart.reference_points, "points"),
                 chart.reference_range,
                 &format!("{:.3}", limits.centre),
                 chart.default_baseline,
+                origin,
+                "mean",
             )
         ),
         None => state,
@@ -846,10 +1271,10 @@ fn row_events_text(row: &Drawn, events: &RowEvents, distance: Distance) -> Strin
 
 fn chart_row_text(row: &Drawn) -> String {
     let body = match &row.chart {
-        Ok(Chart::Rate(chart)) => rate_chart_text(chart),
-        Ok(Chart::Period(chart)) => period_chart_text(chart),
-        Ok(Chart::Value(chart)) => value_chart_text(chart),
-        Err(error) => format!("cannot be charted: {error}"),
+        Ok(Chart::Rate(chart)) => rate_chart_text(chart, row.origin),
+        Ok(Chart::Period(chart)) => period_chart_text(chart, row.origin),
+        Ok(Chart::Value(chart)) => value_chart_text(chart, row.origin),
+        Err(error) => format!("cannot be charted: {}", error.words(row.origin)),
     };
     format!("{}: {body}\n    ({})\n", row.key, counts_text(row.counts))
 }
@@ -1702,6 +2127,51 @@ struct BaselineDto {
     /// half the series (`points` is the count it took); left out otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     shortened_from: Option<usize>,
+    /// How the count of a default baseline was chosen; left out for a
+    /// baseline the user gave. Added to version 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chosen: Option<ChosenDto>,
+    /// The centre of a default baseline of a CUSUM far from the rest of the
+    /// series; left out otherwise (always for XmR and a p chart). Added to
+    /// version 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    far_from_rest: Option<FarDto>,
+}
+
+/// How the count of a default baseline was chosen.
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+enum ChosenDto {
+    /// A tenth of the series.
+    Tenth,
+    /// A tenth was below the least count of the method: the least.
+    TenthBelowLeast,
+    /// A tenth was above the most count of the method: the most.
+    TenthAboveMost,
+    /// The fixed count of the method.
+    Fixed,
+}
+
+/// The rate after a default baseline, outside the 99% Wilson interval of
+/// the baseline's rate (of failure for a CUSUM, judged good for a p chart).
+#[derive(Serialize)]
+struct FarDto {
+    rest: f64,
+    interval: [f64; 2],
+}
+
+/// The limits a p chart took; added to version 1.
+#[derive(Serialize)]
+struct LimitsUsedDto {
+    /// `binomial` or `laney`.
+    limits: &'static str,
+    /// `auto` when the chart chose, `asked` when the definition named them.
+    chosen_by: &'static str,
+    /// The judged reference periods (of at least `min_units` units).
+    judged_periods: usize,
+    /// The scale `σz` of Laney's limits; left out for the binomial.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scale: Option<f64>,
 }
 
 /// The count of signals read against chance; added to version 1.
@@ -1741,6 +2211,9 @@ struct PChartDto {
     min_units: u64,
     reference_units: u64,
     baseline: BaselineDto,
+    /// The limits taken; null while the chart has no centre. Added to
+    /// version 1.
+    limits_used: Option<LimitsUsedDto>,
     looked_at: usize,
     periods: Vec<PeriodDto>,
     signals: Option<SignalsDto<RateRuleDto, RateAtEndDto>>,
@@ -2359,6 +2832,32 @@ fn baseline_dto(
         last: range.map(|range| time::format(range.last())),
         centre,
         shortened_from: shortened(fitted).map(|fitted| fitted.count()),
+        chosen: fitted.map(|fitted| match fitted.chosen() {
+            Chosen::Tenth => ChosenDto::Tenth,
+            Chosen::Least => ChosenDto::TenthBelowLeast,
+            Chosen::Most => ChosenDto::TenthAboveMost,
+            Chosen::Fixed => ChosenDto::Fixed,
+        }),
+        far_from_rest: fitted.and_then(|fitted| fitted.far()).map(|far| FarDto {
+            rest: far.rest(),
+            interval: [far.interval().lower, far.interval().upper],
+        }),
+    }
+}
+
+fn limits_used_dto(used: &LimitsUsed) -> LimitsUsedDto {
+    let (limits, scale) = match used.spread() {
+        Spread::Binomial => ("binomial", None),
+        Spread::Laney { scale } => ("laney", Some(scale)),
+    };
+    LimitsUsedDto {
+        limits,
+        chosen_by: match used.asked() {
+            LimitsChoice::Auto => "auto",
+            LimitsChoice::Binomial | LimitsChoice::Laney => "asked",
+        },
+        judged_periods: used.judged(),
+        scale,
     }
 }
 
@@ -2427,6 +2926,7 @@ fn period_chart_dto(chart: &PChart) -> PChartDto {
             chart.centre,
             chart.default_baseline,
         ),
+        limits_used: chart.limits_used.as_ref().map(limits_used_dto),
         looked_at: chart.looked_at,
         periods: chart
             .rows
@@ -2699,7 +3199,7 @@ fn chart_row_dto<'a>(
             DrawnDto::Chart(Box::new(ChartDto::Value(dto)))
         }
         Err(error) => DrawnDto::Cannot(CannotChartDto::CannotChart {
-            reason: error.to_string(),
+            reason: error.words(row.origin),
         }),
     };
     ChartRowDto {
@@ -3421,7 +3921,7 @@ mod tests {
         states(&json, &mut found);
         assert_eq!(found.len(), 2, "{json}");
         assert!(found.iter().all(|state| state != "signal"), "{json}");
-        let text = value_chart_text(&chart);
+        let text = value_chart_text(&chart, ChartOrigin::CommandLine);
         assert!(
             text.contains("; at the end: a point to look at at point 2 looked at"),
             "{text}"
@@ -3447,7 +3947,7 @@ mod tests {
             &spec,
         )
         .unwrap();
-        let text = rate_chart_text(&chart);
+        let text = rate_chart_text(&chart, ChartOrigin::CommandLine);
         assert!(
             text.ends_with("\n    signals: 0; at the end: in control, statistic 0.000"),
             "{text}"
@@ -3463,35 +3963,127 @@ mod tests {
         use crate::domain::fact::Rate;
         let spec =
             CusumSpec::new(ReferenceRate::FromReference, Rate::new(0.4).unwrap(), 370.0).unwrap();
-        // 74 points: the default of 100 takes half, 37.
+        let default = ReferencePeriod::Default(crate::domain::definitions::DEFAULT_BASELINE_RATE);
+        // 74 points: a tenth is held at the least of 100, which takes half,
+        // 37.
         let verdicts: Vec<bool> = (0..74).map(|i| i % 5 != 0).collect();
         let chart = RateChart::of(
             &crate::domain::metric::tests::rate_series(&verdicts),
-            &ReferencePeriod::Default(100),
+            &default,
             &spec,
         )
         .unwrap();
-        let text = rate_chart_text(&chart);
+        let text = rate_chart_text(&chart, ChartOrigin::CommandLine);
+        assert!(
+            text.contains("\n    baseline: 37 points (a tenth of the series, at least 100), from "),
+            "{text}"
+        );
         assert!(
             text.contains(
-                "; shortened from 100 to 37: the series has 74 points; fix it with --baseline-first"
+                "; shortened from 100 to 37: the series has 74 points; fix it with --baseline-first or --baseline-until"
             ),
             "{text}"
         );
         let json = serde_json::to_value(rate_chart_dto(&chart)).unwrap();
         assert_eq!(json["baseline"]["points"], 37);
         assert_eq!(json["baseline"]["shortened_from"], 100);
+        assert_eq!(json["baseline"]["chosen"], "tenth_below_least");
+        assert!(json["baseline"].get("far_from_rest").is_none(), "{json}");
         // 30 points: half is under the 20 a p0 needs.
         let short = RateChart::of(
             &crate::domain::metric::tests::rate_series(&[true; 30]),
-            &ReferencePeriod::Default(100),
+            &default,
             &spec,
         )
         .unwrap();
-        let text = rate_chart_text(&short);
+        let text = rate_chart_text(&short, ChartOrigin::CommandLine);
         assert!(
-            text.starts_with("too short to chart: it has 30 points and needs 40; the default baseline is half the series and needs at least 20 points: give one with --baseline-first"),
+            text.starts_with("too short to chart: it has 30 points and needs 40; the default baseline is half the series and needs at least 20 points: give one with --baseline-first or --baseline-until"),
             "{text}"
+        );
+        // A baseline given by hand says nothing of how it was chosen.
+        let given = RateChart::of(
+            &crate::domain::metric::tests::rate_series(&verdicts),
+            &ReferencePeriod::First(37),
+            &spec,
+        )
+        .unwrap();
+        let text = rate_chart_text(&given, ChartOrigin::CommandLine);
+        assert!(text.contains("\n    baseline: 37 points, from "), "{text}");
+        let json = serde_json::to_value(rate_chart_dto(&given)).unwrap();
+        assert!(json["baseline"].get("chosen").is_none(), "{json}");
+    }
+
+    #[test]
+    fn a_p_chart_with_no_centre_names_the_rule_of_the_limits_asked_for() {
+        use crate::domain::chart::PeriodSpec;
+        use crate::domain::period::{DerivedKey, UtcOffset};
+        // A chart too short to have a centre: no limits were used yet.
+        let short = |limits: LimitsChoice| PChart {
+            spec: PeriodSpec::new(DerivedKey::Day, 20)
+                .unwrap()
+                .with_limits(limits),
+            offset: UtcOffset::UTC,
+            centre: None,
+            reference_periods: 0,
+            reference_units: 0,
+            reference_range: None,
+            looked_at: 0,
+            rows: Vec::new(),
+            state: RateState::TooShort { have: 1, need: 2 },
+            signals: None,
+            default_baseline: None,
+            limits_used: None,
+        };
+        let laney = period_chart_text(&short(LimitsChoice::Laney), ChartOrigin::CommandLine);
+        assert!(
+            laney.contains(": Laney's p′ limits of a period of n units p ± 3 s sqrt(p (1 - p) / n), clipped to [0, 1]; a period of fewer than 20 units is not judged\n"),
+            "{laney}"
+        );
+        assert!(!laney.contains("\n    limits:"), "{laney}");
+        let auto = period_chart_text(&short(LimitsChoice::Auto), ChartOrigin::CommandLine);
+        assert!(
+            auto.contains(": limits chosen by auto once the reference is drawn (laney from 6 judged reference periods, binomial below); a period of fewer than 20 units is not judged\n"),
+            "{auto}"
+        );
+        assert!(!auto.contains("sqrt"), "{auto}");
+        let binomial = period_chart_text(&short(LimitsChoice::Binomial), ChartOrigin::CommandLine);
+        assert!(
+            binomial.contains(
+                ": limits of a period of n units p ± 3 sqrt(p (1 - p) / n), clipped to [0, 1];"
+            ),
+            "{binomial}"
+        );
+    }
+
+    #[test]
+    fn a_reference_too_short_names_the_options_or_the_keys_by_its_origin() {
+        use crate::domain::chart::{CusumSpec, ReferencePeriod, ReferenceRate};
+        use crate::domain::fact::Rate;
+        let spec =
+            CusumSpec::new(ReferenceRate::FromReference, Rate::new(0.4).unwrap(), 370.0).unwrap();
+        // A moment before the fifth point: four reference points of 20.
+        let chart = RateChart::of(
+            &crate::domain::metric::tests::rate_series(&[true; 30]),
+            &ReferencePeriod::Until(crate::domain::fact::Timestamp::from_millis(4001)),
+            &spec,
+        )
+        .unwrap();
+        assert_eq!(
+            rate_chart_text(&chart, ChartOrigin::CommandLine)
+                .lines()
+                .next(),
+            Some(
+                "the reference period holds 4 points and needs 20; change it with --baseline-first or --baseline-until"
+            )
+        );
+        assert_eq!(
+            rate_chart_text(&chart, ChartOrigin::DefinitionsFile)
+                .lines()
+                .next(),
+            Some(
+                "the reference period holds 4 points and needs 20; change \"reference\" of the chart in the definitions file"
+            )
         );
     }
 
@@ -3515,7 +4107,7 @@ mod tests {
             &spec,
         )
         .unwrap();
-        let text = rate_chart_text(&chart);
+        let text = rate_chart_text(&chart, ChartOrigin::CommandLine);
         assert!(text.starts_with("SIGNAL at point "), "{text}");
         assert!(text.contains("the rate of failure fell"), "{text}");
         assert!(
@@ -3643,10 +4235,10 @@ mod tests {
     #[test]
     fn the_limit_of_the_range_is_a_factor_on_the_log_scale() {
         // Linear: 3.267 x 10/7 = 4.667, an amount of the value.
-        let linear = value_chart_text(&xmr(&[11.0], Scale::Linear));
+        let linear = value_chart_text(&xmr(&[11.0], Scale::Linear), ChartOrigin::CommandLine);
         assert!(linear.contains(", limit of the range 4.667\n"), "{linear}");
         assert!(!linear.contains('×'), "{linear}");
-        let log = value_chart_text(&xmr(&[11.0], Scale::Log));
+        let log = value_chart_text(&xmr(&[11.0], Scale::Log), ChartOrigin::CommandLine);
         assert!(log.contains(", limit of the range ×"), "{log}");
     }
 
@@ -3834,12 +4426,12 @@ mod tests {
             ),
             "{text}"
         );
+        let notice = unread_text(&input.summary, UnreadListing::First);
         assert!(
-            unread_text(&input.summary).ends_with(
+            notice.ends_with(
                 "2 lines were not read (of them 1 the same trial again, 1 another trial under a used id)\n"
             ),
-            "{}",
-            unread_text(&input.summary)
+            "{notice}"
         );
         let json: Value = serde_json::from_str(&report_json(&report).unwrap()).unwrap();
         assert_eq!(json["input"]["repeated_trials"], 1);
@@ -3876,6 +4468,214 @@ mod tests {
         assert_eq!(row["method"], "agreement");
         assert_eq!(row["evidence"]["state"], "too_few");
         assert_eq!(row["counts"]["counted"], 2);
+    }
+
+    /// [`grouped_input`] with no duration recorded, and a cost in the group
+    /// `a` only.
+    fn input_without_durations() -> Input {
+        let mut input = grouped_input();
+        let (mut trials, judgements) = input.records.into_parts();
+        let absent = || {
+            crate::domain::fact::Measure::Absent(
+                crate::domain::fact::AbsentReason::new("not recorded").unwrap(),
+            )
+        };
+        for (index, one) in trials.iter_mut().enumerate() {
+            one.duration = absent();
+            if index >= 8 {
+                one.cost = absent();
+            }
+        }
+        input.records = Records::new(trials, judgements).unwrap();
+        input
+    }
+
+    #[test]
+    fn a_metric_with_no_counted_unit_is_left_out_of_the_text_and_named_and_the_json_keeps_it() {
+        let input = input_without_durations();
+        let definitions = Definitions::defaults_for(&input.records);
+        let closing =
+            "metrics left out, no unit of the slice counted: duration v1 (--json gives them)\n";
+        let whole = usecase::report(&input, &definitions, &Slice::whole());
+        let text = report_text(&whole);
+        assert!(!text.contains("duration v1:"), "{text}");
+        assert!(text.contains("review v1: 7/12"), "{text}");
+        assert!(text.contains("cost v1: n 8  "), "{text}");
+        assert!(text.ends_with(closing), "{text}");
+        let json: Value = serde_json::from_str(&report_json(&whole).unwrap()).unwrap();
+        let rows = json["rows"].as_array().unwrap();
+        let duration = rows.iter().find(|row| row["metric"] == "duration").unwrap();
+        assert_eq!(duration["counts"]["counted"], 0, "{json}");
+        assert_eq!(duration["counts"]["absent_value"], 12, "{json}");
+        // By a key: the cost has counted units in `a` alone, so both of its
+        // rows stay, the row of `b` with n 0; duration has none in any group.
+        let key = crate::domain::fact::ConditionKey::new("group").unwrap();
+        let by = usecase::report_by(&input, &definitions, &Slice::whole(), &key, 1).unwrap();
+        for text in [report_by_text(&by), report_by_compact_text(&by)] {
+            let before = text.strip_suffix(closing).unwrap();
+            assert!(!before.contains("duration v1"), "{text}");
+            assert!(before.contains("cost v1"), "{text}");
+        }
+        assert!(
+            report_by_text(&by).contains("cost v1, group = b: n 0  median -"),
+            "{}",
+            report_by_text(&by)
+        );
+        let json: Value = serde_json::from_str(&report_by_json(&by).unwrap()).unwrap();
+        // Three metrics, two groups: nothing dropped.
+        assert_eq!(json["rows"].as_array().unwrap().len(), 6, "{json}");
+        assert_eq!(json["rows"][4]["metric"], "duration", "{json}");
+        // Without such a metric there is no closing line.
+        let full = grouped_input();
+        let report = usecase::report(
+            &full,
+            &Definitions::defaults_for(&full.records),
+            &Slice::whole(),
+        );
+        assert!(!report_text(&report).contains("left out"));
+    }
+
+    /// An input summary with `lines` unread lines of each reason given, the
+    /// reasons taking turns, line after line.
+    fn unread_summary(reasons: &[(&str, usize)]) -> InputSummary {
+        let mut summary = InputSummary {
+            lines_read: 10,
+            ..InputSummary::default()
+        };
+        let mut line = 0;
+        let most = reasons.iter().map(|(_, count)| *count).max().unwrap_or(0);
+        for round in 0..most {
+            for (reason, count) in reasons {
+                if round < *count {
+                    line += 1;
+                    summary.unread.push(crate::app::ports::Unread {
+                        source: "records.jsonl".to_owned(),
+                        line,
+                        reason: (*reason).to_owned(),
+                    });
+                }
+            }
+        }
+        summary
+    }
+
+    #[test]
+    fn the_unread_lines_are_counted_by_reason_with_the_first_three_of_each() {
+        // Lines 1, 3, 5, 6 and 7 are "not JSON", 2 and 4 "no version".
+        let summary = unread_summary(&[("not JSON", 5), ("no version (\"v\")", 2)]);
+        let notice = unread_text(&summary, UnreadListing::First);
+        assert_eq!(
+            notice,
+            "5 lines not read: not JSON (at records.jsonl:1, records.jsonl:3, records.jsonl:5 and 2 more)\n\
+             2 lines not read: no version (\"v\") (at records.jsonl:2, records.jsonl:4)\n\
+             7 lines were not read; --unread all lists every line\n"
+        );
+        let all = unread_text(&summary, UnreadListing::All);
+        assert_eq!(all.lines().count(), 8, "{all}");
+        assert!(all.starts_with("records.jsonl:1: not read: not JSON\nrecords.jsonl:2: not read: no version (\"v\")\n"), "{all}");
+        assert!(all.ends_with("\n7 lines were not read\n"), "{all}");
+        // Three of a reason are all named, and nothing says more.
+        let three = unread_summary(&[("not JSON", 3)]);
+        assert_eq!(
+            unread_text(&three, UnreadListing::First),
+            "3 lines not read: not JSON (at records.jsonl:1, records.jsonl:2, records.jsonl:3)\n\
+             3 lines were not read\n"
+        );
+        let one = unread_summary(&[("not JSON", 1)]);
+        assert_eq!(
+            unread_text(&one, UnreadListing::First),
+            "1 line not read: not JSON (at records.jsonl:1)\n\
+             1 line was not read\n"
+        );
+        assert!(
+            unread_text(&one, UnreadListing::All).ends_with("\n1 line was not read\n"),
+            "{}",
+            unread_text(&one, UnreadListing::All)
+        );
+        assert_eq!(
+            unread_text(&InputSummary::default(), UnreadListing::First),
+            ""
+        );
+    }
+
+    #[test]
+    fn the_compact_form_of_a_report_by_a_key_holds_the_figures_of_the_long_form() {
+        let input = grouped_input();
+        let definitions = Definitions::defaults_for(&input.records);
+        let key = crate::domain::fact::ConditionKey::new("group").unwrap();
+        let by = usecase::report_by(&input, &definitions, &Slice::whole(), &key, 1).unwrap();
+        let long = report_by_text(&by);
+        let compact = report_by_compact_text(&by);
+        // One row a group, under two lines of headings.
+        let heading = by_heading_text(&by);
+        let table: Vec<&str> = compact
+            .split_once(heading.as_str())
+            .unwrap()
+            .1
+            .lines()
+            .collect();
+        assert_eq!(table.len(), 2 + by.groups.len() + 1, "{compact}");
+        assert!(
+            table[0].contains("review v1") && table[0].contains("cost v1"),
+            "{compact}"
+        );
+        for name in ["good/total", "rate", "95%", "n", "median", "p90", "sum"] {
+            assert!(
+                table[1].split_whitespace().any(|cell| cell == name),
+                "{name}: {compact}"
+            );
+        }
+        for (index, group) in by.groups.iter().enumerate() {
+            let heading = group.heading(key.as_str());
+            let line = table[2 + index];
+            assert!(line.starts_with(&heading), "{compact}");
+            let mut cells = Vec::new();
+            for row in by.rows.iter().filter(|row| &row.group == group) {
+                // The same figures, word for word, in the long form.
+                let figures = compact_cells(&row.measurement.figure);
+                let long_line = long
+                    .lines()
+                    .find(|line| line.starts_with(&format!("{}, {heading}: ", row.measurement.key)))
+                    .unwrap();
+                match row.measurement.figure {
+                    Figure::Rate { .. } => assert!(
+                        long_line.contains(&format!(
+                            "{}  rate {}  95% {}",
+                            figures[0], figures[1], figures[2]
+                        )),
+                        "{long_line}"
+                    ),
+                    Figure::Value(_) => assert!(
+                        long_line.contains(&format!("n {}  median {}", figures[0], figures[1]))
+                            && long_line.contains(&format!("sum {}", figures[3]))
+                            && long_line.contains(&format!("p90 {}", figures[2])),
+                        "{long_line}"
+                    ),
+                }
+                cells.extend(figures);
+            }
+            // The row holds them in the order of the metrics.
+            let row: Vec<&str> = line[heading.len()..]
+                .split("  ")
+                .map(str::trim)
+                .filter(|cell| !cell.is_empty())
+                .collect();
+            assert_eq!(row, cells, "{compact}");
+        }
+        // a: 6/8, rate 0.750; b: 1/4; cost of a: 8 units, sum 36.
+        assert!(
+            table[2].contains("6/8") && table[2].contains("0.750") && table[2].contains("36.000"),
+            "{compact}"
+        );
+        assert!(table[3].contains("1/4"), "{compact}");
+        // The counts of each metric over every group: the units of the slice.
+        assert_eq!(
+            *table.last().unwrap(),
+            "over every group: review v1 units 12: counted 12, no judgement 0, absent value 0; \
+             cost v1 units 12: counted 12, no judgement 0, absent value 0; \
+             duration v1 units 12: counted 12, no judgement 0, absent value 0"
+        );
+        assert!(compact.lines().count() < long.lines().count(), "{compact}");
     }
 
     #[test]

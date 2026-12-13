@@ -1,6 +1,11 @@
 //! XmR, the chart of individual values and moving ranges: its scale and the
 //! reading of its key, its limits, and the chart. The method is in the doc
 //! of [`crate::domain::chart`].
+//!
+//! Known limit: the centre of a default baseline of XmR is not read against
+//! the rest of the series, as that of a CUSUM is
+//! ([`FarCentre`](crate::domain::chart::FarCentre)): no note says when the
+//! mean after the baseline is far from its centre.
 
 use crate::domain::analysis::{ParamError, Params};
 use crate::domain::fact::Amount;
@@ -410,22 +415,28 @@ mod tests {
 
     #[test]
     fn a_default_baseline_of_a_value_is_half_a_short_series() {
-        // 30 points: half is 15, under the default of 20 and above the floor
-        // of 8.
-        let chart = ValueChart::of(
-            &cost_series(&[1.0; 30]),
-            &ReferencePeriod::Default(20),
-            Scale::Linear,
-        );
+        use crate::domain::chart::{Bounds, Chosen, DefaultCount};
+        let default = ReferencePeriod::Default(DefaultCount::Tenth(Bounds::new(20, 100)));
+        // 30 points: a tenth is 3, held at the least of 20; half is 15,
+        // under 20 and above the floor of 8.
+        let chart = ValueChart::of(&cost_series(&[1.0; 30]), &default, Scale::Linear);
         assert_eq!((chart.reference_points, chart.looked_at), (15, 15));
-        assert!(chart.default_baseline.unwrap().shortened());
+        let fitted = chart.default_baseline.unwrap();
+        assert!(fitted.shortened());
+        assert_eq!(fitted.chosen(), Chosen::Least);
+        // XmR reads no centre against the rest of the series.
+        assert_eq!(fitted.far(), None);
         // 15 points: half is 7, under the floor: too short, needs 16.
-        let short = ValueChart::of(
-            &cost_series(&[1.0; 15]),
-            &ReferencePeriod::Default(20),
-            Scale::Linear,
-        );
+        let short = ValueChart::of(&cost_series(&[1.0; 15]), &default, Scale::Linear);
         assert_eq!(short.state, ValueState::TooShort { have: 15, need: 16 });
+        // 500 points: a tenth, 50; 2000 points: a tenth is 200, held at
+        // the most of 100.
+        let tenth = ValueChart::of(&cost_series(&[1.0; 500]), &default, Scale::Linear);
+        assert_eq!(tenth.reference_points, 50);
+        assert_eq!(tenth.default_baseline.unwrap().chosen(), Chosen::Tenth);
+        let most = ValueChart::of(&cost_series(&[1.0; 2000]), &default, Scale::Linear);
+        assert_eq!(most.reference_points, 100);
+        assert_eq!(most.default_baseline.unwrap().chosen(), Chosen::Most);
     }
 
     #[test]

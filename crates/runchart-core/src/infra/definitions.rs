@@ -53,6 +53,10 @@
 //! period = "@day"              # "@day", "@week" or "@month"
 //! min_units = 20               # optional: a period with fewer units is shown,
 //!                              # not judged (default 20)
+//! limits = "auto"              # optional: "auto" (default), "binomial" or
+//!                              # "laney" (Laney's p′, widened by the variation
+//!                              # between the reference periods); auto takes
+//!                              # laney from 6 judged reference periods
 //!
 //! [[chart]]
 //! metric = "cost"
@@ -168,7 +172,7 @@ use serde::Deserialize;
 use super::time;
 use crate::app::ports::{DefinitionSource, SourceError};
 use crate::domain::analysis::{Param, Params};
-use crate::domain::chart::ReferencePeriod;
+use crate::domain::chart::{ChartOrigin, ReferencePeriod};
 use crate::domain::compare::{Experiment, ExperimentName};
 use crate::domain::definitions::{
     AnalysisDefinition, ChartDefinition, Definitions, NoMethodNamed, Target,
@@ -255,6 +259,7 @@ struct ChartDto {
     scale: Option<String>,
     period: Option<String>,
     min_units: Option<u64>,
+    limits: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -502,6 +507,7 @@ fn chart(dto: ChartDto) -> Result<ChartDefinition, String> {
         ("side", dto.side),
         ("scale", dto.scale),
         ("period", dto.period),
+        ("limits", dto.limits),
     ];
     let given: BTreeMap<String, Param> = numbers
         .into_iter()
@@ -517,6 +523,7 @@ fn chart(dto: ChartDto) -> Result<ChartDefinition, String> {
         reference,
         Params::new("chart", given),
         NoMethodNamed::Xmr,
+        ChartOrigin::DefinitionsFile,
     )
     .map_err(|e| named(e.to_string()))
 }
@@ -547,7 +554,7 @@ fn experiment(dto: ExperimentDto) -> Result<Experiment, String> {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::domain::chart::{Scale, Sides};
+    use crate::domain::chart::{LimitsChoice, Scale, Sides};
     use crate::domain::definitions::ChartMethod;
     use crate::domain::fact::ValueName;
 
@@ -733,11 +740,26 @@ cost = "cost"
         let named =
             ChartDefinition::for_metric(&both.metrics()[0], ReferencePeriod::First(0), given)
                 .unwrap();
-        assert_eq!(&named, both.charts().next().unwrap().0);
+        // The same value, but for where it came from.
+        let defined = both.charts().next().unwrap().0;
+        assert_eq!(defined.origin, ChartOrigin::DefinitionsFile);
+        assert_eq!(
+            ChartDefinition {
+                origin: ChartOrigin::DefinitionsFile,
+                ..named
+            },
+            *defined
+        );
         let daily = read("reference = { first = 4 }\nperiod = \"@day\"\nmin_units = 5").unwrap();
         assert!(matches!(
             daily.charts().next().unwrap().0.method,
-            ChartMethod::PChart(spec) if spec.min_units() == 5
+            ChartMethod::PChart(spec) if spec.min_units() == 5 && spec.limits() == LimitsChoice::Auto
+        ));
+        let laney =
+            read("reference = { first = 4 }\nperiod = \"@day\"\nlimits = \"laney\"").unwrap();
+        assert!(matches!(
+            laney.charts().next().unwrap().0.method,
+            ChartMethod::PChart(spec) if spec.limits() == LimitsChoice::Laney
         ));
         for (chart, part) in [
             (
@@ -751,6 +773,14 @@ cost = "cost"
             (
                 "reference = { first = 30 }\nmin_units = 5",
                 "\"min_units\" is a key of a p chart",
+            ),
+            (
+                "reference = { first = 30 }\nlimits = \"laney\"",
+                "\"limits\" is a key of a p chart",
+            ),
+            (
+                "reference = { first = 4 }\nperiod = \"@day\"\nlimits = \"wide\"",
+                "under \"limits\"",
             ),
             (
                 "reference = { first = 30 }\np1_lower = 0.1",

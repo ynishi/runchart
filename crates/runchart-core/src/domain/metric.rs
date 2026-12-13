@@ -303,6 +303,22 @@ pub struct Counts {
     pub absent_value: u64,
 }
 
+/// The counts of two sets of units that share no unit, such as two groups
+/// of a key: each count added, so the sum keeps
+/// `counted + no_judgement + absent_value == selected`.
+impl std::ops::Add for Counts {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self {
+            selected: self.selected + other.selected,
+            counted: self.counted + other.counted,
+            no_judgement: self.no_judgement + other.no_judgement,
+            absent_value: self.absent_value + other.absent_value,
+        }
+    }
+}
+
 /// One point of a series: one unit of work.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Point<T> {

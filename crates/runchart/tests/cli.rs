@@ -146,15 +146,229 @@ fn unread_lines_are_reported_and_the_exit_code_says_so() {
         stdout(&output)
     );
     assert!(
-        stderr(&output).contains("records.jsonl:7: not read: version 2"),
+        stderr(&output).contains("1 line not read: version 2; this reads version 1 (at "),
         "{}",
         stderr(&output)
     );
     assert!(
-        stderr(&output).contains("2 lines were not read"),
+        stderr(&output).contains("records.jsonl:7)\n"),
         "{}",
         stderr(&output)
     );
+    assert!(
+        stderr(&output).ends_with("2 lines were not read\n"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+/// The records of `records(3, …)` (6 lines), then `bad` lines of a version
+/// not read and `garbled` lines that are not JSON, taking turns.
+fn with_unread(bad: usize, garbled: usize) -> String {
+    let mut text = records(3, two_groups, |_| true);
+    for index in 0..bad.max(garbled) {
+        if index < bad {
+            text.push_str("{\"v\":2,\"kind\":\"trial\"}\n");
+        }
+        if index < garbled {
+            text.push_str("[1]\n");
+        }
+    }
+    text
+}
+
+#[test]
+fn unread_lines_are_counted_by_reason_with_the_first_three_and_all_on_asking() {
+    let dir = workdir("unread-by-reason");
+    // Lines 7, 9, 11, 12 and 13 are of version 2; 8 and 10 are not an object.
+    let file = write(&dir, "records.jsonl", &with_unread(5, 2));
+    for command in [
+        vec!["report"],
+        vec!["report", "--by", "group"],
+        vec!["chart"],
+        vec!["compare"],
+        vec!["analyse"],
+    ] {
+        let output = runchart(&command, &[&file]);
+        assert_eq!(
+            output.status.code(),
+            Some(3),
+            "{command:?}: {}",
+            stderr(&output)
+        );
+        let notice = stderr(&output);
+        let lines: Vec<&str> = notice.lines().collect();
+        assert_eq!(lines.len(), 3, "{command:?}: {notice}");
+        assert!(
+            lines[0].starts_with("5 lines not read: version 2; this reads version 1 (at "),
+            "{notice}"
+        );
+        for at in [
+            "records.jsonl:7, ",
+            "records.jsonl:9, ",
+            "records.jsonl:11 and 2 more)",
+        ] {
+            assert!(lines[0].contains(at), "{at}: {notice}");
+        }
+        assert!(!lines[0].contains("records.jsonl:13"), "{notice}");
+        assert!(
+            lines[1].starts_with("2 lines not read: not a JSON object (at "),
+            "{notice}"
+        );
+        assert!(lines[1].ends_with("records.jsonl:10)"), "{notice}");
+        assert_eq!(
+            lines[2], "7 lines were not read; --unread all lists every line",
+            "{notice}"
+        );
+    }
+    // Every line, as one a line, and the same exit code.
+    let all = runchart(&["report", "--unread", "all"], &[&file]);
+    assert_eq!(all.status.code(), Some(3), "{}", stderr(&all));
+    let notice = stderr(&all);
+    assert_eq!(notice.lines().count(), 8, "{notice}");
+    assert!(
+        notice.contains("records.jsonl:13: not read: version 2; this reads version 1\n"),
+        "{notice}"
+    );
+    assert!(
+        notice.contains("records.jsonl:8: not read: not a JSON object\n"),
+        "{notice}"
+    );
+    assert!(notice.ends_with("\n7 lines were not read\n"), "{notice}");
+    // The JSON lists every line whatever the option: the notice is text.
+    let json = runchart(&["report", "--json"], &[&file]);
+    assert_eq!(json.status.code(), Some(3));
+    let json: serde_json::Value = serde_json::from_str(&stdout(&json)).unwrap();
+    assert_eq!(
+        json["input"]["unread"].as_array().unwrap().len(),
+        7,
+        "{json}"
+    );
+    let bad = runchart(&["report", "--unread", "some"], &[&file]);
+    assert_eq!(bad.status.code(), Some(2));
+}
+
+#[test]
+fn a_metric_with_no_counted_unit_is_left_out_of_the_text_and_kept_in_the_json() {
+    let dir = workdir("left-out");
+    // The records give a cost and no duration.
+    let file = write(
+        &dir,
+        "records.jsonl",
+        &records(40, two_groups, |unit| unit % 5 != 0),
+    );
+    let closing =
+        "metrics left out, no unit of the slice counted: duration v1 (--json gives them)\n";
+    for command in [
+        vec!["report"],
+        vec!["report", "--by", "group"],
+        vec!["report", "--by", "group", "--compact"],
+    ] {
+        let output = runchart(&command, &[&file]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let text = stdout(&output);
+        let before = text
+            .strip_suffix(closing)
+            .unwrap_or_else(|| panic!("{command:?}: {text}"));
+        assert!(!before.contains("duration"), "{command:?}: {text}");
+        assert!(before.contains("cost v1"), "{command:?}: {text}");
+    }
+    let json = runchart(&["report", "--json"], &[&file]);
+    let json: serde_json::Value = serde_json::from_str(&stdout(&json)).unwrap();
+    let duration = json["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["metric"] == "duration")
+        .unwrap()
+        .clone();
+    assert_eq!(duration["counts"]["counted"], 0, "{json}");
+    assert_eq!(duration["counts"]["selected"], 40, "{json}");
+    let json = runchart(&["report", "--json", "--by", "group"], &[&file]);
+    let json: serde_json::Value = serde_json::from_str(&stdout(&json)).unwrap();
+    let durations = json["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["metric"] == "duration")
+        .count();
+    assert_eq!(durations, 2, "{json}");
+}
+
+#[test]
+fn report_by_compact_prints_a_row_a_group_with_the_figures_of_the_long_form() {
+    let dir = workdir("report-by-compact");
+    let file = write(
+        &dir,
+        "records.jsonl",
+        &records(40, two_groups, |unit| unit % 5 != 0),
+    );
+    let long = stdout(&runchart(&["report", "--by", "group"], &[&file]));
+    let output = runchart(&["report", "--by", "group", "--compact"], &[&file]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let compact = stdout(&output);
+    let table: Vec<&str> = compact
+        .split_once("says nothing about cause)\n")
+        .unwrap()
+        .1
+        .lines()
+        .collect();
+    // Two lines of headings, a row a group, the counts, the metric left out.
+    assert_eq!(table.len(), 6, "{compact}");
+    assert!(
+        table[0].contains("review v1") && table[0].contains("cost v1"),
+        "{compact}"
+    );
+    for group in ["control", "treatment"] {
+        let heading = format!("group = {group}");
+        let row = table
+            .iter()
+            .find(|line| line.starts_with(&heading))
+            .unwrap_or_else(|| panic!("{group}: {compact}"));
+        let cells: Vec<&str> = row[heading.len()..]
+            .split("  ")
+            .map(str::trim)
+            .filter(|cell| !cell.is_empty())
+            .collect();
+        assert_eq!(cells.len(), 7, "{compact}");
+        // The figures of the long form, word for word.
+        let rate = long
+            .lines()
+            .find(|line| line.starts_with(&format!("review v1, {heading}: ")))
+            .unwrap();
+        assert!(
+            rate.contains(&format!(
+                "{}  rate {}  95% {}",
+                cells[0], cells[1], cells[2]
+            )),
+            "{rate} against {compact}"
+        );
+        let cost = long
+            .lines()
+            .find(|line| line.starts_with(&format!("cost v1, {heading}: ")))
+            .unwrap();
+        assert!(
+            cost.contains(&format!("n {}  median {}", cells[3], cells[4])),
+            "{cost} against {compact}"
+        );
+        assert!(cost.contains(&format!("sum {}", cells[6])), "{cost}");
+        assert!(cost.contains(&format!("p90 {}", cells[5])), "{cost}");
+        assert_eq!(cells[0], "16/20", "{compact}");
+    }
+    assert_eq!(
+        table[4],
+        "over every group: review v1 units 40: counted 40, no judgement 0, absent value 0; \
+         cost v1 units 40: counted 40, no judgement 0, absent value 0",
+        "{compact}"
+    );
+    // A table is for text; with --json, and without --by, it is refused.
+    let json = runchart(
+        &["report", "--by", "group", "--compact", "--json"],
+        &[&file],
+    );
+    assert_eq!(json.status.code(), Some(2));
+    let alone = runchart(&["report", "--compact"], &[&file]);
+    assert_eq!(alone.status.code(), Some(2));
 }
 
 #[test]
@@ -1099,8 +1313,21 @@ fn a_repeated_trial_is_ignored_with_a_notice_and_the_figures_are_those_of_the_cl
         stdout(&output)
     );
     assert!(
+        stderr(&output).starts_with(
+            "1 line not read: the same trial again (the trial t0 of line 1); it is ignored (at "
+        ),
+        "{}",
         stderr(&output)
-            .contains("records.jsonl:7: not read: the same trial again (the trial t0 of line 1)"),
+    );
+    assert!(
+        stderr(&output).contains("records.jsonl:7)\n"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(
+        stderr(&output).ends_with(
+            "\n1 line was not read (of them 1 the same trial again, 0 another trial under a used id)\n"
+        ),
         "{}",
         stderr(&output)
     );
@@ -1130,8 +1357,12 @@ fn another_trial_under_a_used_id_is_not_read_and_names_the_line_of_the_first() {
         stdout(&output)
     );
     assert!(
+        stderr(&output).starts_with("1 line not read: another trial with the id of line 1 (t0)"),
+        "{}",
         stderr(&output)
-            .contains("records.jsonl:7: not read: another trial with the id of line 1 (t0)"),
+    );
+    assert!(
+        stderr(&output).contains("records.jsonl:7)\n"),
         "{}",
         stderr(&output)
     );
@@ -1450,7 +1681,17 @@ fn a_reason_selects_its_units_and_by_reason_breaks_it_down_by_a_condition() {
     assert!(report.contains("slice: reason review=spec\n"), "{report}");
     assert!(report.contains("review v1: 0/3  "), "{report}");
     assert!(report.contains("cost v1: n 3  "), "{report}");
-    assert!(!report.contains("no unit of the slice"), "{report}");
+    assert!(
+        !report.contains("no unit of the slice was judged so"),
+        "{report}"
+    );
+    // No record carries a duration: that metric alone is left out and named.
+    assert!(
+        report.ends_with(
+            "metrics left out, no unit of the slice counted: duration v1 (--json gives them)\n"
+        ),
+        "{report}"
+    );
 
     let output = runchart(&["report", "--judged", "review=good"], &[&file]);
     assert!(
@@ -1463,9 +1704,16 @@ fn a_reason_selects_its_units_and_by_reason_breaks_it_down_by_a_condition() {
     let output = runchart(&["report", "--reason", "review=typo"], &[&file]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let report = stdout(&output);
-    assert!(report.contains("(units 0: "), "{report}");
     assert!(
         report.contains("no unit of the slice was judged so: reason review=typo\n"),
+        "{report}"
+    );
+    // Every metric rests on no unit: each is left out of the text and named.
+    assert!(!report.contains("(units 0: "), "{report}");
+    assert!(
+        report.ends_with(
+            "metrics left out, no unit of the slice counted: review v1, cost v1, duration v1 (--json gives them)\n"
+        ),
         "{report}"
     );
 
@@ -1800,11 +2048,12 @@ p1 = 0.4
         &[&file],
     );
     assert_eq!(stdout(&defined), text);
-    // A value takes XmR, with the first 20 points as its baseline.
+    // A value takes XmR, with the first 20 points as its baseline: a tenth
+    // of 60 is 6, held at the least of 20.
     let value = stdout(&runchart(&["chart", "--metric", "cost"], &[&file]));
     assert!(
         value.contains(
-            "\n    baseline: 20 points, from 2026-12-01T00:00:00Z to 2026-12-01T00:19:00Z; centre "
+            "\n    baseline: 20 points (a tenth of the series, at least 20), from 2026-12-01T00:00:00Z to 2026-12-01T00:19:00Z; centre "
         ),
         "{value}"
     );
@@ -2040,6 +2289,11 @@ fn a_p_chart_gives_each_period_its_own_limits_and_signals_only_beyond_them() {
         "{text}"
     );
     assert!(text.contains("a longer baseline"), "{text}");
+    // It names the options, as the chart came from the command line.
+    assert!(
+        text.contains("is needed; change it with --baseline-first or --baseline-until\n"),
+        "{text}"
+    );
     assert!(!text.contains("SIGNAL"), "{text}");
 }
 
@@ -2093,13 +2347,14 @@ fn a_baseline_until_a_moment_is_the_units_before_it_as_until_reads_it() {
 fn a_default_baseline_of_a_short_series_is_half_of_it_and_says_so() {
     let dir = workdir("chart-default-baseline");
     let one_in_five = |unit: usize| !unit.is_multiple_of(5);
-    // 74 points: the default of 100 points takes half, 37.
+    // 74 points: a tenth is 7, held at the least of 100 points, which takes
+    // half, 37.
     let short = write(&dir, "short.jsonl", &records(74, two_groups, one_in_five));
     let output = runchart(&["chart", "--metric", "review"], &[&short]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let text = stdout(&output);
     assert!(
-        text.contains("\n    baseline: 37 points, from 2026-12-01T00:00:00Z to 2026-12-01T00:36:00Z; centre p0 0.216 (the rate of failure); shortened from 100 to 37: the series has 74 points; fix it with --baseline-first\n"),
+        text.contains("\n    baseline: 37 points (a tenth of the series, at least 100), from 2026-12-01T00:00:00Z to 2026-12-01T00:36:00Z; centre p0 0.216 (the rate of failure); shortened from 100 to 37: the series has 74 points; fix it with --baseline-first or --baseline-until\n"),
         "{text}"
     );
     assert!(!text.contains("too short"), "{text}");
@@ -2107,24 +2362,74 @@ fn a_default_baseline_of_a_short_series_is_half_of_it_and_says_so() {
     let json: serde_json::Value = serde_json::from_str(&stdout(&json)).unwrap();
     assert_eq!(json["rows"][0]["baseline"]["points"], 37, "{json}");
     assert_eq!(json["rows"][0]["baseline"]["shortened_from"], 100, "{json}");
-    // 230 points: the default is the first 100, as declared, and says
-    // nothing more.
+    assert_eq!(
+        json["rows"][0]["baseline"]["chosen"], "tenth_below_least",
+        "{json}"
+    );
+    // 230 points: a tenth is 23, held at 100; the first 100, not
+    // shortened. The chart is the one of --baseline-first 100 but for the
+    // words that say how the count was chosen, which a baseline given by
+    // hand does not have.
     let long = write(&dir, "long.jsonl", &records(230, two_groups, one_in_five));
     let default = stdout(&runchart(&["chart", "--metric", "review"], &[&long]));
     assert!(!default.contains("shortened"), "{default}");
-    assert_eq!(
-        default,
-        stdout(&runchart(
-            &["chart", "--metric", "review", "--baseline-first", "100"],
-            &[&long]
-        ))
+    let chosen = " (a tenth of the series, at least 100)";
+    assert!(
+        default.contains(&format!("\n    baseline: 100 points{chosen}, from ")),
+        "{default}"
+    );
+    let given = stdout(&runchart(
+        &["chart", "--metric", "review", "--baseline-first", "100"],
+        &[&long],
+    ));
+    assert!(!given.contains("a tenth"), "{given}");
+    assert_eq!(default.replace(chosen, ""), given);
+    // 3000 points: a tenth, 300, as it is.
+    let tenth = write(&dir, "tenth.jsonl", &records(3000, two_groups, one_in_five));
+    let text = stdout(&runchart(&["chart", "--metric", "review"], &[&tenth]));
+    assert!(
+        text.contains("\n    baseline: 300 points (a tenth of the series), from 2026-12-01T00:00:00Z to 2026-12-01T04:59:00Z; "),
+        "{text}"
+    );
+    let json = runchart(&["chart", "--json", "--metric", "review"], &[&tenth]);
+    let json: serde_json::Value = serde_json::from_str(&stdout(&json)).unwrap();
+    assert_eq!(json["rows"][0]["baseline"]["points"], 300, "{json}");
+    assert_eq!(json["rows"][0]["baseline"]["chosen"], "tenth", "{json}");
+    assert!(json["rows"][0]["baseline"].get("shortened_from").is_none());
+    // 12000 points: a tenth is 1200, held at the most of 1000.
+    let most = write(
+        &dir,
+        "most.jsonl",
+        &records(12_000, two_groups, one_in_five),
+    );
+    let text = stdout(&runchart(&["chart", "--metric", "review"], &[&most]));
+    assert!(
+        text.contains("\n    baseline: 1000 points (a tenth of the series, at most 1000), from "),
+        "{text}"
+    );
+    // A baseline given by hand: no key of how it was chosen.
+    let json = runchart(
+        &[
+            "chart",
+            "--json",
+            "--metric",
+            "review",
+            "--baseline-first",
+            "300",
+        ],
+        &[&tenth],
+    );
+    let json: serde_json::Value = serde_json::from_str(&stdout(&json)).unwrap();
+    assert!(
+        json["rows"][0]["baseline"].get("chosen").is_none(),
+        "{json}"
     );
     // 30 points: half is 15, under the 20 points p0 needs. Too short, with
     // the way to give a baseline.
     let few = write(&dir, "few.jsonl", &records(30, two_groups, one_in_five));
     let text = stdout(&runchart(&["chart", "--metric", "review"], &[&few]));
     assert!(
-        text.contains("review v1: too short to chart: it has 30 points and needs 40; the default baseline is half the series and needs at least 20 points: give one with --baseline-first"),
+        text.contains("review v1: too short to chart: it has 30 points and needs 40; the default baseline is half the series and needs at least 20 points: give one with --baseline-first or --baseline-until"),
         "{text}"
     );
     // A chart of a definitions file declares its baseline: never shortened.
@@ -2134,6 +2439,330 @@ fn a_default_baseline_of_a_short_series_is_half_of_it_and_says_so() {
         &[&short],
     ));
     assert!(!defined.contains("shortened"), "{defined}");
+}
+
+#[test]
+fn a_default_baseline_far_from_the_rest_of_the_series_says_so_and_one_given_by_hand_is_left_alone()
+{
+    let dir = workdir("chart-default-far");
+    // 1000 points: the default baseline is a tenth, the first 100, one
+    // failure in five (20 of 100, whose 99% Wilson interval is [0.117,
+    // 0.320]); the 900 after it fail one in two.
+    let file = write(
+        &dir,
+        "records.jsonl",
+        &records(1000, two_groups, |unit| {
+            if unit < 100 {
+                !unit.is_multiple_of(5)
+            } else {
+                !unit.is_multiple_of(2)
+            }
+        }),
+    );
+    let text = stdout(&runchart(&["chart", "--metric", "review"], &[&file]));
+    assert!(
+        text.contains("\n    baseline: 100 points (a tenth of the series), from 2026-12-01T00:00:00Z to 2026-12-01T01:39:00Z; centre p0 0.200 (the rate of failure)\n    the default baseline is far from the rest of the series: the rate of failure after it, 0.500, lies outside the 99% interval of the baseline's, [0.117, 0.320]; give a baseline with --baseline-first or --baseline-until\n"),
+        "{text}"
+    );
+    let json = runchart(&["chart", "--json", "--metric", "review"], &[&file]);
+    let json: serde_json::Value = serde_json::from_str(&stdout(&json)).unwrap();
+    let far = &json["rows"][0]["baseline"]["far_from_rest"];
+    assert_eq!(far["rest"], 0.5, "{json}");
+    assert!(far["interval"][0].as_f64().unwrap() < 0.2, "{json}");
+    // The same baseline given by hand is left alone: no note, no key.
+    let given = stdout(&runchart(
+        &["chart", "--metric", "review", "--baseline-first", "100"],
+        &[&file],
+    ));
+    assert!(!given.contains("far from the rest"), "{given}");
+    assert!(
+        given.contains("\n    baseline: 100 points, from 2026-12-01T00:00:00Z to 2026-12-01T01:39:00Z; centre p0 0.200 (the rate of failure)\n"),
+        "{given}"
+    );
+    let json = runchart(
+        &[
+            "chart",
+            "--json",
+            "--metric",
+            "review",
+            "--baseline-first",
+            "100",
+        ],
+        &[&file],
+    );
+    let json: serde_json::Value = serde_json::from_str(&stdout(&json)).unwrap();
+    assert!(
+        json["rows"][0]["baseline"].get("far_from_rest").is_none(),
+        "{json}"
+    );
+}
+
+#[test]
+fn a_reference_too_short_names_the_options_or_the_keys_where_the_chart_came_from() {
+    let dir = workdir("chart-origin");
+    // Two days of 10 and 9 units: 19 units in the reference, which needs 20.
+    let file = write(
+        &dir,
+        "records.jsonl",
+        &daily_records(&[(8, 10), (7, 9), (80, 100)]),
+    );
+    // No definitions file: the chart comes from the command line, and the
+    // refusal names its options.
+    let output = runchart(
+        &[
+            "chart",
+            "--metric",
+            "review",
+            "--param",
+            "period=@day",
+            "--baseline-first",
+            "2",
+        ],
+        &[&file],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let daily = stdout(&output);
+    assert!(
+        daily.contains("review v1: the reference periods hold 19 units and need 20; change it with --baseline-first or --baseline-until, or --param period=\n"),
+        "{daily}"
+    );
+    assert!(!daily.contains("in the definition"), "{daily}");
+    // The same chart in a definitions file names its keys.
+    let definitions = write(
+        &dir,
+        "definitions.toml",
+        r#"
+v = 1
+
+[[metric]]
+id = "review"
+version = 1
+kind = "rate"
+lens = "review"
+
+[[chart]]
+metric = "review"
+reference = { first = 2 }
+period = "@day"
+"#,
+    );
+    let defined = stdout(&runchart(
+        &["chart", "--definitions", definitions.to_str().unwrap()],
+        &[&file],
+    ));
+    assert!(
+        defined.contains("review v1: the reference periods hold 19 units and need 20; change \"reference\", or \"period\" of the chart in the definitions file\n"),
+        "{defined}"
+    );
+    // A CUSUM whose declared reference can never hold the 20 points p0
+    // needs: refused before drawing, in the words of each origin.
+    let cusum = write(
+        &dir,
+        "cusum.jsonl",
+        &records(60, two_groups, |unit| unit % 5 != 0),
+    );
+    let named = runchart(
+        &["chart", "--metric", "review", "--baseline-first", "5"],
+        &[&cusum],
+    );
+    assert_eq!(named.status.code(), Some(1));
+    assert!(
+        stderr(&named).contains("needs a reference period of at least 20 points; change it with --baseline-first or --baseline-until"),
+        "{}",
+        stderr(&named)
+    );
+    let short = write(
+        &dir,
+        "short.toml",
+        r#"
+v = 1
+
+[[metric]]
+id = "review"
+version = 1
+kind = "rate"
+lens = "review"
+
+[[chart]]
+metric = "review"
+reference = { first = 5 }
+side = "upper"
+"#,
+    );
+    let refused = runchart(
+        &["chart", "--definitions", short.to_str().unwrap()],
+        &[&cusum],
+    );
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(
+        stderr(&refused).contains("needs a reference period of at least 20 points; change \"reference\" of the chart in the definitions file"),
+        "{}",
+        stderr(&refused)
+    );
+    // A reference until a moment that holds four points of the CUSUM.
+    let until = stdout(&runchart(
+        &[
+            "chart",
+            "--metric",
+            "review",
+            "--baseline-until",
+            "2026-12-01T00:04:00Z",
+        ],
+        &[&cusum],
+    ));
+    assert!(
+        until.contains("review v1: the reference period holds 4 points and needs 20; change it with --baseline-first or --baseline-until\n"),
+        "{until}"
+    );
+}
+
+/// Sixteen days of 2000 units: eight reference days whose rates go 0.84,
+/// 0.76, 0.85, 0.75 twice (the centre 0.8), then eight days at 0.84, 0.76,
+/// 0.85, 0.75, 0.83, 0.77, 0.84, 0.76.
+///
+/// Worked by hand: the binomial sigma of a day is sqrt(0.8 x 0.2 / 2000) =
+/// 0.0089443, so the binomial limits are 0.8 ± 0.0268, [0.773, 0.827],
+/// and every day looked at (at least 0.03 from the centre) is beyond them.
+/// The z of the reference days are ±4.4721 (0.04 off) and ±5.5902 (0.05
+/// off), alternating in sign: the moving ranges 8.9443, 10.0623, 11.1803,
+/// 10.0623, 8.9443, 10.0623, 11.1803 have the mean 10.0623, and the scale
+/// is 10.0623 / 1.128 = 8.920. Laney's limits are 0.8 ± 3 x 8.920 x
+/// 0.0089443 = 0.8 ± 0.2394, [0.561, 1.000]: no day looked at is beyond
+/// them.
+fn overdispersed_days() -> Vec<(usize, usize)> {
+    [
+        1680, 1520, 1700, 1500, 1680, 1520, 1700, 1500, 1680, 1520, 1700, 1500, 1660, 1540, 1680,
+        1520,
+    ]
+    .into_iter()
+    .map(|good| (good, 2000))
+    .collect()
+}
+
+#[test]
+fn laney_limits_hold_periods_of_thousands_of_units_that_the_binomial_limits_flag() {
+    let dir = workdir("chart-laney");
+    let file = write(&dir, "records.jsonl", &daily_records(&overdispersed_days()));
+    let chart = |extra: &[&str]| {
+        let mut args = vec!["chart", "--metric", "review", "--param", "period=@day"];
+        args.extend_from_slice(extra);
+        let output = runchart(&args, &[&file]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        stdout(&output)
+    };
+    // Binomial, asked for: every one of the eight days signals, and the
+    // chart says the limits were asked for, with the count of judged
+    // reference periods the JSON gives.
+    let binomial = chart(&["--param", "limits=binomial", "--baseline-first", "8"]);
+    assert!(
+        binomial.contains("\n    signals: 8, latest at period 8 looked at"),
+        "{binomial}"
+    );
+    assert!(
+        binomial.contains(
+            "2026-12-09: 1680/2000  rate 0.840  limits [0.773, 0.827]: SIGNAL above its upper limit"
+        ),
+        "{binomial}"
+    );
+    assert!(
+        binomial.contains("\n    limits: binomial, asked; 8 judged reference periods\n"),
+        "{binomial}"
+    );
+    assert!(
+        binomial.contains(
+            ": limits of a period of n units p ± 3 sqrt(p (1 - p) / n), clipped to [0, 1];"
+        ),
+        "{binomial}"
+    );
+    // Auto with eight judged reference periods takes Laney's: no signal.
+    let auto = chart(&["--baseline-first", "8"]);
+    assert!(
+        auto.contains("review v1: in control. Nothing calls for action. (8 periods looked at after a reference of 8)"),
+        "{auto}"
+    );
+    assert!(
+        auto.contains(": Laney's p′ limits of a period of n units p ± 3 s sqrt(p (1 - p) / n), clipped to [0, 1]; a period of fewer than 20 units is not judged\n    limits: laney, scale s 8.920 from 8 judged reference periods; chosen by auto: the reference holds 8 judged periods, 6 or more\n"),
+        "{auto}"
+    );
+    assert!(
+        auto.contains("2026-12-09: 1680/2000  rate 0.840  limits [0.561, 1.000]: within"),
+        "{auto}"
+    );
+    assert!(
+        auto.contains("\n    signals: 0; at the end: in control"),
+        "{auto}"
+    );
+    // Laney asked for says so, without the reason of auto.
+    let laney = chart(&["--param", "limits=laney", "--baseline-first", "8"]);
+    assert!(
+        laney.contains("\n    limits: laney, scale s 8.920 from 8 judged reference periods\n"),
+        "{laney}"
+    );
+    // The JSON states the limits and the scale.
+    let json = runchart(
+        &[
+            "chart",
+            "--json",
+            "--metric",
+            "review",
+            "--param",
+            "period=@day",
+            "--baseline-first",
+            "8",
+        ],
+        &[&file],
+    );
+    let json: serde_json::Value = serde_json::from_str(&stdout(&json)).unwrap();
+    let used = &json["rows"][0]["limits_used"];
+    assert_eq!(used["limits"], "laney", "{json}");
+    assert_eq!(used["chosen_by"], "auto", "{json}");
+    assert_eq!(used["judged_periods"], 8, "{json}");
+    let scale = used["scale"].as_f64().unwrap();
+    assert!((scale - 8.920).abs() < 0.001, "{json}");
+    // Auto with four judged reference periods, fewer than six: binomial,
+    // and it says why.
+    let four = chart(&["--baseline-first", "4"]);
+    assert!(
+        four.contains("\n    limits: binomial, chosen by auto: the reference holds 4 judged periods, and laney takes 6 or more\n"),
+        "{four}"
+    );
+    // Laney asked of one reference period: refused, with what to change.
+    let one = chart(&["--param", "limits=laney", "--baseline-first", "1"]);
+    assert!(
+        one.contains("review v1: cannot be charted: Laney's limits need at least 2 reference periods of at least min_units units each, and the baseline holds 1; change it with --baseline-first or --baseline-until, or --param min_units=, or --param limits=\n"),
+        "{one}"
+    );
+    // A scale of 0: every reference day at the centre.
+    let flat = write(
+        &dir,
+        "flat.jsonl",
+        &daily_records(&[(80, 100), (80, 100), (70, 100)]),
+    );
+    let output = runchart(
+        &[
+            "chart",
+            "--metric",
+            "review",
+            "--param",
+            "period=@day",
+            "--param",
+            "limits=laney",
+            "--baseline-first",
+            "2",
+        ],
+        &[&flat],
+    );
+    let text = stdout(&output);
+    assert!(
+        text.contains("review v1: cannot be charted: the scale of Laney's limits is 0"),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "; change it with --baseline-first or --baseline-until, or --param limits=\n"
+        ),
+        "{text}"
+    );
 }
 
 const EVENTS: &str = r#"

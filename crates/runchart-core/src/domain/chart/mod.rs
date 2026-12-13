@@ -54,25 +54,56 @@
 //! # The default baseline
 //!
 //! A chart named on the command line without a declared window takes the
-//! baseline [`ReferencePeriod::Default`]: the first `count` points (of a p
-//! chart: periods), or half the series, rounded down, when the series holds
-//! fewer than twice as many, so that a new series is charted before it has
-//! `2 × count` points. Never fewer than the method needs (the floor:
-//! [`MIN_REFERENCE_RATE`] points for a CUSUM that takes `p0` from the
+//! baseline [`ReferencePeriod::Default`] with the count of its method
+//! ([`DefaultCount`]): a tenth of the series (rounded down) held between two
+//! bounds, or a fixed count. The first `count` points (of a p chart:
+//! periods) are the baseline, or half the series, rounded down, when the
+//! series holds fewer than twice as many, so that a new series is charted
+//! before it has `2 × count` points. Never fewer than the method needs (the
+//! floor: [`MIN_REFERENCE_RATE`] points for a CUSUM that takes `p0` from the
 //! baseline and none when `p0` is declared, [`MIN_REFERENCE_VALUE`] for XmR,
 //! one period for a p chart): when half the series is below the floor, the
-//! chart is too short, and needs twice the floor. A shortened baseline moves
-//! as records are added, until the series holds `2 × count` points; the
-//! chart says so ([`DefaultBaseline`]), and a declared baseline does not
-//! move.
+//! chart is too short, and needs twice the floor. A default baseline moves
+//! as records are added (a tenth of a longer series is a longer baseline,
+//! up to its bound, and a shortened one grows until the series holds
+//! `2 × count` points); the chart says how its count was chosen
+//! ([`Chosen`]) and when it was shortened ([`DefaultBaseline`]), and a
+//! declared baseline does not move and is never changed by these rules.
 //!
 //! ```text
-//! Default(count), n points, floor f:
-//!   used = min(count, n / 2)
+//! Default(rule), n points, floor f:
+//!   count = rule of n: a tenth of n held within [least, most], or fixed
+//!   used  = min(count, n / 2)
 //!   used < f      ──► too short: needs 2 f points
 //!   used < count  ──► shortened: the limits move until n >= 2 count
 //!   otherwise     ──► the first count points, as First(count)
 //! ```
+//!
+//! The centre of a default baseline of a CUSUM is read against the rest of
+//! the series: when the rate over the points after the baseline lies
+//! outside the 99% Wilson interval of the baseline's rate ([`wilson_at`]
+//! with [`Z_99`]), the baseline is far from the rest of the series
+//! ([`FarCentre`]), and the chart says so and names how to give a baseline.
+//! Known limit: XmR gets no such reading. Whether the mean of the rest lies
+//! outside what the baseline's limits allow for a mean of that many points
+//! is a question of its own, not designed here. Known limit: a p chart gets
+//! none either. The pooled Wilson interval of all its reference units is
+//! narrow with thousands of units a period, the very case Laney's limits
+//! are for, so the note would be given almost always; a reading of the
+//! periods themselves is not designed here.
+//!
+//! # Where a chart came from
+//!
+//! A chart is built from the definitions file or from the command line
+//! ([`ChartOrigin`]), and a refusal names what the reader changes where the
+//! chart came from: the options (`--baseline-first`, `--baseline-until`,
+//! `--param period=`, …) for a chart of the command line, the keys
+//! (`reference`, `period`, …) for one of the file. The words of each
+//! [`Setting`] are written in [`ChartOrigin::name`] and nowhere else; the
+//! names of the command-line options there repeat those of the command's
+//! definition, so a renamed option is changed in both together. Each
+//! refusal names the settings that change it: [`ChartError::settings`],
+//! [`REFERENCE_SETTINGS`] and [`PERIOD_REFERENCE_SETTINGS`].
 //!
 //! # Going on after a signal
 //!
@@ -219,6 +250,32 @@
 //! end. The signals and episodes are those of the other charts, with
 //! periods for points.
 //!
+//! ## Laney's p′ limits
+//!
+//! The binomial limits hold only the variation within a period. With
+//! thousands of units a period they are a fraction of a point wide, and
+//! the variation from one period to the next (which the binomial does not
+//! hold) makes most periods signal. Laney's p′ chart (Laney 2002, Quality
+//! Engineering 14(4)) widens them by the variation between the periods of
+//! the reference:
+//!
+//! ```text
+//! z_i   = (p_i - p) / sqrt(p (1 - p) / n_i)       each judged reference period i
+//! s     = mean |z_i - z_(i-1)| / 1.128            consecutive judged periods
+//! limits of a period of n units: p ± 3 s sqrt(p (1 - p) / n), clipped to [0, 1]
+//! ```
+//!
+//! A judged reference period is one with at least `min_units` units; a
+//! period under it takes no part in the scale `s`. The key `limits`
+//! ([`LimitsChoice`]) chooses: `"binomial"`, `"laney"`, or `"auto"` (the
+//! default), which takes Laney's limits when the reference holds at least
+//! [`LANEY_AUTO_PERIODS`] judged periods and the binomial ones otherwise,
+//! and the chart says which it took and why ([`LimitsUsed`]). `"laney"`
+//! asked of a reference with fewer than [`MIN_LANEY_PERIODS`] judged periods
+//! is refused ([`ChartError::TooFewForLaney`]), and a scale of 0 (every `z`
+//! the same, decided on the counts, not in floating point) is refused as a
+//! baseline with no variation is ([`ChartError::NoScale`]).
+//!
 //! # A value: XmR
 //!
 //! The chart of individual values and moving ranges, with the constants for a
@@ -259,12 +316,13 @@
 //! The keys of each method are read by the method's own inputs, the one
 //! place each is read: [`CusumSpec::from_params`] (`side`, `p1`,
 //! `p1_lower`, `p0`, `arl0`), [`PeriodSpec::from_params`] (`period`,
-//! `min_units`) and [`Scale::from_params`] (`scale`). Which method a set of
+//! `min_units`, `limits`) and [`Scale::from_params`] (`scale`). Which method a set of
 //! keys makes is decided by
 //! [`ChartDefinition::from_keys`](crate::domain::definitions::ChartDefinition::from_keys).
 
 use std::fmt;
 
+use super::estimate::{Interval, Z_99, wilson_at};
 use super::fact::{Rate, Timestamp};
 use super::metric::Point;
 
@@ -277,7 +335,9 @@ pub use cusum::{
     ChanceReading, CusumDesign, CusumSpec, FalseSignals, NoSideNamed, RateChart, SideChart,
     poisson_quantile,
 };
-pub use p_chart::{PChart, PeriodLimits, PeriodRow, PeriodSpec, PeriodStanding};
+pub use p_chart::{
+    LimitsChoice, LimitsUsed, PChart, PeriodLimits, PeriodRow, PeriodSpec, PeriodStanding, Spread,
+};
 pub use signals::{
     AtEnd, DEFAULT_EPISODE_GAP, Episode, Raised, RateRule, SignalPoint, Signals, ValueRule,
     episodes,
@@ -294,6 +354,12 @@ pub const MIN_REFERENCE_VALUE: usize = 8;
 pub const MIN_REFERENCE_PERIODS: usize = 1;
 /// Points in a row on one side of the centre line that make a signal.
 pub const RUN_LENGTH: usize = 8;
+/// The judged reference periods from which `limits = "auto"` takes Laney's
+/// p′ limits for a p chart; below it, the binomial ones.
+pub const LANEY_AUTO_PERIODS: usize = 6;
+/// The judged reference periods Laney's p′ limits need: one moving range of
+/// `z` takes two.
+pub const MIN_LANEY_PERIODS: usize = 2;
 
 /// The largest target average number of observations to a false signal. The
 /// average a limit gives is summed until the chance of no signal is
@@ -334,10 +400,102 @@ pub enum ReferencePeriod {
     /// that end at or before it).
     Until(Timestamp),
     /// The baseline of a chart that declares none: the first points of the
-    /// series, this many, or half the series (rounded down) when it holds
-    /// fewer than twice as many, never fewer than the method needs; see
-    /// [The default baseline](crate::domain::chart#the-default-baseline).
-    Default(usize),
+    /// series, as many as the rule gives for the series, or half the series
+    /// (rounded down) when it holds fewer than twice as many, never fewer
+    /// than the method needs; see [The default
+    /// baseline](crate::domain::chart#the-default-baseline).
+    Default(DefaultCount),
+}
+
+/// Two bounds of a count, the least never above the most. Made only by
+/// [`Bounds::new`], which orders them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Bounds {
+    least: usize,
+    most: usize,
+}
+
+impl Bounds {
+    /// The bounds of two counts, in either order.
+    #[must_use]
+    pub const fn new(one: usize, other: usize) -> Self {
+        if one <= other {
+            Self {
+                least: one,
+                most: other,
+            }
+        } else {
+            Self {
+                least: other,
+                most: one,
+            }
+        }
+    }
+
+    /// The least count.
+    #[must_use]
+    pub fn least(self) -> usize {
+        self.least
+    }
+
+    /// The most count.
+    #[must_use]
+    pub fn most(self) -> usize {
+        self.most
+    }
+}
+
+/// The count a default baseline asks for, by the length of the series.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DefaultCount {
+    /// A tenth of the series, rounded down, held within the bounds.
+    Tenth(Bounds),
+    /// This many, whatever the length of the series.
+    Fixed(usize),
+}
+
+/// How the count of a default baseline was chosen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Chosen {
+    /// A tenth of the series.
+    Tenth,
+    /// A tenth of the series was below the least count: the least.
+    Least,
+    /// A tenth of the series was above the most count: the most.
+    Most,
+    /// The fixed count of the method.
+    Fixed,
+}
+
+impl DefaultCount {
+    /// The count the rule asks for of a series of `series` points (of a p
+    /// chart: periods), and how it was chosen. The one place the rule is
+    /// applied.
+    #[must_use]
+    pub fn of(self, series: usize) -> (usize, Chosen) {
+        match self {
+            Self::Fixed(count) => (count, Chosen::Fixed),
+            Self::Tenth(bounds) => {
+                let tenth = series / 10;
+                if tenth < bounds.least {
+                    (bounds.least, Chosen::Least)
+                } else if tenth > bounds.most {
+                    (bounds.most, Chosen::Most)
+                } else {
+                    (tenth, Chosen::Tenth)
+                }
+            }
+        }
+    }
+
+    /// The smallest count the rule can ask for, whatever the series.
+    #[must_use]
+    pub fn least(self) -> usize {
+        match self {
+            Self::Fixed(count) => count,
+            Self::Tenth(bounds) => bounds.least,
+        }
+    }
 }
 
 /// The reference points, and the points looked at after them.
@@ -368,8 +526,8 @@ impl ReferencePeriod {
             Self::First(count) if *count <= units => (Cut::At(*count), None),
             Self::First(count) => (Cut::Short((*count).max(floor) + 1), None),
             Self::Until(moment) => (Cut::At(until(*moment).min(units)), None),
-            Self::Default(count) => {
-                let fitted = DefaultBaseline::fit(*count, units, floor);
+            Self::Default(rule) => {
+                let fitted = DefaultBaseline::fit(*rule, units, floor);
                 if fitted.refused() {
                     (Cut::Short(fitted.need()), Some(fitted))
                 } else {
@@ -400,39 +558,112 @@ impl ReferencePeriod {
     }
 
     /// Whether the period can hold `need` points: a count declared below
-    /// `need` never can, whatever the series grows to.
+    /// `need` never can, whatever the series grows to, and a default whose
+    /// least count is below it neither.
     #[must_use]
     pub fn can_hold(&self, need: usize) -> bool {
         match self {
-            Self::First(count) | Self::Default(count) => *count >= need,
+            Self::First(count) => *count >= need,
+            Self::Default(rule) => rule.least() >= need,
             Self::Until(_) => true,
         }
     }
 }
 
+/// The centre of a default baseline of a CUSUM read against the rest of the
+/// series: the 99% Wilson interval of the baseline's rate and the rate over
+/// the points after it, which lies outside the interval. Made only by
+/// [`FarCentre::of`], so one that exists is far.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FarCentre {
+    interval: Interval,
+    rest: f64,
+}
+
+impl FarCentre {
+    /// The reading of `counted` of `total` in the baseline against
+    /// `rest_counted` of `rest_total` after it (the same thing counted:
+    /// failures for a CUSUM, units judged good for a p chart). `Some` when
+    /// the rate after lies outside the 99% Wilson interval of the
+    /// baseline's; `None` when it lies inside, or either part holds nothing.
+    #[must_use]
+    pub fn of(
+        (counted, total): (u64, u64),
+        (rest_counted, rest_total): (u64, u64),
+    ) -> Option<Self> {
+        if rest_total == 0 || rest_counted > rest_total {
+            return None;
+        }
+        let interval = wilson_at(counted, total, Z_99)?;
+        let rest = rest_counted as f64 / rest_total as f64;
+        (rest < interval.lower || rest > interval.upper).then_some(Self { interval, rest })
+    }
+
+    /// The 99% Wilson interval of the baseline's rate.
+    #[must_use]
+    pub fn interval(&self) -> Interval {
+        self.interval
+    }
+
+    /// The rate over the points after the baseline.
+    #[must_use]
+    pub fn rest(&self) -> f64 {
+        self.rest
+    }
+}
+
 /// How a default baseline ([`ReferencePeriod::Default`]) was fitted to a
-/// series: the count it asked for, the count it took, the points (of a p
-/// chart: periods) of the series, and the floor of the method. Made only
-/// when a chart is drawn; see [The default
+/// series: the count it asked for and how that was chosen, the count it
+/// took, the points (of a p chart: periods) of the series, the floor of the
+/// method, and, for a CUSUM, whether its centre is far from the rest of the
+/// series. Made only when a chart is drawn; see [The default
 /// baseline](crate::domain::chart#the-default-baseline).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DefaultBaseline {
     count: usize,
+    chosen: Chosen,
     used: usize,
     series: usize,
     floor: usize,
+    far: Option<FarCentre>,
 }
 
 impl DefaultBaseline {
-    /// The default of `count` fitted to a series of `series` points for a
+    /// The default of `rule` fitted to a series of `series` points for a
     /// method that needs `floor`: `min(count, series / 2)`.
-    fn fit(count: usize, series: usize, floor: usize) -> Self {
+    fn fit(rule: DefaultCount, series: usize, floor: usize) -> Self {
+        let (count, chosen) = rule.of(series);
         Self {
             count,
+            chosen,
             used: count.min(series / 2),
             series,
             floor,
+            far: None,
         }
+    }
+
+    /// The baseline with its centre read against the rest of the series
+    /// ([`FarCentre::of`]): `baseline` and `rest` are each the count of the
+    /// thing counted and the total.
+    fn read_against(self, baseline: (u64, u64), rest: (u64, u64)) -> Self {
+        Self {
+            far: FarCentre::of(baseline, rest),
+            ..self
+        }
+    }
+
+    /// How the count asked for was chosen.
+    #[must_use]
+    pub fn chosen(&self) -> Chosen {
+        self.chosen
+    }
+
+    /// The centre far from the rest of the series; `None` when it is not
+    /// far, or was not read (XmR, a p chart, or a chart not drawn).
+    #[must_use]
+    pub fn far(&self) -> Option<FarCentre> {
+        self.far
     }
 
     /// The count the default asks for.
@@ -658,7 +889,78 @@ impl Shift {
     }
 }
 
-/// Why a chart cannot be drawn. Each is fixed in the chart's definition.
+/// Where a chart definition came from: what a reader changes to change the
+/// chart. See [Where a chart came
+/// from](crate::domain::chart#where-a-chart-came-from).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChartOrigin {
+    /// A `[[chart]]` table of the definitions file: its keys.
+    DefinitionsFile,
+    /// `chart --metric`: its options and `--param`.
+    CommandLine,
+}
+
+/// A part of a chart's definition a reader can change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Setting {
+    /// The baseline: `--baseline-first` or `--baseline-until`, the key
+    /// `reference`.
+    Baseline,
+    /// The period of a p chart: `period`.
+    Period,
+    /// The units a period of a p chart needs to be judged: `min_units`.
+    MinUnits,
+    /// The limits of a p chart: `limits`.
+    Limits,
+}
+
+/// The settings that lengthen the baseline of a CUSUM or of XmR: the fix of
+/// a reference that holds too few points.
+pub const REFERENCE_SETTINGS: &[Setting] = &[Setting::Baseline];
+/// The settings that give the baseline of a p chart more units: more
+/// periods, or longer ones.
+pub const PERIOD_REFERENCE_SETTINGS: &[Setting] = &[Setting::Baseline, Setting::Period];
+
+impl ChartOrigin {
+    /// A setting in the words of the origin: the option of the command line
+    /// or the key of the definitions file. The one place they are written.
+    #[must_use]
+    pub fn name(self, setting: Setting) -> &'static str {
+        match (self, setting) {
+            (Self::CommandLine, Setting::Baseline) => "--baseline-first or --baseline-until",
+            (Self::CommandLine, Setting::Period) => "--param period=",
+            (Self::CommandLine, Setting::MinUnits) => "--param min_units=",
+            (Self::CommandLine, Setting::Limits) => "--param limits=",
+            (Self::DefinitionsFile, Setting::Baseline) => "\"reference\"",
+            (Self::DefinitionsFile, Setting::Period) => "\"period\"",
+            (Self::DefinitionsFile, Setting::MinUnits) => "\"min_units\"",
+            (Self::DefinitionsFile, Setting::Limits) => "\"limits\"",
+        }
+    }
+
+    /// How to change the chart by these settings, in the words of the
+    /// origin: `change it with --baseline-first or --baseline-until, or
+    /// --param period=` for the command line, `change "reference", or
+    /// "period" of the chart in the definitions file` for the file. Empty
+    /// for no setting.
+    #[must_use]
+    pub fn change(self, settings: &[Setting]) -> String {
+        if settings.is_empty() {
+            return String::new();
+        }
+        let names: Vec<&str> = settings.iter().map(|setting| self.name(*setting)).collect();
+        let list = names.join(", or ");
+        match self {
+            Self::CommandLine => format!("change it with {list}"),
+            Self::DefinitionsFile => {
+                format!("change {list} of the chart in the definitions file")
+            }
+        }
+    }
+}
+
+/// Why a chart cannot be drawn. Each is fixed in the chart's definition;
+/// [`ChartError::words`] names how, where the chart came from.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ChartError {
     /// The rates do not satisfy `0 < p0 < p1 < 1`. With `p0` taken from a
@@ -714,9 +1016,55 @@ pub enum ChartError {
     /// The units a period of a p chart needs to be judged is 0; give at
     /// least 1.
     MinUnits,
+    /// Laney's p′ limits were asked of a p chart whose reference holds
+    /// fewer judged periods (periods of at least `min_units` units) than
+    /// they need: give a longer baseline, a smaller `min_units`, or other
+    /// limits.
+    TooFewForLaney {
+        /// The judged periods of the reference.
+        judged: usize,
+        /// The judged periods Laney's limits need.
+        need: usize,
+    },
+    /// The scale of Laney's p′ limits is 0: every judged reference period
+    /// lies at the same distance from the centre in its own sigmas, so the
+    /// limits of every period would be the centre itself. Take a longer
+    /// baseline, or the binomial limits.
+    NoScale,
     /// The method does not fit the series: a rate chart of a value, or a
     /// value chart of a rate.
     WrongKind,
+}
+
+impl ChartError {
+    /// The settings that change the refusal; none for a refusal that names
+    /// its own keys.
+    #[must_use]
+    pub fn settings(&self) -> &'static [Setting] {
+        match self {
+            Self::NoVariation { .. } => REFERENCE_SETTINGS,
+            Self::TooFewForLaney { .. } => &[Setting::Baseline, Setting::MinUnits, Setting::Limits],
+            Self::NoScale => &[Setting::Baseline, Setting::Limits],
+            Self::RateOrder { .. }
+            | Self::LowerRateOrder { .. }
+            | Self::ShiftOfAnotherSide { .. }
+            | Self::Target { .. }
+            | Self::LimitNotFound
+            | Self::NoReferenceValue { .. }
+            | Self::MinUnits
+            | Self::WrongKind => &[],
+        }
+    }
+
+    /// The refusal in words, with how to change it where the chart came
+    /// from ([`ChartOrigin::change`] of [`ChartError::settings`]).
+    #[must_use]
+    pub fn words(&self, origin: ChartOrigin) -> String {
+        match origin.change(self.settings()) {
+            change if change.is_empty() => self.to_string(),
+            change => format!("{self}; {change}"),
+        }
+    }
 }
 
 impl fmt::Display for ChartError {
@@ -753,6 +1101,13 @@ impl fmt::Display for ChartError {
             Self::MinUnits => {
                 f.write_str("the units a period needs to be judged must be at least 1")
             }
+            Self::TooFewForLaney { judged, need } => write!(
+                f,
+                "Laney's limits need at least {need} reference periods of at least min_units units each, and the baseline holds {judged}"
+            ),
+            Self::NoScale => f.write_str(
+                "the scale of Laney's limits is 0: every judged reference period lies at the same distance from the centre, so the limits would leave no room for a single unit; a longer baseline, or the binomial limits, is needed",
+            ),
             Self::WrongKind => f.write_str(
                 "the method does not fit the metric: a rate takes the Bernoulli CUSUM (with p1, p1_lower or side) or a p chart (with period), a value takes XmR (without p0, p1 or arl0)",
             ),
@@ -827,10 +1182,12 @@ mod tests {
         assert_eq!(parts.unwrap().0.len(), 3);
     }
 
+    const FIXED_100: ReferencePeriod = ReferencePeriod::Default(DefaultCount::Fixed(100));
+
     #[test]
     fn a_default_baseline_is_half_a_short_series_and_never_under_the_floor() {
         let series = rate_series(&[true; 74]);
-        let (parts, fitted) = ReferencePeriod::Default(100).split(series.points(), 20);
+        let (parts, fitted) = FIXED_100.split(series.points(), 20);
         let (before, after) = parts.unwrap();
         assert_eq!((before.len(), after.len()), (37, 37));
         let fitted = fitted.unwrap();
@@ -839,22 +1196,142 @@ mod tests {
             (fitted.count(), fitted.used(), fitted.series()),
             (100, 37, 74)
         );
+        assert_eq!(fitted.chosen(), Chosen::Fixed);
         // From twice the count on, the default is the count, as declared.
         let long = rate_series(&[true; 230]);
-        let (parts, fitted) = ReferencePeriod::Default(100).split(long.points(), 20);
+        let (parts, fitted) = FIXED_100.split(long.points(), 20);
         assert_eq!(parts.unwrap().0.len(), 100);
         assert!(!fitted.unwrap().shortened());
         // Half of 30 is under the floor of 20: too short, needs 40.
         let short = rate_series(&[true; 30]);
-        let (parts, fitted) = ReferencePeriod::Default(100).split(short.points(), 20);
+        let (parts, fitted) = FIXED_100.split(short.points(), 20);
         assert_eq!(parts.err(), Some(40));
         assert!(fitted.unwrap().refused());
         // A declared count never moves.
         let (parts, fitted) = ReferencePeriod::First(30).split(series.points(), 20);
         assert_eq!(parts.unwrap().0.len(), 30);
         assert_eq!(fitted, None);
-        assert!(ReferencePeriod::Default(100).can_hold(20));
-        assert!(!ReferencePeriod::Default(5).can_hold(20));
+        assert!(FIXED_100.can_hold(20));
+        assert!(!ReferencePeriod::Default(DefaultCount::Fixed(5)).can_hold(20));
+        // A tenth held within bounds can hold what its least count holds.
+        let tenth = ReferencePeriod::Default(DefaultCount::Tenth(Bounds::new(100, 1000)));
+        assert!(tenth.can_hold(100) && !tenth.can_hold(101));
+    }
+
+    #[test]
+    fn a_tenth_of_the_series_is_held_between_its_bounds() {
+        // The bounds are ordered whichever comes first.
+        let rule = DefaultCount::Tenth(Bounds::new(1000, 100));
+        assert_eq!(rule.least(), 100);
+        for (series, count, chosen) in [
+            (74, 100, Chosen::Least),
+            (999, 100, Chosen::Least),
+            (1000, 100, Chosen::Tenth),
+            (5009, 500, Chosen::Tenth),
+            (10_000, 1000, Chosen::Tenth),
+            (100_000, 1000, Chosen::Most),
+        ] {
+            assert_eq!(rule.of(series), (count, chosen), "{series}");
+        }
+        assert_eq!(DefaultCount::Fixed(12).of(3), (12, Chosen::Fixed));
+        // Fitted: a long series takes its tenth as it is; a short one half
+        // of itself, as before.
+        let fitted = DefaultBaseline::fit(rule, 100_000, 20);
+        assert_eq!((fitted.used(), fitted.chosen()), (1000, Chosen::Most));
+        assert!(!fitted.shortened());
+        let fitted = DefaultBaseline::fit(rule, 150, 20);
+        assert_eq!((fitted.count(), fitted.used()), (100, 75));
+        assert!(fitted.shortened());
+    }
+
+    #[test]
+    fn the_default_counts_of_a_cusum_and_of_xmr_meet_their_boundaries() {
+        use crate::domain::definitions::{DEFAULT_BASELINE_RATE, DEFAULT_BASELINE_VALUE};
+        // (series, count, chosen, used): used below count is shortened.
+        let cusum = [
+            (199, 100, Chosen::Least, 99),
+            (200, 100, Chosen::Least, 100),
+            (999, 100, Chosen::Least, 100),
+            (1000, 100, Chosen::Tenth, 100),
+            (10_000, 1000, Chosen::Tenth, 1000),
+            (10_001, 1000, Chosen::Tenth, 1000),
+            (10_010, 1000, Chosen::Most, 1000),
+        ];
+        let xmr = [
+            (39, 20, Chosen::Least, 19),
+            (40, 20, Chosen::Least, 20),
+            (200, 20, Chosen::Tenth, 20),
+            (1000, 100, Chosen::Tenth, 100),
+            (1001, 100, Chosen::Tenth, 100),
+        ];
+        for (rule, floor, cases) in [
+            (DEFAULT_BASELINE_RATE, MIN_REFERENCE_RATE, &cusum[..]),
+            (DEFAULT_BASELINE_VALUE, MIN_REFERENCE_VALUE, &xmr[..]),
+        ] {
+            for &(series, count, chosen, used) in cases {
+                assert_eq!(rule.of(series), (count, chosen), "{series}");
+                let fitted = DefaultBaseline::fit(rule, series, floor);
+                assert_eq!(fitted.used(), used, "{series}");
+                assert_eq!(fitted.shortened(), used < count, "{series}");
+                assert!(!fitted.refused(), "{series}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_centre_is_far_when_the_rest_lies_outside_its_99_percent_interval() {
+        // 80 of 100 in the baseline: the 99% Wilson interval is about
+        // [0.680, 0.883]. 90 of 100 after it lies above; 85 of 100 inside.
+        let far = FarCentre::of((80, 100), (90, 100)).unwrap();
+        assert!((far.rest() - 0.9).abs() < 1e-12);
+        assert!(far.interval().upper < 0.9 && far.interval().lower < 0.8);
+        assert_eq!(FarCentre::of((80, 100), (85, 100)), None);
+        // Below as well as above.
+        assert!(FarCentre::of((80, 100), (60, 100)).is_some());
+        // Nothing after the baseline, or nothing in it: no reading.
+        assert_eq!(FarCentre::of((80, 100), (0, 0)), None);
+        assert_eq!(FarCentre::of((0, 0), (5, 10)), None);
+        // The interval is the one of the estimate code, at 99%.
+        assert_eq!(
+            Some(far.interval()),
+            crate::domain::estimate::wilson_at(80, 100, Z_99)
+        );
+    }
+
+    #[test]
+    fn a_refusal_names_what_to_change_where_the_chart_came_from() {
+        let error = ChartError::NoVariation { centre: 1.0 };
+        let command_line = error.words(ChartOrigin::CommandLine);
+        assert!(
+            command_line.ends_with("; change it with --baseline-first or --baseline-until"),
+            "{command_line}"
+        );
+        let file = error.words(ChartOrigin::DefinitionsFile);
+        assert!(
+            file.ends_with("; change \"reference\" of the chart in the definitions file"),
+            "{file}"
+        );
+        assert_eq!(
+            ChartOrigin::CommandLine.change(PERIOD_REFERENCE_SETTINGS),
+            "change it with --baseline-first or --baseline-until, or --param period="
+        );
+        assert_eq!(
+            ChartOrigin::DefinitionsFile.change(PERIOD_REFERENCE_SETTINGS),
+            "change \"reference\", or \"period\" of the chart in the definitions file"
+        );
+        // A refusal that names its own keys adds nothing.
+        assert_eq!(
+            ChartError::LimitNotFound.words(ChartOrigin::CommandLine),
+            ChartError::LimitNotFound.to_string()
+        );
+        let laney =
+            ChartError::TooFewForLaney { judged: 1, need: 2 }.words(ChartOrigin::CommandLine);
+        assert!(
+            laney.ends_with(
+                "--baseline-first or --baseline-until, or --param min_units=, or --param limits="
+            ),
+            "{laney}"
+        );
     }
 
     #[test]
