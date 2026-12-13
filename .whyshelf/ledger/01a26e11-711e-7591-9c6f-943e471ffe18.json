@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797142966486,
+  "expires": null,
+  "frame": [],
+  "id": "01a26e11-711e-7591-9c6f-943e471ffe18",
+  "kind": "decision",
+  "reason": "Read against the tree of feat/hook-example: the documents state the example hook as it is written, and `just check` passes on that tree.",
+  "revision": "294c048177be738a664a0d2dabbb9f62833c3fab",
+  "seen": "sha256:474bb840a0c769f6eff012bc5fcceb5276dd032b4392a950855c1a35b9455c2c",
+  "seen_address": "fb33e5f31fb77fdf58f753a96fb7ad522b3a347d",
+  "subject": "01a26e10-2670-734b-9b04-ece4d32b1184",
+  "v": 1,
+  "verb": "approve"
+}
