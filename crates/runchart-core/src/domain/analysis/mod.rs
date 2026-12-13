@@ -13,7 +13,8 @@
 //!   ▼                ▼                  ▼                      ▼
 //! RateAnalysis   ValueAnalysis     GroupAnalysis          FactorAnalysis
 //! a series of    a series of       two groups of one      the units of a rate
-//! verdicts       values            rate, with values      with their factors
+//! verdicts       values, with the  rate, with values      with their factors
+//!                units' conditions
 //!   └────────────────┴──────────────────┴──────────────────────┘
 //!                    ▼
 //!                 Finding: method, evidence, labelled figures, parts,
@@ -359,11 +360,15 @@ pub struct RateInput<'a> {
 pub struct ValueInput<'a> {
     /// The series: one value a unit, in order of time.
     pub series: &'a Series<Amount>,
+    /// The conditions of each unit the metric selects, with the keys
+    /// derived from its time: what a breakdown of the value splits by. A
+    /// method that reads no condition ignores it.
+    pub conditions: &'a BTreeMap<UnitId, Conditions>,
 }
 
 /// One group of a comparison.
 #[derive(Debug, Clone)]
-pub struct Group<'a> {
+pub struct ComparedGroup<'a> {
     /// The value of the condition in this group.
     pub name: &'a str,
     /// The group's series of the rate compared.
@@ -377,9 +382,9 @@ pub struct Group<'a> {
 #[derive(Debug, Clone)]
 pub struct GroupInput<'a> {
     /// The reference group.
-    pub reference: Group<'a>,
+    pub reference: ComparedGroup<'a>,
     /// The other group.
-    pub other: Group<'a>,
+    pub other: ComparedGroup<'a>,
     /// Whether the groups were assigned by an experiment declared before the
     /// work. Groups split after the fact say nothing about cause, and an
     /// analysis gives no conclusion that reads as one for them.
@@ -397,7 +402,8 @@ pub struct FactorUnit {
     pub verdict: Verdict,
     /// The reason of a bad verdict, when the judgement gives one.
     pub reason: Option<Reason>,
-    /// The conditions of the unit's latest trial.
+    /// The conditions of the unit's latest trial, with the keys derived
+    /// from its time (`@day`, `@week`, `@month`).
     pub conditions: Conditions,
     /// The measured values of the unit: the sum over its trials of each
     /// named value, with `cost` and `duration` under those names. A value
@@ -833,6 +839,7 @@ pub const METHODS: &[Method] = &[
     window::VALUE_WINDOW_RULE,
     bayes::BAYES,
     breakdown::BY_FACTOR,
+    breakdown::VALUE_BY_FACTOR,
     breakdown::BY_REASON,
     resample::POSTERIOR_DIFFERENCE,
     resample::BOOTSTRAP_CHANGE,

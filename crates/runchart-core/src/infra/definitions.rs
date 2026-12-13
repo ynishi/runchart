@@ -84,6 +84,11 @@
 //! The analyses were added to version 1 as an optional table: a file without
 //! them reads as before, and a value metric may name any value.
 //!
+//! A parameter given on the command line (`--param KEY=VALUE`) is read by
+//! [`command_line_param`] with the same conversion of a TOML value into a
+//! parameter, so `--param 'reference={first=100}'` is the table a file
+//! would give.
+//!
 //! # Charts
 //!
 //! The method of a chart is read from the chart's own keys, and from nothing
@@ -127,6 +132,7 @@ use crate::domain::definitions::{
 use crate::domain::estimate::Baseline;
 use crate::domain::fact::{Cell, ConditionKey, Lens, Rate};
 use crate::domain::metric::{Metric, MetricId, MetricKind, ValueOf, Version, Which};
+use crate::domain::period::DerivedKey;
 use crate::domain::slice::Slice;
 
 /// The version of the form this adapter reads.
@@ -253,7 +259,34 @@ fn take_text(table: &mut toml::Table, key: &str) -> Result<Option<String>, Strin
     }
 }
 
-/// A TOML value as a parameter of a method. `key` names where it is, for
+/// The value of a parameter given on the command line (`--param KEY=VALUE`):
+/// read as a TOML value when it parses as one (`10`, `true`, `"text"`,
+/// `["model", "week"]`, `{first = 100}`), turned into a parameter by the
+/// same function as a value of the definitions file; otherwise a number when
+/// it reads as a finite one (`.5`), and otherwise the text as it is. `key`
+/// names the parameter, for the error.
+///
+/// A quoted value loses its quotes (`"x"` is the text `x`). `nan` and `inf`
+/// are TOML numbers that are not finite: they become numbers here, which a
+/// method refuses where it reads a number
+/// ([`Params::number`](crate::domain::analysis::Params::number)).
+///
+/// # Errors
+///
+/// The value parses as TOML and is not a parameter: a date or a time, or a
+/// whole number too large to be held exactly. The error names the key.
+pub fn command_line_param(key: &str, text: &str) -> Result<Param, String> {
+    match text.parse::<toml::Value>() {
+        Ok(value) => param(key, value),
+        Err(_) => Ok(match text.parse::<f64>() {
+            Ok(number) if number.is_finite() => Param::Number(number),
+            _ => Param::Text(text.to_owned()),
+        }),
+    }
+}
+
+/// A TOML value as a parameter of a method: the one conversion, for the
+/// definitions file and for the command line. `key` names where it is, for
 /// the error.
 fn param(key: &str, value: toml::Value) -> Result<Param, String> {
     Ok(match value {
@@ -338,6 +371,7 @@ fn metric(dto: MetricDto) -> Result<Metric, String> {
     }
     for (key, value) in &dto.conditions {
         let key = ConditionKey::new(key.as_str()).map_err(|e| named(e.to_string()))?;
+        DerivedKey::check(&key).map_err(|e| named(format!("where: {e}")))?;
         selection = selection.with_condition(key, value.as_str());
     }
     let kind = match (dto.kind.as_str(), &dto.lens, &dto.of) {
@@ -441,9 +475,11 @@ fn scale(name: Option<&str>) -> Result<Scale, String> {
 
 fn experiment(dto: ExperimentDto) -> Result<Experiment, String> {
     let named = |problem: String| format!("experiment {:?}: {problem}", dto.name);
+    let condition = ConditionKey::new(dto.condition.as_str()).map_err(|e| named(e.to_string()))?;
+    DerivedKey::check(&condition).map_err(|e| named(format!("condition: {e}")))?;
     let experiment = Experiment::new(
         ExperimentName::new(dto.name.as_str()).map_err(|e| e.to_string())?,
-        ConditionKey::new(dto.condition.as_str()).map_err(|e| named(e.to_string()))?,
+        condition,
         dto.reference.as_str(),
         dto.other.as_str(),
         MetricId::new(dto.metric.as_str()).map_err(|e| named(e.to_string()))?,
@@ -569,6 +605,14 @@ cost = "cost"
             (
                 "v = 1\n[[metric]]\nid = \"a\"\nversion = 1\nkind = \"rate\"\nlens = \"l\"\n[[chart]]\nmetric = \"a\"\nreference = { first = 0 }\np0 = 0.2\np1 = 0.4\nscale = \"log\"",
                 "\"scale\" is a key of a chart of a value",
+            ),
+            (
+                "v = 1\n[[metric]]\nid = \"a\"\nversion = 1\nkind = \"rate\"\nlens = \"l\"\nwhere = { \"@weeek\" = \"2026-W50\" }",
+                "metric \"a\": where: \"@weeek\"",
+            ),
+            (
+                "v = 1\n[[metric]]\nid = \"a\"\nversion = 1\nkind = \"rate\"\nlens = \"l\"\n[[experiment]]\nname = \"e\"\ncondition = \"@weeek\"\nreference = \"r\"\nother = \"o\"\nmetric = \"a\"\nneeded = 5",
+                "experiment \"e\": condition: \"@weeek\"",
             ),
         ] {
             let error = parse(text).unwrap_err();
@@ -703,6 +747,36 @@ reference = { first = 20 }
             let error = parse(&text).unwrap_err();
             assert!(error.contains(part), "{text:?} gave {error:?}");
         }
+    }
+
+    #[test]
+    fn a_parameter_of_the_command_line_is_read_as_toml_or_kept_as_text() {
+        let read = |text: &str| command_line_param("k", text).unwrap();
+        assert_eq!(read("10"), Param::Number(10.0));
+        assert_eq!(read("0.5"), Param::Number(0.5));
+        assert_eq!(read("true"), Param::Flag(true));
+        assert_eq!(read("none-bad"), Param::Text("none-bad".to_owned()));
+        assert_eq!(read("\"quoted\""), Param::Text("quoted".to_owned()));
+        // Not TOML, and a number as before.
+        assert_eq!(read(".5"), Param::Number(0.5));
+        assert_eq!(
+            read("{first=100}"),
+            Param::Table(BTreeMap::from([("first".to_owned(), Param::Number(100.0))]))
+        );
+        assert_eq!(
+            read(r#"["model","week"]"#),
+            Param::List(vec![
+                Param::Text("model".to_owned()),
+                Param::Text("week".to_owned())
+            ])
+        );
+        // Not TOML: the text it was.
+        assert_eq!(read("{first="), Param::Text("{first=".to_owned()));
+        assert!(
+            command_line_param("k", "1979-05-27")
+                .unwrap_err()
+                .contains("date or a time")
+        );
     }
 
     #[test]

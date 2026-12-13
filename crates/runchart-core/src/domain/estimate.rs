@@ -20,6 +20,13 @@
 //!
 //! - a rate with nothing in its denominator has no value and no interval, and
 //!   its standing is "cannot tell";
+//! - the summary of a value ([`ValueSummary`]: count, median, largest, sum,
+//!   mean, 90th percentile, and from [`MIN_FOR_TENTH`] units the share of
+//!   the sum carried by the largest tenth) has no figure when nothing was
+//!   counted, never 0; the sum of the parts of a split is the sum of the
+//!   whole, because each unit is in one part;
+//! - a percentile is [`quantile`], linear interpolation at `(n - 1) p`, and
+//!   is computed nowhere else;
 //! - the standing is a closed set of three.
 
 use super::fact::{Amount, Rate, Verdict};
@@ -149,6 +156,38 @@ pub struct ValueSummary {
     pub median: Option<f64>,
     /// The largest value; `None` when nothing was counted.
     pub max: Option<f64>,
+    /// The sum of the values; `None` when nothing was counted (never 0 for
+    /// nothing).
+    pub sum: Option<f64>,
+    /// The mean; `None` when nothing was counted.
+    pub mean: Option<f64>,
+    /// The 90th percentile ([`quantile`] at 0.9); `None` when nothing was
+    /// counted.
+    pub p90: Option<f64>,
+    /// The share of the sum carried by the largest tenth of the units (the
+    /// `count / 10` largest, rounded down), between 0 and 1; `None` below
+    /// [`MIN_FOR_TENTH`] units or when the sum is 0.
+    pub largest_tenth_share: Option<f64>,
+}
+
+/// The fewest units the share of the largest tenth is given for.
+pub const MIN_FOR_TENTH: u64 = 10;
+
+/// The `p` quantile of sorted values, by linear interpolation between the two
+/// values around position `(n - 1) p`: the one rule of a percentile, for the
+/// summary of a value and for the summary of draws. `None` when there is no
+/// value or `p` is outside `[0, 1]`.
+#[must_use]
+pub fn quantile(sorted: &[f64], p: f64) -> Option<f64> {
+    if sorted.is_empty() || !(0.0..=1.0).contains(&p) {
+        return None;
+    }
+    let position = (sorted.len() - 1) as f64 * p;
+    let below = position.floor();
+    let index = below as usize;
+    let low = *sorted.get(index)?;
+    let high = sorted.get(index + 1).copied().unwrap_or(low);
+    Some(low + (position - below) * (high - low))
 }
 
 /// The median of values: the one in the middle, or the mean of the two in the
@@ -171,12 +210,33 @@ impl ValueSummary {
     /// The summary of a series of a value.
     #[must_use]
     pub fn of(series: &Series<Amount>) -> Self {
-        let mut values: Vec<f64> = series.points().iter().map(|p| p.value.get()).collect();
-        values.sort_by(f64::total_cmp);
+        let values: Vec<f64> = series.points().iter().map(|p| p.value.get()).collect();
+        Self::of_values(&values)
+    }
+
+    /// The summary of values, in any order.
+    #[must_use]
+    pub fn of_values(values: &[f64]) -> Self {
+        let mut sorted = values.to_vec();
+        sorted.sort_by(f64::total_cmp);
+        let count = sorted.len() as u64;
+        let sum = (!sorted.is_empty()).then(|| sorted.iter().sum::<f64>());
+        let largest_tenth_share = match sum {
+            Some(sum) if count >= MIN_FOR_TENTH && sum > 0.0 => {
+                let tenth = sorted.len() / 10;
+                let top: f64 = sorted.iter().rev().take(tenth).sum();
+                Some(top / sum)
+            }
+            _ => None,
+        };
         Self {
-            count: values.len() as u64,
-            median: median(&values),
-            max: values.last().copied(),
+            count,
+            median: median(&sorted),
+            max: sorted.last().copied(),
+            sum,
+            mean: sum.map(|sum| sum / sorted.len() as f64),
+            p90: quantile(&sorted, 0.9),
+            largest_tenth_share,
         }
     }
 }
@@ -256,6 +316,53 @@ mod tests {
         assert_eq!(even.median, Some(2.5));
         let empty = ValueSummary::of(&cost_series(&[]));
         assert_eq!((empty.count, empty.median, empty.max), (0, None, None));
+    }
+
+    #[test]
+    fn the_summary_gives_sum_mean_p90_and_the_share_of_the_largest_tenth() {
+        // 1 to 10: sum 55, mean 5.5; p90 at position 9 x 0.9 = 8.1, between
+        // 9 and 10: 9.1; the largest tenth is the one unit of 10: 10/55.
+        let values: Vec<f64> = (1..=10).map(f64::from).collect();
+        let summary = ValueSummary::of(&cost_series(&values));
+        assert_eq!(summary.sum, Some(55.0));
+        assert_eq!(summary.mean, Some(5.5));
+        assert!((summary.p90.unwrap() - 9.1).abs() < 1e-12);
+        assert!((summary.largest_tenth_share.unwrap() - 10.0 / 55.0).abs() < 1e-12);
+        // Nine units: no share of the largest tenth.
+        let nine = ValueSummary::of(&cost_series(&values[..9]));
+        assert_eq!(nine.largest_tenth_share, None);
+        assert_eq!(nine.sum, Some(45.0));
+        // Twenty units, two of 100 among 1s: the largest tenth (2 units)
+        // carries 200 of 218.
+        let mut skewed = vec![1.0; 18];
+        skewed.extend([100.0, 100.0]);
+        let share = ValueSummary::of_values(&skewed)
+            .largest_tenth_share
+            .unwrap();
+        assert!((share - 200.0 / 218.0).abs() < 1e-12);
+        // Nothing counted gives no figure, not 0.
+        let empty = ValueSummary::of(&cost_series(&[]));
+        assert_eq!(
+            (empty.sum, empty.mean, empty.p90, empty.largest_tenth_share),
+            (None, None, None, None)
+        );
+        // A sum of 0 carries no share.
+        assert_eq!(
+            ValueSummary::of_values(&[0.0; 10]).largest_tenth_share,
+            None
+        );
+    }
+
+    #[test]
+    fn a_quantile_interpolates_between_its_neighbours() {
+        let sorted = [1.0, 2.0, 3.0, 4.0, 5.0];
+        assert_eq!(quantile(&sorted, 0.5), Some(3.0));
+        assert_eq!(quantile(&sorted, 0.0), Some(1.0));
+        assert_eq!(quantile(&sorted, 1.0), Some(5.0));
+        // Position (5 - 1) x 0.9 = 3.6: 4 + 0.6 x (5 - 4).
+        assert!((quantile(&sorted, 0.9).unwrap() - 4.6).abs() < 1e-12);
+        assert_eq!(quantile(&[], 0.5), None);
+        assert_eq!(quantile(&sorted, 1.5), None);
     }
 
     #[test]

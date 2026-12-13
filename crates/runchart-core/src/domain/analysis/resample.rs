@@ -60,16 +60,16 @@
 //!   of the summary and counted by `draws used`;
 //! - neither method concludes: they estimate.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use super::random::Generator;
 use super::{
-    AFTER_THE_FACT, Analysis, Evidence, Finding, Group, GroupAnalysis, GroupInput, Labelled,
-    Method, ParamError, Params, Part, Quantity, Shape, Unit, labelled,
+    AFTER_THE_FACT, Analysis, ComparedGroup, Evidence, Finding, GroupAnalysis, GroupInput,
+    Labelled, Method, ParamError, Params, Part, Quantity, Shape, Unit, labelled,
 };
-use crate::domain::compare::ValueChange;
-use crate::domain::fact::{Amount, UnitId, Verdict};
+use crate::domain::compare::{ValueChange, WithBoth};
+use crate::domain::estimate::quantile;
+use crate::domain::fact::{Amount, Verdict};
 use crate::domain::metric::{MetricId, Series};
 
 /// The number of draws when the definitions give none.
@@ -231,47 +231,31 @@ pub(super) struct Both {
 /// metric, the points of the two series matched by their unit. Why not when
 /// the value was not given for the group.
 ///
-/// Matching by the id of the unit is exact: a [`Series`] holds one point a
-/// unit by construction. Its points are private and are made only by the
-/// metric that computes it, from a map keyed by the unit, with at most one
-/// point for each key ([`Metric::series`](crate::domain::metric::Metric::series)).
-/// So no unit is counted twice on either side, and a verdict and a value
-/// that share a unit id are of the same unit.
-pub(super) fn both(group: &Group<'_>, metric: &MetricId) -> Result<Both, String> {
+/// The matching is `WithBoth::of` of [`crate::domain::compare`], the one
+/// place a rate and a value are matched by their unit; `compare` reads its
+/// cost through it too.
+pub(super) fn both(group: &ComparedGroup<'_>, metric: &MetricId) -> Result<Both, String> {
     let series: &Series<Amount> = group.values.get(metric).ok_or_else(|| {
         format!(
             "the value {metric} was not given for the group {}",
             group.name
         )
     })?;
-    let verdicts: BTreeMap<&UnitId, Verdict> = group
-        .rate
-        .points()
-        .iter()
-        .map(|point| (&point.unit, point.value))
-        .collect();
-    let mut rate = RateCount { good: 0, total: 0 };
-    let mut values = Vec::new();
-    for point in series.points() {
-        if let Some(verdict) = verdicts.get(&point.unit) {
-            rate.total += 1;
-            if *verdict == Verdict::Good {
-                rate.good += 1;
-            }
-            values.push(point.value.get());
-        }
-    }
+    let matched = WithBoth::of(group.rate, series);
     Ok(Both {
-        judged: group.rate.points().len() as u64,
-        carrying: series.points().len() as u64,
-        rate,
-        values,
+        judged: matched.judged,
+        carrying: matched.carrying,
+        rate: RateCount {
+            good: matched.good,
+            total: matched.with_both,
+        },
+        values: matched.values,
     })
 }
 
 /// The values of the units with both, or why there are none.
 pub(super) fn usable<'a>(
-    group: &Group<'_>,
+    group: &ComparedGroup<'_>,
     metric: &MetricId,
     read: &'a Result<Both, String>,
 ) -> Result<&'a [f64], String> {
@@ -293,7 +277,7 @@ pub(super) fn usable<'a>(
 
 /// The figures of the units of a group with both: `units judged`, `units
 /// carrying the value`, `units with both`; 0 for a value not given.
-pub(super) fn unit_counts(read: &Result<Both, String>, group: &Group<'_>) -> [Labelled; 3] {
+pub(super) fn unit_counts(read: &Result<Both, String>, group: &ComparedGroup<'_>) -> [Labelled; 3] {
     let (judged, carrying, with_both) = match read {
         Ok(both) => (both.judged, both.carrying, both.rate.total),
         Err(_) => (group.rate.points().len() as u64, 0, 0),
@@ -345,24 +329,8 @@ pub(super) struct DrawSummary {
     pub(super) used: usize,
 }
 
-/// The `p` quantile of sorted values, by linear interpolation between the
-/// two values around position `(n - 1) p`. `None` when there is no value or
-/// `p` is outside `[0, 1]`.
-#[must_use]
-pub(super) fn quantile(sorted: &[f64], p: f64) -> Option<f64> {
-    if sorted.is_empty() || !(0.0..=1.0).contains(&p) {
-        return None;
-    }
-    let position = (sorted.len() - 1) as f64 * p;
-    let below = position.floor();
-    let index = below as usize;
-    let low = *sorted.get(index)?;
-    let high = sorted.get(index + 1).copied().unwrap_or(low);
-    Some(low + (position - below) * (high - low))
-}
-
-/// The median and the 95% interval of the finite draws; the others are left
-/// out. `None` when no draw is finite.
+/// The median and the 95% interval of the finite draws, each by
+/// [`quantile`]; the others are left out. `None` when no draw is finite.
 #[must_use]
 pub(super) fn summarise(draws: &[f64]) -> Option<DrawSummary> {
     let mut finite: Vec<f64> = draws.iter().copied().filter(|d| d.is_finite()).collect();
@@ -413,7 +381,7 @@ pub(super) fn metric_param(params: &mut Params, key: &str) -> Result<MetricId, P
 }
 
 /// The heading of the part of a group: its role and its name.
-pub(super) fn heading(role: &str, group: &Group<'_>) -> String {
+pub(super) fn heading(role: &str, group: &ComparedGroup<'_>) -> String {
     format!("{role}: {}", group.name)
 }
 
@@ -444,7 +412,7 @@ pub(super) fn summary_figures(
 }
 
 /// The part of a group's verdicts.
-fn rate_part(role: &str, group: &Group<'_>, count: RateCount) -> Part {
+fn rate_part(role: &str, group: &ComparedGroup<'_>, count: RateCount) -> Part {
     Part {
         heading: heading(role, group),
         figures: vec![
@@ -468,7 +436,7 @@ fn rate_part(role: &str, group: &Group<'_>, count: RateCount) -> Part {
 /// both.
 fn value_part(
     role: &str,
-    group: &Group<'_>,
+    group: &ComparedGroup<'_>,
     read: &Result<Both, String>,
     values: &Result<&[f64], String>,
 ) -> Part {
@@ -661,15 +629,11 @@ mod tests {
     }
 
     #[test]
-    fn a_quantile_interpolates_between_its_neighbours() {
-        let sorted = [1.0, 2.0, 3.0, 4.0, 5.0];
-        assert_eq!(quantile(&sorted, 0.5), Some(3.0));
-        assert_eq!(quantile(&sorted, 0.0), Some(1.0));
-        assert_eq!(quantile(&sorted, 1.0), Some(5.0));
+    fn the_summary_of_draws_takes_its_quantiles_by_the_shared_rule() {
         // Position (5 - 1) x 0.025 = 0.1: 1 + 0.1 x (2 - 1).
-        assert!((quantile(&sorted, 0.025).unwrap() - 1.1).abs() < 1e-12);
-        assert_eq!(quantile(&[], 0.5), None);
-        assert_eq!(quantile(&sorted, 1.5), None);
+        let summary = summarise(&[5.0, 1.0, 3.0, 2.0, 4.0]).unwrap();
+        assert!((summary.lower - 1.1).abs() < 1e-12);
+        assert_eq!(summary.median, 3.0);
     }
 
     #[test]
@@ -720,12 +684,12 @@ mod tests {
         let reference = rate_series(&verdicts(30, 50));
         let other = rate_series(&verdicts(40, 50));
         let input = GroupInput {
-            reference: Group {
+            reference: ComparedGroup {
                 name: "a",
                 rate: &reference,
                 values: BTreeMap::new(),
             },
-            other: Group {
+            other: ComparedGroup {
                 name: "b",
                 rate: &other,
                 values: BTreeMap::new(),
@@ -747,12 +711,12 @@ mod tests {
         let reference = rate_series(&[]);
         let other = rate_series(&verdicts(4, 5));
         let input = GroupInput {
-            reference: Group {
+            reference: ComparedGroup {
                 name: "a",
                 rate: &reference,
                 values: BTreeMap::new(),
             },
-            other: Group {
+            other: ComparedGroup {
                 name: "b",
                 rate: &other,
                 values: BTreeMap::new(),
@@ -781,12 +745,12 @@ mod tests {
         let reference_cost = cost_series(&[10.0; 8]);
         let other_cost = cost_series(&[5.0; 6]);
         let input = GroupInput {
-            reference: Group {
+            reference: ComparedGroup {
                 name: "a",
                 rate: &rate,
                 values: BTreeMap::from([(&id, &reference_cost)]),
             },
-            other: Group {
+            other: ComparedGroup {
                 name: "b",
                 rate: &rate,
                 values: BTreeMap::from([(&id, &other_cost)]),
@@ -817,12 +781,12 @@ mod tests {
         let reference_cost = cost_series(&[8.0, 10.0, 12.0, 9.0, 11.0, 10.0]);
         let other_cost = cost_series(&[12.0, 15.0, 18.0, 13.0, 17.0, 15.0]);
         let input = GroupInput {
-            reference: Group {
+            reference: ComparedGroup {
                 name: "a",
                 rate: &rate,
                 values: BTreeMap::from([(&id, &reference_cost)]),
             },
-            other: Group {
+            other: ComparedGroup {
                 name: "b",
                 rate: &rate,
                 values: BTreeMap::from([(&id, &other_cost)]),
@@ -864,12 +828,12 @@ mod tests {
         // The other group: the first three of its units judged carry a cost.
         let other_cost = cost_series(&[5.0, 5.0, 20.0]);
         let input = GroupInput {
-            reference: Group {
+            reference: ComparedGroup {
                 name: "a",
                 rate: &rate,
                 values: BTreeMap::from([(&id, &reference_cost)]),
             },
-            other: Group {
+            other: ComparedGroup {
                 name: "b",
                 rate: &rate,
                 values: BTreeMap::from([(&id, &other_cost)]),
@@ -912,12 +876,12 @@ mod tests {
         let none_judged = rate_series(&[]);
         let cost = cost_series(&[10.0, 12.0]);
         let input = GroupInput {
-            reference: Group {
+            reference: ComparedGroup {
                 name: "a",
                 rate: &rate,
                 values: BTreeMap::from([(&id, &cost)]),
             },
-            other: Group {
+            other: ComparedGroup {
                 name: "b",
                 rate: &none_judged,
                 values: BTreeMap::from([(&id, &cost)]),
@@ -939,12 +903,12 @@ mod tests {
         let reference_cost = cost_series(&[10.0, 12.0]);
         let none = cost_series(&[]);
         let input = GroupInput {
-            reference: Group {
+            reference: ComparedGroup {
                 name: "a",
                 rate: &rate,
                 values: BTreeMap::from([(&id, &reference_cost)]),
             },
-            other: Group {
+            other: ComparedGroup {
                 name: "b",
                 rate: &rate,
                 values: BTreeMap::from([(&id, &none)]),

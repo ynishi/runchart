@@ -2,8 +2,24 @@
 //!
 //! Each takes the input, the definitions and a slice, and gives a result
 //! value that a view prints. The slice is an argument of every use case: the
-//! whole and a part run the same code. A use case asks the domain for each
+//! whole and a part run the same code, and a period (`--since`, `--until`)
+//! or a key derived from the time (`@month`) is part of the slice, so every
+//! use case takes it without knowing it. A use case asks the domain for each
 //! figure, chart and verdict and decides none of them.
+//!
+//! `report` and `report_by` carry the judgement conditions of the slice that
+//! no unit of it holds ([`Slice::unheld`]), so a view can say why the
+//! figures rest on no unit without deciding it again.
+//!
+//! `report_by` gives the figure of `report` once for each group of a key:
+//!
+//! ```text
+//! slice ──count_by(key)──► units by value ──grouping──► groups, in order
+//!   for each metric, for each group: metric.figure(slice + group) ──► ByRow
+//! ```
+//!
+//! `chart_with_signals` adds to `chart` the episodes of each chart's list of
+//! signals, computed by the domain with the gap asked for.
 //!
 //! `analyse` runs the analyses of the definitions, whatever their method:
 //!
@@ -41,9 +57,10 @@ use std::collections::BTreeMap;
 
 use super::ports::{CostSource, DefinitionSource, FactSource, SourceError, Unpriced, Unread};
 use crate::domain::analysis::{
-    self, Analysis, FactorInput, Finding, Group, GroupAnalysis, GroupInput, Param, ParamError,
-    RateInput, Shape, ValueInput,
+    self, Analysis, FactorInput, Finding, GroupAnalysis, GroupInput, Param, ParamError, RateInput,
+    Shape, ValueInput,
 };
+use crate::domain::chart::{Chart, Episode, RateRule, ValueRule, episodes};
 use crate::domain::compare::{
     Comparison, DifferentDefinitions, Experiment, ExperimentError, ExperimentName, ExperimentState,
 };
@@ -51,8 +68,9 @@ use crate::domain::definitions::{AnalysisDefinition, Definitions, Drawn, Target}
 use crate::domain::fact::{
     AbsentReason, Amount, ConditionKey, DuplicateTrial, Measure, Records, RunKey, Trial, TrialId,
 };
+use crate::domain::group::{Group, grouping};
 use crate::domain::metric::{Counts, Measurement, MetricId, SeriesKey};
-use crate::domain::slice::Slice;
+use crate::domain::slice::{Judged, Slice};
 
 /// Why a use case could not give a result.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -259,6 +277,9 @@ pub struct Report {
     pub slice: Slice,
     /// What was read and what was not.
     pub input: InputSummary,
+    /// The judgement conditions of the slice that no unit of it holds; when
+    /// there is one, every row rests on no unit.
+    pub unheld: Vec<Judged>,
     /// One row a metric, in the order defined.
     pub rows: Vec<Measurement>,
 }
@@ -269,12 +290,107 @@ pub fn report(input: &Input, definitions: &Definitions, slice: &Slice) -> Report
     Report {
         slice: slice.clone(),
         input: input.summary.clone(),
+        unheld: slice.unheld(&input.records),
         rows: definitions
             .metrics()
             .iter()
             .map(|metric| metric.figure(&input.records, slice))
             .collect(),
     }
+}
+
+/// One row of `report --by`: one metric over one group of the key.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ByRow {
+    /// The group.
+    pub group: Group,
+    /// The metric's figure over the units of the group.
+    pub measurement: Measurement,
+}
+
+/// The result of `report --by`: every metric for each group of one key.
+/// The groups were split after the fact.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ByReport {
+    /// The slice the figures are of.
+    pub slice: Slice,
+    /// What was read and what was not.
+    pub input: InputSummary,
+    /// The judgement conditions of the slice that no unit of it holds; when
+    /// there is one, every row rests on no unit.
+    pub unheld: Vec<Judged>,
+    /// The key the units are split by.
+    pub key: ConditionKey,
+    /// The fewest units a value needs to be a group of its own.
+    pub min_units: u64,
+    /// The groups, in the order shown: by their count of units, then `not
+    /// recorded`, then the values folded.
+    pub groups: Vec<Group>,
+    /// For each metric in the order defined, a row for each group in the
+    /// order of [`ByReport::groups`]. For each metric the rows add up to the
+    /// units of the slice.
+    pub rows: Vec<ByRow>,
+}
+
+/// Each metric's figure over each group of the units of the slice split by
+/// a key: the same figure as `report`, once a group. A unit's group is the
+/// value of the key at its latest trial; the groups are ordered and folded
+/// by [`grouping`], from the units the slice selects.
+///
+/// # Errors
+///
+/// The slice already fixes the key.
+pub fn report_by(
+    input: &Input,
+    definitions: &Definitions,
+    slice: &Slice,
+    key: &ConditionKey,
+    min_units: u64,
+) -> Result<ByReport, UseCaseError> {
+    if slice.fixes(key) {
+        return Err(UseCaseError::SplitInSlice(key.clone()));
+    }
+    let (counts, not_recorded) = slice.count_by(&input.records, key);
+    let groups = grouping(&counts, not_recorded, min_units);
+    let mut rows = Vec::new();
+    for metric in definitions.metrics() {
+        for group in &groups {
+            let part = slice.clone().with_group(key.clone(), group.clone());
+            rows.push(ByRow {
+                group: group.clone(),
+                measurement: metric.figure(&input.records, &part),
+            });
+        }
+    }
+    Ok(ByReport {
+        slice: slice.clone(),
+        input: input.summary.clone(),
+        unheld: slice.unheld(&input.records),
+        key: key.clone(),
+        min_units,
+        groups,
+        rows,
+    })
+}
+
+/// The episodes of the signals of one chart, in the chart's own kind.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Episodes {
+    /// Of a rate chart.
+    Rate(Vec<Episode<RateRule>>),
+    /// Of a value chart: of points to look at.
+    Value(Vec<Episode<ValueRule>>),
+}
+
+/// The list of every chart's signals, asked for with `--signals`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Listing {
+    /// Two signals are in one episode when fewer points than this lie
+    /// between them.
+    pub gap: usize,
+    /// One entry a row of the report, in its order: the episodes of the
+    /// chart, `None` for a chart that was not drawn.
+    pub episodes: Vec<Option<Episodes>>,
 }
 
 /// The result of `chart`.
@@ -286,6 +402,8 @@ pub struct ChartReport {
     pub input: InputSummary,
     /// One row a chart, in the order defined.
     pub rows: Vec<Drawn>,
+    /// The list of the signals with their episodes, when asked for.
+    pub listing: Option<Listing>,
 }
 
 /// Each defined chart over the slice.
@@ -298,7 +416,41 @@ pub fn chart(input: &Input, definitions: &Definitions, slice: &Slice) -> ChartRe
             .charts()
             .map(|(chart, metric)| chart.draw(metric, &input.records, slice))
             .collect(),
+        listing: None,
     }
+}
+
+/// Each defined chart over the slice, with the list of its signals and
+/// their episodes: two signals are in one episode when fewer than `gap`
+/// points looked at lie between them.
+#[must_use]
+pub fn chart_with_signals(
+    input: &Input,
+    definitions: &Definitions,
+    slice: &Slice,
+    gap: usize,
+) -> ChartReport {
+    let mut report = chart(input, definitions, slice);
+    let found = report
+        .rows
+        .iter()
+        .map(|row| match &row.chart {
+            Ok(Chart::Rate(chart)) => chart
+                .signals
+                .as_ref()
+                .map(|signals| Episodes::Rate(episodes(&signals.list, gap))),
+            Ok(Chart::Value(chart)) => chart
+                .signals
+                .as_ref()
+                .map(|signals| Episodes::Value(episodes(&signals.list, gap))),
+            Err(_) => None,
+        })
+        .collect();
+    report.listing = Some(Listing {
+        gap,
+        episodes: found,
+    });
+    report
 }
 
 /// Two groups to compare: a condition and its value in each group.
@@ -447,7 +599,8 @@ fn compare_split(
         rate.rate_series(&input.records, group)
             .ok_or_else(|| UseCaseError::NotARate(metric.clone()))
     };
-    let comparison = Comparison::new(&rate_of(&reference)?, &rate_of(&other)?)?;
+    let (reference_rate, other_rate) = (rate_of(&reference)?, rate_of(&other)?);
+    let comparison = Comparison::new(&reference_rate, &other_rate)?;
     let Some(cost) = &split.cost else {
         return Ok(comparison);
     };
@@ -457,7 +610,10 @@ fn compare_split(
             .value_series(&input.records, group)
             .ok_or_else(|| UseCaseError::NotAValue(cost.clone()))
     };
-    Ok(comparison.with_costs(&value_of(&reference)?, &value_of(&other)?))
+    Ok(comparison.with_costs(
+        (&reference_rate, &other_rate),
+        (&value_of(&reference)?, &value_of(&other)?),
+    ))
 }
 
 /// The groups of a group analysis, and how they came to be.
@@ -653,8 +809,13 @@ fn run_on_metric(
             (series.key().clone(), series.counts(), finding)
         }
         Analysis::Value(analysis) => {
-            let series = metric.value_series(records, slice).ok_or_else(wrong)?;
-            let finding = analysis.analyse(&ValueInput { series: &series });
+            let (series, conditions) = metric
+                .value_series_with_conditions(records, slice)
+                .ok_or_else(wrong)?;
+            let finding = analysis.analyse(&ValueInput {
+                series: &series,
+                conditions: &conditions,
+            });
             (series.key().clone(), series.counts(), finding)
         }
         Analysis::Factors(analysis) => {
@@ -727,12 +888,12 @@ fn run_on_groups(
         values.push((id, value_of(&reference)?, value_of(&other)?));
     }
     let finding = analysis.analyse(&GroupInput {
-        reference: Group {
+        reference: analysis::ComparedGroup {
             name: &split.reference,
             rate: &reference_rate,
             values: values.iter().map(|(id, series, _)| (*id, series)).collect(),
         },
-        other: Group {
+        other: analysis::ComparedGroup {
             name: &split.other,
             rate: &other_rate,
             values: values.iter().map(|(id, _, series)| (*id, series)).collect(),
@@ -764,9 +925,10 @@ mod tests {
     use super::*;
     use crate::app::ports::{Costs, Facts};
     use crate::domain::estimate::Standing;
-    use crate::domain::fact::AbsentReason;
     use crate::domain::fact::tests::{judgement, trial};
+    use crate::domain::fact::{AbsentReason, Timestamp};
     use crate::domain::metric::Figure;
+    use crate::domain::period::UtcOffset;
 
     struct Given(Facts);
 
@@ -1154,6 +1316,256 @@ mod tests {
             one("no-such", &review, None),
             Err(UseCaseError::Params(_))
         ));
+    }
+
+    /// The two groups, and five units with no group: 155 units in all.
+    fn input_with_ungrouped() -> Input {
+        let mut facts = Facts::default();
+        grouped("control", 48, 80, &mut facts);
+        grouped("treatment", 56, 70, &mut facts);
+        for index in 0..5 {
+            let unit = format!("none-{index}");
+            let at = facts.trials.len() as i64;
+            let mut one = trial(&format!("t-{unit}"), &unit, "implement", at);
+            one.cost = Measure::Present(Amount::new(2.0).unwrap());
+            facts.trials.push(one);
+            facts.judgements.push(judgement("review", &unit, true, at));
+        }
+        load(&Given(facts), None).unwrap()
+    }
+
+    #[test]
+    fn report_by_gives_every_metric_for_each_group_and_the_rows_add_up() {
+        let input = input_with_ungrouped();
+        let defined = definitions(None, &input.records).unwrap();
+        let key = ConditionKey::new("group").unwrap();
+        let by = report_by(&input, &defined, &Slice::whole(), &key, 1).unwrap();
+        assert_eq!(
+            by.groups,
+            [
+                Group::Value("control".to_owned()),
+                Group::Value("treatment".to_owned()),
+                Group::NotRecorded
+            ]
+        );
+        assert_eq!(by.rows.len(), defined.metrics().len() * 3);
+        let whole = report(&input, &defined, &Slice::whole());
+        for (index, row) in whole.rows.iter().enumerate() {
+            let parts = &by.rows[index * 3..index * 3 + 3];
+            assert!(parts.iter().all(|part| part.measurement.key == row.key));
+            let selected: u64 = parts.iter().map(|p| p.measurement.counts.selected).sum();
+            assert_eq!(selected, row.counts.selected, "{}", row.key);
+            let counted: u64 = parts.iter().map(|p| p.measurement.counts.counted).sum();
+            assert_eq!(counted, row.counts.counted, "{}", row.key);
+        }
+        // The cost: 80 x 1 + 70 x 1 + 5 x 2 = 160, the sum of the whole.
+        let sum_of = |figure: &Figure| match figure {
+            Figure::Value(summary) => summary.sum.unwrap(),
+            Figure::Rate { .. } => panic!("a value"),
+        };
+        let cost_rows: Vec<&ByRow> = by
+            .rows
+            .iter()
+            .filter(|row| row.measurement.key.metric.as_str() == "cost")
+            .collect();
+        let parts: f64 = cost_rows
+            .iter()
+            .map(|row| sum_of(&row.measurement.figure))
+            .sum();
+        let cost = whole
+            .rows
+            .iter()
+            .find(|row| row.key.metric.as_str() == "cost")
+            .unwrap();
+        assert!((parts - 160.0).abs() < 1e-9);
+        assert!((sum_of(&cost.figure) - 160.0).abs() < 1e-9);
+        // With min_units 75 the treatment group is folded.
+        let folded = report_by(&input, &defined, &Slice::whole(), &key, 75).unwrap();
+        assert_eq!(folded.groups.len(), 3);
+        assert!(matches!(folded.groups[2], Group::Folded(ref values) if values.len() == 1));
+        // A slice that fixes the key is refused.
+        let fixed = Slice::whole().with_condition(key.clone(), "control");
+        assert!(matches!(
+            report_by(&input, &defined, &fixed, &key, 1),
+            Err(UseCaseError::SplitInSlice(_))
+        ));
+    }
+
+    /// 2026-11-30T20:00:00Z.
+    const NOV_30_20H: i64 = 1_796_068_800_000;
+    const DAY: i64 = 86_400_000;
+
+    #[test]
+    fn two_months_are_compared_as_two_groups_and_follow_the_offset() {
+        let mut facts = Facts::default();
+        // Three units on 11-30 (two good), four on 12-02 (all good), UTC.
+        for (index, (at, good)) in [
+            (NOV_30_20H, true),
+            (NOV_30_20H, true),
+            (NOV_30_20H, false),
+            (NOV_30_20H + 2 * DAY, true),
+            (NOV_30_20H + 2 * DAY, true),
+            (NOV_30_20H + 2 * DAY, true),
+            (NOV_30_20H + 2 * DAY, true),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let unit = format!("u{index}");
+            facts
+                .trials
+                .push(trial(&format!("t{index}"), &unit, "implement", at));
+            facts.judgements.push(judgement("review", &unit, good, at));
+        }
+        let input = load(&Given(facts), None).unwrap();
+        let defined = definitions(None, &input.records).unwrap();
+        let months = Split {
+            condition: ConditionKey::new("@month").unwrap(),
+            reference: "2026-11".to_owned(),
+            other: "2026-12".to_owned(),
+            cost: None,
+        };
+        let review = MetricId::new("review").unwrap();
+        let utc = compare_groups(&input, &defined, &Slice::whole(), &months, &review).unwrap();
+        let row = &utc.rows[0];
+        assert_eq!(row.kind, CompareKind::AfterTheFact);
+        assert_eq!(
+            (
+                row.comparison.reference().good,
+                row.comparison.reference().total
+            ),
+            (2, 3)
+        );
+        assert_eq!(row.comparison.other().total, 4);
+        // At +09:00 the evening of 11-30 is in December.
+        let tokyo = Slice::whole().with_offset(UtcOffset::from_minutes(540).unwrap());
+        let shifted = compare_groups(&input, &defined, &tokyo, &months, &review).unwrap();
+        assert_eq!(shifted.rows[0].comparison.reference().total, 0);
+        assert_eq!(shifted.rows[0].comparison.other().total, 7);
+        // A period from a date: since 12-01 keeps the four units of 12-02.
+        let since = Slice::whole()
+            .within(Some(Timestamp::from_millis(NOV_30_20H + DAY)), None)
+            .unwrap();
+        assert_eq!(report(&input, &defined, &since).rows[0].counts.selected, 4);
+    }
+
+    #[test]
+    fn compare_and_utility_read_the_cost_over_the_same_units() {
+        let key = ConditionKey::new("group").unwrap();
+        let mut facts = Facts::default();
+        // Four units judged in each group; the control group has two more
+        // units with a cost of 100 and no verdict.
+        for (group, costs, judged) in [
+            ("control", [1.0, 2.0, 3.0, 4.0, 100.0, 100.0].as_slice(), 4),
+            ("treatment", [2.0, 4.0, 6.0, 8.0].as_slice(), 4),
+        ] {
+            for (index, cost) in costs.iter().enumerate() {
+                let unit = format!("{group}-{index}");
+                let at = facts.trials.len() as i64;
+                let mut one = trial(&format!("t-{unit}"), &unit, "implement", at);
+                one.conditions.insert(key.clone(), group.to_owned());
+                one.cost = Measure::Present(Amount::new(*cost).unwrap());
+                facts.trials.push(one);
+                if index < judged {
+                    facts.judgements.push(judgement("review", &unit, true, at));
+                }
+            }
+        }
+        let input = load(&Given(facts), None).unwrap();
+        let defined = definitions(None, &input.records).unwrap();
+        let review = MetricId::new("review").unwrap();
+        let compared = compare_groups(
+            &input,
+            &defined,
+            &Slice::whole(),
+            &split(Some("cost")),
+            &review,
+        )
+        .unwrap();
+        let comparison = &compared.rows[0].comparison;
+        // Medians 2.5 and 5 over the units with both; over every unit with
+        // a cost the control median would be 3.5.
+        assert_eq!(comparison.cost_ratio(), Some(2.0));
+        let (reference, other) = comparison.cost_units().unwrap();
+        assert_eq!(
+            (reference.judged, reference.carrying, reference.with_both),
+            (4, 6, 4)
+        );
+        assert_eq!(other.with_both, 4);
+        let given = BTreeMap::from([("value_metric".to_owned(), Param::Text("cost".to_owned()))]);
+        let utility = analyse_one(
+            &input,
+            &defined,
+            &Slice::whole(),
+            "utility",
+            given,
+            &review,
+            Some(&split(None)),
+        )
+        .unwrap();
+        let figure = |label: &str| {
+            utility.rows[0]
+                .finding
+                .figures()
+                .iter()
+                .find(|figure| figure.label == label)
+                .unwrap()
+                .quantity
+                .clone()
+        };
+        assert_eq!(
+            figure("ratio of medians"),
+            crate::domain::analysis::Quantity::scalar(2.0, crate::domain::analysis::Unit::Ratio)
+        );
+        let crate::domain::analysis::Quantity::Scalar { value, .. } = figure("change of the mean")
+        else {
+            panic!("a number");
+        };
+        assert!((value - comparison.cost_mean_change().unwrap()).abs() < 1e-9);
+    }
+
+    #[test]
+    fn chart_with_signals_gives_the_episodes_of_each_chart() {
+        use crate::domain::chart::{CusumSpec, ReferencePeriod, ReferenceRate};
+        use crate::domain::definitions::{ChartDefinition, ChartMethod};
+        use crate::domain::fact::Rate;
+        let mut facts = Facts::default();
+        grouped("control", 20, 60, &mut facts);
+        let input = load(&Given(facts), None).unwrap();
+        let defaults = Definitions::defaults_for(&input.records);
+        let spec = CusumSpec::new(
+            ReferenceRate::Declared(Rate::new(0.2).unwrap()),
+            Rate::new(0.4).unwrap(),
+            370.0,
+        )
+        .unwrap();
+        let charted = Definitions::new(
+            defaults.metrics().to_vec(),
+            vec![ChartDefinition {
+                metric: MetricId::new("review").unwrap(),
+                reference: ReferencePeriod::First(0),
+                method: ChartMethod::BernoulliCusum(spec),
+            }],
+            Vec::new(),
+            Vec::new(),
+        )
+        .unwrap();
+        assert_eq!(chart(&input, &charted, &Slice::whole()).listing, None);
+        let listed = chart_with_signals(&input, &charted, &Slice::whole(), 20);
+        let listing = listed.listing.unwrap();
+        assert_eq!(listing.gap, 20);
+        let Some(Episodes::Rate(found)) = &listing.episodes[0] else {
+            panic!("the episodes of a rate chart");
+        };
+        let Ok(Chart::Rate(drawn)) = &listed.rows[0].chart else {
+            panic!("a rate chart");
+        };
+        let count = drawn.signals.as_ref().unwrap().count;
+        assert!(count >= 2);
+        assert_eq!(
+            found.iter().map(|episode| episode.count).sum::<usize>(),
+            count
+        );
     }
 
     #[test]

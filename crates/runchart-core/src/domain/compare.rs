@@ -36,7 +36,12 @@
 //!   value can read as cheaper by one and dearer by the other: the ratio of
 //!   the medians and the change of the mean, in percent. Both are computed
 //!   by `ValueChange::of`, internal to the crate, and nowhere else; the
-//!   analyses that show the change of a value call it too.
+//!   analyses that show the change of a value call it too;
+//! - the change of a value is read over the units of each group that have
+//!   both a verdict of the rate and the value ([`CostUnits`] says how many);
+//!   the units are matched by `WithBoth::of`, internal to the crate, which
+//!   the analyses `utility` and `bootstrap-change` call too, so the same two
+//!   groups give the same change in `compare` and in those analyses.
 //!
 //! ```text
 //! values of the reference group ─┐
@@ -44,10 +49,11 @@
 //! values of the other group ─────┘                (mean other / mean reference - 1) x 100
 //! ```
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use super::estimate::{RateEstimate, median};
-use super::fact::{Amount, ConditionKey, Verdict, checked_text};
+use super::fact::{Amount, ConditionKey, UnitId, Verdict, checked_text};
 use super::metric::{MetricId, Series, SeriesKey};
 
 /// The two series are of different definitions and cannot be compared.
@@ -123,6 +129,90 @@ fn mean(values: &[f64]) -> Option<f64> {
     (!values.is_empty()).then(|| values.iter().sum::<f64>() / values.len() as f64)
 }
 
+/// A group read over its units that have both a verdict of the rate and the
+/// value: the points of the two series matched by their unit.
+///
+/// Matching by the id of the unit is exact: a [`Series`] holds one point a
+/// unit by construction. Its points are private and are made only by the
+/// metric that computes it, from a map keyed by the unit, with at most one
+/// point for each key ([`Metric::series`](crate::domain::metric::Metric::series)).
+/// So no unit is counted twice on either side, and a verdict and a value
+/// that share a unit id are of the same unit.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct WithBoth {
+    /// Units judged.
+    pub(crate) judged: u64,
+    /// Units carrying the value.
+    pub(crate) carrying: u64,
+    /// Units with both.
+    pub(crate) with_both: u64,
+    /// Units with both judged good.
+    pub(crate) good: u64,
+    /// The values of the units with both, in the order of the value's series.
+    pub(crate) values: Vec<f64>,
+}
+
+impl WithBoth {
+    /// Matches a series of verdicts and a series of values by their unit:
+    /// the one place this is done, for `compare` and for the analyses that
+    /// set a rate beside a value.
+    #[must_use]
+    pub(crate) fn of(rate: &Series<Verdict>, value: &Series<Amount>) -> Self {
+        let verdicts: BTreeMap<&UnitId, Verdict> = rate
+            .points()
+            .iter()
+            .map(|point| (&point.unit, point.value))
+            .collect();
+        let mut matched = Self {
+            judged: rate.points().len() as u64,
+            carrying: value.points().len() as u64,
+            with_both: 0,
+            good: 0,
+            values: Vec::new(),
+        };
+        for point in value.points() {
+            if let Some(verdict) = verdicts.get(&point.unit) {
+                matched.with_both += 1;
+                if *verdict == Verdict::Good {
+                    matched.good += 1;
+                }
+                matched.values.push(point.value.get());
+            }
+        }
+        matched
+    }
+}
+
+/// How many units of a group the change of the cost rests on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CostUnits {
+    /// Units of the group judged by the rate.
+    pub judged: u64,
+    /// Units of the group carrying the cost.
+    pub carrying: u64,
+    /// Units with both a verdict and the cost: the units the change rests on.
+    pub with_both: u64,
+}
+
+impl CostUnits {
+    fn of(matched: &WithBoth) -> Self {
+        Self {
+            judged: matched.judged,
+            carrying: matched.carrying,
+            with_both: matched.with_both,
+        }
+    }
+}
+
+/// The change of the cost between two groups, with the units of each it
+/// rests on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct CostChange {
+    change: ValueChange,
+    reference: CostUnits,
+    other: CostUnits,
+}
+
 /// Two groups of one definition, side by side.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Comparison {
@@ -130,7 +220,7 @@ pub struct Comparison {
     reference: RateEstimate,
     other: RateEstimate,
     difference: Option<Difference>,
-    cost: Option<ValueChange>,
+    cost: Option<CostChange>,
 }
 
 impl Comparison {
@@ -162,29 +252,61 @@ impl Comparison {
 
     /// This comparison, with the change of the two groups' values of one
     /// value metric: the ratio of the medians ([`Comparison::cost_ratio`])
-    /// and the change of the mean ([`Comparison::cost_mean_change`]). Series
-    /// of different definitions give no change.
+    /// and the change of the mean ([`Comparison::cost_mean_change`]), read
+    /// over the units of each group that have both a verdict of the rate and
+    /// the value, as the analyses `utility` and `bootstrap-change` read them;
+    /// how many units that is, is [`Comparison::cost_units`].
+    ///
+    /// `rates` are the two series of the rate the comparison was made of, and
+    /// `costs` the two series of the value, each `(reference, other)`; the
+    /// comparison keeps none of them, only the figures. Two value series of
+    /// different definitions, or a rate series of another definition than
+    /// the comparison's, give no change.
     #[must_use]
-    pub fn with_costs(mut self, reference: &Series<Amount>, other: &Series<Amount>) -> Self {
-        self.cost = (reference.key() == other.key())
-            .then(|| ValueChange::of(&values_of(reference), &values_of(other)));
+    pub fn with_costs(
+        mut self,
+        rates: (&Series<Verdict>, &Series<Verdict>),
+        costs: (&Series<Amount>, &Series<Amount>),
+    ) -> Self {
+        let (reference_rate, other_rate) = rates;
+        let (reference, other) = costs;
+        let same = reference.key() == other.key()
+            && *reference_rate.key() == self.key
+            && *other_rate.key() == self.key;
+        self.cost = same.then(|| {
+            let reference = WithBoth::of(reference_rate, reference);
+            let other = WithBoth::of(other_rate, other);
+            CostChange {
+                change: ValueChange::of(&reference.values, &other.values),
+                reference: CostUnits::of(&reference),
+                other: CostUnits::of(&other),
+            }
+        });
         self
     }
 
     /// The ratio of the median costs, the other group over the reference
-    /// group; `None` when no costs were given, while a group has none
-    /// counted, or when the reference median is 0.
+    /// group, over the units with both; `None` when no costs were given,
+    /// while a group has no unit with both, or when the reference median is
+    /// 0.
     #[must_use]
     pub fn cost_ratio(&self) -> Option<f64> {
-        self.cost.and_then(|change| change.ratio_of_medians)
+        self.cost.and_then(|cost| cost.change.ratio_of_medians)
     }
 
     /// The change of the mean cost, in percent, from the reference group to
-    /// the other; `None` when no costs were given, while a group has none
-    /// counted, or when the reference mean is 0.
+    /// the other, over the units with both; `None` when no costs were given,
+    /// while a group has no unit with both, or when the reference mean is 0.
     #[must_use]
     pub fn cost_mean_change(&self) -> Option<f64> {
-        self.cost.and_then(|change| change.change_of_mean)
+        self.cost.and_then(|cost| cost.change.change_of_mean)
+    }
+
+    /// The units of the reference group and of the other group the change
+    /// of the cost rests on; `None` when no costs were given.
+    #[must_use]
+    pub fn cost_units(&self) -> Option<(CostUnits, CostUnits)> {
+        self.cost.map(|cost| (cost.reference, cost.other))
     }
 
     /// What both series are of.
@@ -222,15 +344,6 @@ fn difference(reference: &RateEstimate, other: &RateEstimate) -> Option<Differen
         lower: value - ((p1 - i1.lower).powi(2) + (i2.upper - p2).powi(2)).sqrt(),
         upper: value + ((p2 - i2.lower).powi(2) + (i1.upper - p1).powi(2)).sqrt(),
     })
-}
-
-/// The values of a series of a value, in its order.
-fn values_of(series: &Series<Amount>) -> Vec<f64> {
-    series
-        .points()
-        .iter()
-        .map(|point| point.value.get())
-        .collect()
 }
 
 checked_text!(
@@ -529,19 +642,57 @@ mod tests {
     }
 
     #[test]
+    fn the_cost_is_read_over_the_units_with_both_a_verdict_and_the_cost() {
+        // Two units judged in each group (u0000, u0001). The reference group
+        // has three more units with a cost and no verdict (u0002 to u0004),
+        // costing 100 each: over every unit with a cost its median would be
+        // 100 and its mean 60.4; over the units with both, 1 and 1.
+        let rate = group(1, 2);
+        let comparison = Comparison::new(&rate, &rate).unwrap().with_costs(
+            (&rate, &rate),
+            (
+                &cost_series(&[1.0, 1.0, 100.0, 100.0, 100.0]),
+                &cost_series(&[2.0, 2.0]),
+            ),
+        );
+        assert_eq!(comparison.cost_ratio(), Some(2.0));
+        assert!((comparison.cost_mean_change().unwrap() - 100.0).abs() < 1e-9);
+        let (reference, other) = comparison.cost_units().unwrap();
+        assert_eq!(
+            reference,
+            CostUnits {
+                judged: 2,
+                carrying: 5,
+                with_both: 2
+            }
+        );
+        assert_eq!((other.judged, other.carrying, other.with_both), (2, 2, 2));
+        assert_eq!(
+            Comparison::new(&group(1, 2), &group(1, 2))
+                .unwrap()
+                .cost_units(),
+            None
+        );
+    }
+
+    #[test]
     fn the_ratio_of_two_values_is_of_their_medians() {
-        let comparison = Comparison::new(&group(1, 2), &group(1, 2)).unwrap();
+        let rate = group(1, 3);
+        let comparison = Comparison::new(&rate, &rate).unwrap();
         let ratio = comparison
             .clone()
             .with_costs(
-                &cost_series(&[1.0, 2.0, 3.0]),
-                &cost_series(&[3.0, 4.0, 5.0]),
+                (&rate, &rate),
+                (
+                    &cost_series(&[1.0, 2.0, 3.0]),
+                    &cost_series(&[3.0, 4.0, 5.0]),
+                ),
             )
             .cost_ratio();
         assert_eq!(ratio, Some(2.0));
         let none = comparison
             .clone()
-            .with_costs(&cost_series(&[]), &cost_series(&[1.0]));
+            .with_costs((&rate, &rate), (&cost_series(&[]), &cost_series(&[1.0])));
         assert_eq!((none.cost_ratio(), none.cost_mean_change()), (None, None));
         assert_eq!(comparison.cost_mean_change(), None);
     }
@@ -556,12 +707,14 @@ mod tests {
         assert!((mean - 75.0).abs() < 1e-9, "{mean}");
         let zero = ValueChange::of(&[0.0, 0.0], &[1.0]);
         assert_eq!((zero.ratio_of_medians, zero.change_of_mean), (None, None));
-        let comparison = Comparison::new(&group(1, 2), &group(1, 2))
-            .unwrap()
-            .with_costs(
+        let (reference, other) = (group(1, 3), group(1, 4));
+        let comparison = Comparison::new(&reference, &other).unwrap().with_costs(
+            (&reference, &other),
+            (
                 &cost_series(&[1.0, 2.0, 3.0]),
                 &cost_series(&[1.0, 1.0, 2.0, 10.0]),
-            );
+            ),
+        );
         assert_eq!(comparison.cost_ratio(), Some(0.75));
         assert!((comparison.cost_mean_change().unwrap() - 75.0).abs() < 1e-9);
     }

@@ -1,12 +1,20 @@
 //! Moments as text: RFC 3339 in, RFC 3339 in UTC out.
 //!
 //! The domain holds a moment as milliseconds since the epoch
-//! ([`Timestamp`]); the text form belongs to the file forms and ends here.
-//! The form read is `YYYY-MM-DDThh:mm:ss`, an optional fraction of a second,
-//! and `Z` or an offset `+hh:mm` / `-hh:mm`. Fractions finer than a
-//! millisecond are cut.
+//! ([`Timestamp`]); the text forms read end here. The form read is
+//! `YYYY-MM-DDThh:mm:ss`, an optional fraction of a second, and `Z` or an
+//! offset `+hh:mm` / `-hh:mm`. Fractions finer than a millisecond are cut.
+//! The calendar and the form written are the domain's
+//! ([`crate::domain::period`], [`Timestamp`]'s `Display`), so they are
+//! written once.
+//!
+//! The command line reads two more forms here: an offset from UTC
+//! ([`parse_offset`]: `Z`, `+hh:mm`, `-hh:mm`) and one end of a period
+//! ([`parse_bound`]: a moment, or a date `YYYY-MM-DD`, the start of that day
+//! at the offset given).
 
 use crate::domain::fact::Timestamp;
+use crate::domain::period::{UtcOffset, days_from_civil, days_in};
 
 const MILLIS_A_DAY: i64 = 86_400_000;
 
@@ -73,68 +81,67 @@ pub fn parse(text: &str) -> Option<Timestamp> {
     ))
 }
 
-/// Writes a moment as RFC 3339 in UTC, with milliseconds only when it has any.
+/// Writes a moment as RFC 3339 in UTC, with milliseconds only when it has
+/// any: the moment's own text form ([`Timestamp`]'s `Display`).
 #[must_use]
 pub fn format(moment: Timestamp) -> String {
-    let days = moment.millis().div_euclid(MILLIS_A_DAY);
-    let rest = moment.millis().rem_euclid(MILLIS_A_DAY);
-    let (year, month, day) = civil_from_days(days);
-    let (hour, minute, second, millis) = (
-        rest / 3_600_000,
-        rest / 60_000 % 60,
-        rest / 1000 % 60,
-        rest % 1000,
-    );
-    let date = format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}");
-    if millis == 0 {
-        format!("{date}Z")
-    } else {
-        format!("{date}.{millis:03}Z")
+    moment.to_string()
+}
+
+/// Reads an offset from UTC: `Z`, `+hh:mm` or `-hh:mm` (at most 23:59).
+/// `None` when the text is not one.
+#[must_use]
+pub fn parse_offset(text: &str) -> Option<UtcOffset> {
+    if text == "Z" || text == "z" {
+        return Some(UtcOffset::UTC);
     }
-}
-
-fn is_leap(year: i64) -> bool {
-    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
-}
-
-fn days_in(year: i64, month: i64) -> i64 {
-    match month {
-        4 | 6 | 9 | 11 => 30,
-        2 if is_leap(year) => 29,
-        2 => 28,
-        _ => 31,
-    }
-}
-
-/// Days from 1970-01-01 to a date of the proleptic Gregorian calendar.
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    // Years run from March, so the leap day is the last day of a year.
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year.div_euclid(400);
-    let year_of_era = year.rem_euclid(400);
-    let day_of_year = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    era * 146_097 + day_of_era - 719_468
-}
-
-/// The date of a count of days from 1970-01-01: the inverse of
-/// [`days_from_civil`].
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
-    let shifted = days + 719_468;
-    let era = shifted.div_euclid(146_097);
-    let day_of_era = shifted.rem_euclid(146_097);
-    let year_of_era =
-        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted_month = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
-    let month = if shifted_month < 10 {
-        shifted_month + 3
-    } else {
-        shifted_month - 9
+    let bytes = text.as_bytes();
+    let sign = match bytes.first()? {
+        b'+' => 1,
+        b'-' => -1,
+        _ => return None,
     };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    (year, month, day)
+    if bytes.len() != 6 || bytes.get(3) != Some(&b':') {
+        return None;
+    }
+    let number = |from: usize, to: usize| -> Option<i32> {
+        let digits = text.get(from..to)?;
+        digits
+            .bytes()
+            .all(|byte| byte.is_ascii_digit())
+            .then(|| digits.parse().ok())?
+    };
+    let (hours, minutes) = (number(1, 3)?, number(4, 6)?);
+    if minutes > 59 {
+        return None;
+    }
+    UtcOffset::from_minutes(sign * (hours * 60 + minutes)).ok()
+}
+
+/// Reads one end of a period: an RFC 3339 moment, or a date `YYYY-MM-DD`,
+/// which is the start of that day at the offset given. `None` when the text
+/// is neither.
+#[must_use]
+pub fn parse_bound(text: &str, offset: UtcOffset) -> Option<Timestamp> {
+    if let Some(moment) = parse(text) {
+        return Some(moment);
+    }
+    let bytes = text.as_bytes();
+    if bytes.len() != 10 || bytes.get(4) != Some(&b'-') || bytes.get(7) != Some(&b'-') {
+        return None;
+    }
+    let number = |from: usize, to: usize| -> Option<i64> {
+        let digits = text.get(from..to)?;
+        digits
+            .bytes()
+            .all(|byte| byte.is_ascii_digit())
+            .then(|| digits.parse().ok())?
+    };
+    let (year, month, day) = (number(0, 4)?, number(5, 7)?, number(8, 10)?);
+    if !(1..=12).contains(&month) || !(1..=days_in(year, month)).contains(&day) {
+        return None;
+    }
+    Some(offset.start_of_day(days_from_civil(year, month, day)))
 }
 
 #[cfg(test)]
@@ -173,6 +180,34 @@ mod tests {
             "2026-12-12T09:30:15Zjunk",
         ] {
             assert_eq!(parse(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn an_offset_and_the_end_of_a_period_are_read() {
+        assert_eq!(parse_offset("+09:00").map(UtcOffset::minutes), Some(540));
+        assert_eq!(parse_offset("-05:30").map(UtcOffset::minutes), Some(-330));
+        assert_eq!(parse_offset("Z"), Some(UtcOffset::UTC));
+        for text in ["09:00", "+9:00", "+24:00", "+09:60", "+0900", ""] {
+            assert_eq!(parse_offset(text), None, "{text}");
+        }
+        let tokyo = UtcOffset::from_minutes(540).unwrap();
+        // A date is the start of the day at the offset.
+        assert_eq!(
+            parse_bound("2026-12-01", tokyo),
+            parse("2026-11-30T15:00:00Z")
+        );
+        assert_eq!(
+            parse_bound("2026-12-01", UtcOffset::UTC),
+            parse("2026-12-01T00:00:00Z")
+        );
+        // A moment is read as it is, whatever the offset.
+        assert_eq!(
+            parse_bound("2026-12-01T09:00:00+09:00", UtcOffset::UTC),
+            parse("2026-12-01T00:00:00Z")
+        );
+        for text in ["2026-13-01", "2026-02-30", "2026-1-01", "yesterday"] {
+            assert_eq!(parse_bound(text, UtcOffset::UTC), None, "{text}");
         }
     }
 

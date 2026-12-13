@@ -14,6 +14,14 @@
 //!                                 trial, and the sums of its values
 //! ```
 //!
+//! Which trials and units a metric reads over a slice is decided by
+//! [`Slice::units`]: a unit is in or out whole by the period and the group of
+//! the slice, at its latest trial. The conditions a metric gives for a unit
+//! (of a [`FactorUnit`], and beside a value's series) are read at that same
+//! trial, so a unit is in the same group for a breakdown, for `report --by`
+//! and for a derived key of `--where`, even when the metric's own selection
+//! leaves that trial out.
+//!
 //! A value metric reads the cost, the time, or any named value of a trial
 //! ([`ValueOf`]); all three are summed over the unit's trials the same way.
 //!
@@ -22,7 +30,9 @@
 //! - a rate counts units of work, one observation each; the trials and the
 //!   items inside one unit are never counted as observations;
 //! - which judgement stands when a unit has several from the lens is the
-//!   definition's rule ([`Which`]) and is decided nowhere else;
+//!   definition's rule ([`Which`]) and is decided nowhere else; a slice
+//!   selecting by judgement reads it with the default rule through the same
+//!   function;
 //! - the same definition and the same records give the same series;
 //! - a series cannot be taken apart from its [`Counts`]: the units left out
 //!   are counted by reason, and the counts add up to the units selected;
@@ -35,10 +45,10 @@ use std::fmt;
 use super::analysis::FactorUnit;
 use super::estimate::{Baseline, RateEstimate, Standing, ValueSummary};
 use super::fact::{
-    Amount, Judgement, Lens, Measure, Records, Subject, TextError, Timestamp, Trial, TrialId,
-    UnitId, ValueName, Verdict, checked_text,
+    Amount, Conditions, Judgement, Lens, Measure, Records, Subject, TextError, Timestamp, Trial,
+    TrialId, UnitId, ValueName, Verdict, checked_text,
 };
-use super::slice::Slice;
+use super::slice::{Slice, SlicedUnits};
 
 checked_text!(
     /// The id of a metric.
@@ -317,7 +327,7 @@ pub struct Measurement {
 }
 
 /// The trials a metric and a slice select, grouped by unit of work.
-type Units<'a> = BTreeMap<&'a UnitId, Vec<&'a Trial>>;
+type Units<'a> = SlicedUnits<'a>;
 
 impl Metric {
     /// Applies the definition to the records, over a slice.
@@ -356,7 +366,10 @@ impl Metric {
     /// `None` when the metric is a value.
     ///
     /// For each unit: the verdict and the reason of the standing judgement,
-    /// the conditions of the unit's latest selected trial, and the sum over
+    /// the conditions of the unit's latest trial as the slice decides it
+    /// ([`SlicedUnit::latest`](super::slice::SlicedUnit::latest), the trial
+    /// its group and period are read at) with the keys derived from its time
+    /// (read at the slice's offset), and the sum over
     /// its selected trials of each named value and of the cost and the time
     /// (under the names `cost` and `duration`). A value absent in one of its
     /// trials, or not carried by one, is left out of the unit's values.
@@ -376,13 +389,12 @@ impl Metric {
             ..Counts::default()
         };
         let mut factor_units = Vec::new();
-        for (unit, trials) in &units {
+        for (unit, sliced) in &units {
             let Some(judgement) = stands.get(unit) else {
                 counts.no_judgement += 1;
                 continue;
             };
             counts.counted += 1;
-            let latest = trials.iter().copied().max_by_key(|trial| trial.at);
             factor_units.push(FactorUnit {
                 unit: (*unit).clone(),
                 at: judgement.at,
@@ -391,10 +403,8 @@ impl Metric {
                     Verdict::Bad => judgement.reason.clone(),
                     Verdict::Good => None,
                 },
-                conditions: latest
-                    .map(|trial| trial.conditions.clone())
-                    .unwrap_or_default(),
-                values: unit_values(trials),
+                conditions: sliced.latest.conditions_with_derived(slice.offset()),
+                values: unit_values(&sliced.trials),
             });
         }
         // The order of the series: the moment of the point, then the unit.
@@ -459,14 +469,29 @@ impl Metric {
         }
     }
 
+    /// The series of a value with the conditions of each unit the metric and
+    /// the slice select, both from one selection of the units; `None` when
+    /// the metric is a rate. A unit's conditions are those of its latest
+    /// trial as the slice decides it
+    /// ([`SlicedUnit::latest`](super::slice::SlicedUnit::latest)), with the
+    /// keys derived from its time (read at the slice's offset): what a value
+    /// analysis splits its units by.
+    #[must_use]
+    pub fn value_series_with_conditions(
+        &self,
+        records: &Records,
+        slice: &Slice,
+    ) -> Option<(Series<Amount>, BTreeMap<UnitId, Conditions>)> {
+        let MetricKind::Value { of } = &self.kind else {
+            return None;
+        };
+        let units = self.units(records, slice);
+        let conditions = unit_conditions(&units, slice);
+        Some((self.value_of_units(of, &units, slice), conditions))
+    }
+
     fn units<'a>(&self, records: &'a Records, slice: &Slice) -> Units<'a> {
-        let mut units = Units::new();
-        for trial in records.trials() {
-            if self.selection.matches(trial) && slice.matches(trial) {
-                units.entry(&trial.unit).or_default().push(trial);
-            }
-        }
-        units
+        slice.units(records, &self.selection)
     }
 
     fn rate(
@@ -486,12 +511,15 @@ impl Metric {
     }
 
     fn value(&self, of: &ValueOf, records: &Records, slice: &Slice) -> Series<Amount> {
-        let units = self.units(records, slice);
+        self.value_of_units(of, &self.units(records, slice), slice)
+    }
+
+    fn value_of_units(&self, of: &ValueOf, units: &Units<'_>, slice: &Slice) -> Series<Amount> {
         let mut counts = Counts {
             selected: units.len() as u64,
             ..Counts::default()
         };
-        let points = value_points(&units, of, &mut counts);
+        let points = value_points(units, of, &mut counts);
         self.finish(Measured::Value(of.clone()), slice, points, counts)
     }
 
@@ -517,7 +545,9 @@ impl Metric {
 }
 
 /// The standing judgement of the lens for each selected unit that has one.
-fn standing_judgements<'a>(
+/// A slice selecting by judgement reads it here too
+/// ([`Slice::units`]), so the rule is written once.
+pub(super) fn standing_judgements<'a>(
     records: &'a Records,
     units: &Units<'a>,
     lens: &Lens,
@@ -615,9 +645,23 @@ fn unit_values(trials: &[&Trial]) -> BTreeMap<ValueName, f64> {
     values
 }
 
+/// The conditions of each unit, read at its latest trial as the slice
+/// decides it, with the keys derived from its time at the slice's offset.
+fn unit_conditions(units: &Units<'_>, slice: &Slice) -> BTreeMap<UnitId, Conditions> {
+    units
+        .iter()
+        .map(|(unit, sliced)| {
+            let conditions = sliced.latest.conditions_with_derived(slice.offset());
+            ((*unit).clone(), conditions)
+        })
+        .collect()
+}
+
 fn value_points(units: &Units<'_>, of: &ValueOf, counts: &mut Counts) -> Vec<Point<Amount>> {
     let mut points = Vec::new();
-    for (unit, trials) in units {
+    for (unit, sliced) in units {
+        let trials = &sliced.trials;
+        // The point is placed at the unit's last selected trial.
         let at = trials.iter().map(|trial| trial.at).max();
         // A sum of amounts is an amount unless it overflowed; an overflow is
         // counted with the absent values rather than shown as a number.
@@ -901,6 +945,70 @@ pub(crate) mod tests {
         assert!(
             cost_metric()
                 .factor_units(&records, &Slice::whole())
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn a_unit_is_in_one_group_whatever_the_metric_selects() {
+        use crate::domain::fact::ConditionKey;
+        use crate::domain::group::Group;
+        // 2026-11-30T20:00:00Z, and a day later.
+        const NOV_30_20H: i64 = 1_796_068_800_000;
+        const DAY: i64 = 86_400_000;
+        let model = ConditionKey::new("model").unwrap();
+        let month = ConditionKey::new("@month").unwrap();
+        // u1 ran in the cell implement on 11-30 with model a, then in the
+        // cell review on 12-01 with model b: its latest trial is the review
+        // one. The metric selects the cell implement only, so its series
+        // rests on the first trial.
+        let mut early = trial("t1", "u1", "implement", NOV_30_20H);
+        early.conditions.insert(model.clone(), "a".to_owned());
+        let mut late = trial("t2", "u1", "review", NOV_30_20H + DAY);
+        late.conditions.insert(model.clone(), "b".to_owned());
+        let records = Records::new(
+            vec![early, late],
+            vec![judgement("review", "u1", true, NOV_30_20H + 2 * DAY)],
+        )
+        .unwrap();
+        let selection = Slice::whole().with_cell(Cell::new("implement").unwrap());
+        let mut metric = rate_metric("pass");
+        metric.selection = selection.clone();
+        // by-factor: the conditions of the latest trial of the slice.
+        let (units, _) = metric.factor_units(&records, &Slice::whole()).unwrap();
+        assert_eq!(units.len(), 1);
+        let condition = |key: &ConditionKey| units[0].conditions.get(key).cloned();
+        assert_eq!(condition(&model).as_deref(), Some("b"));
+        assert_eq!(condition(&month).as_deref(), Some("2026-12"));
+        // report --by model: the unit is in the group b, and only there.
+        let (counts, not_recorded) = Slice::whole().count_by(&records, &model);
+        assert_eq!(counts, BTreeMap::from([("b".to_owned(), 1)]));
+        assert_eq!(not_recorded, 0);
+        let in_group = |value: &str| {
+            let group = Group::Value(value.to_owned());
+            let part = Slice::whole().with_group(model.clone(), group);
+            metric.figure(&records, &part).counts.counted
+        };
+        assert_eq!((in_group("a"), in_group("b")), (0, 1));
+        // --where @month=…: in December, the month of its latest trial.
+        let in_month = |value: &str| {
+            let part = Slice::whole().with_condition(month.clone(), value);
+            metric.series(&records, &part).counts().counted
+        };
+        assert_eq!((in_month("2026-11"), in_month("2026-12")), (0, 1));
+        // The conditions beside a value's series are read at the same trial.
+        let mut cost = cost_metric();
+        cost.selection = selection;
+        let (series, conditions) = cost
+            .value_series_with_conditions(&records, &Slice::whole())
+            .unwrap();
+        assert_eq!(series.counts().counted, 1);
+        let of_unit = conditions.values().next().unwrap();
+        assert_eq!(of_unit.get(&model).map(String::as_str), Some("b"));
+        assert_eq!(of_unit.get(&month).map(String::as_str), Some("2026-12"));
+        assert!(
+            rate_metric("pass")
+                .value_series_with_conditions(&records, &Slice::whole())
                 .is_none()
         );
     }

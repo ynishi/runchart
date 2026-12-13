@@ -25,12 +25,15 @@ use clap::{Args, Parser, Subcommand};
 use runchart::app::ports::{CostSource, DefinitionSource};
 use runchart::app::usecase::{self, Input, InputSummary, Split};
 use runchart::domain::analysis::{METHODS, Param};
+use runchart::domain::chart::DEFAULT_EPISODE_GAP;
 use runchart::domain::definitions::Definitions;
-use runchart::domain::fact::{Cell, ConditionKey};
+use runchart::domain::fact::{Cell, ConditionKey, Lens, Reason, Verdict};
 use runchart::domain::metric::MetricId;
-use runchart::domain::slice::Slice;
-use runchart::infra::definitions::TomlDefinitions;
+use runchart::domain::period::{DerivedKey, UtcOffset};
+use runchart::domain::slice::{Judged, Slice};
+use runchart::infra::definitions::{TomlDefinitions, command_line_param};
 use runchart::infra::facts_jsonl::JsonlFacts;
+use runchart::infra::time;
 use runchart::infra::tokenprobe_export::CostExport;
 use runchart::infra::usage_prices::UsagePrices;
 use runchart::infra::view;
@@ -53,10 +56,11 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Each metric's figure: a rate with its interval and its standing
-    /// against the baseline, or the summary of a value.
-    Report(Common),
+    /// against the baseline, or the summary of a value; with --by, for each
+    /// value of a condition.
+    Report(ReportArgs),
     /// Each defined chart's state: in control, a signal, or too short.
-    Chart(Common),
+    Chart(ChartArgs),
     /// Two groups side by side: the defined experiments, or groups split
     /// after the fact with --by.
     Compare(CompareArgs),
@@ -103,12 +107,62 @@ struct Common {
     /// Only trials of this cell.
     #[arg(long, value_name = "CELL")]
     cell: Option<String>,
-    /// Only trials with this condition; may be given several times.
+    /// Only trials with this condition; may be given several times. A key
+    /// derived from the time (@day, @week, @month) is read at the unit's
+    /// latest trial.
     #[arg(long = "where", value_name = "KEY=VALUE")]
     conditions: Vec<String>,
+    /// Only units whose standing judgement of the lens (always the latest of
+    /// its judgements of the unit, whatever rule a metric gives) has this
+    /// verdict; may be given several times.
+    #[arg(long, value_name = "LENS=good|bad")]
+    judged: Vec<String>,
+    /// Only units whose standing judgement of the lens (always the latest)
+    /// is bad with this reason; may be given several times.
+    #[arg(long, value_name = "LENS=REASON")]
+    reason: Vec<String>,
+    /// Only units whose latest trial is at or after this moment (RFC 3339)
+    /// or the start of this date (YYYY-MM-DD, at --utc-offset).
+    #[arg(long, value_name = "MOMENT|DATE")]
+    since: Option<String>,
+    /// Only units whose latest trial is before this moment or the start of
+    /// this date (excluded).
+    #[arg(long, value_name = "MOMENT|DATE")]
+    until: Option<String>,
+    /// The offset from UTC the derived keys and the dates are read at
+    /// (`+09:00`, `-05:00`, `Z`); UTC by default.
+    #[arg(long, value_name = "OFFSET", allow_hyphen_values = true)]
+    utc_offset: Option<String>,
     /// Print one JSON document instead of text.
     #[arg(long)]
     json: bool,
+}
+
+#[derive(Args)]
+struct ReportArgs {
+    #[command(flatten)]
+    common: Common,
+    /// Give every metric for each value of this condition (or derived key),
+    /// a line a value and metric. The groups are split after the fact.
+    #[arg(long, value_name = "KEY")]
+    by: Option<String>,
+    /// With --by: fold the values with fewer units than this into one row.
+    #[arg(long, value_name = "N", requires = "by", value_parser = clap::value_parser!(u64).range(1..))]
+    min_units: Option<u64>,
+}
+
+#[derive(Args)]
+struct ChartArgs {
+    #[command(flatten)]
+    common: Common,
+    /// List every signal of each chart (of a value chart: every point to
+    /// look at) with its point, unit, time and rule, and the episodes.
+    #[arg(long)]
+    signals: bool,
+    /// With --signals: two signals are in one episode when fewer points
+    /// than this lie between them (default 20).
+    #[arg(long, value_name = "N", requires = "signals")]
+    episode_gap: Option<usize>,
 }
 
 #[derive(Args)]
@@ -150,10 +204,16 @@ struct AnalyseArgs {
     #[arg(long, value_name = "ID", requires = "method")]
     metric: Option<String>,
     /// A parameter of the method; may be given several times. The value is
-    /// read as a number, as true or false, or else as text. Lists and tables
-    /// are given in the definitions file.
+    /// read as a TOML value when it parses as one (a number, true or false,
+    /// "text", a list `["a","b"]`, a table `{first=100}`), and as text
+    /// otherwise. A quoted value loses its quotes ("x" is the text x); a
+    /// date (1979-05-27) is refused, and nan or inf read as numbers that
+    /// are not finite, which a method refuses as a number.
     #[arg(long = "param", value_name = "KEY=VALUE", requires = "method")]
     params: Vec<String>,
+    /// Print each finding and each of its parts on one line.
+    #[arg(long, conflicts_with = "json")]
+    compact: bool,
     /// For a group method: split the units after the fact by this condition
     /// (needs --reference and --other).
     #[arg(long, value_name = "KEY", requires_all = ["reference", "other", "method"])]
@@ -178,19 +238,40 @@ fn main() -> ExitCode {
 
 fn run(cli: Cli) -> anyhow::Result<u8> {
     let (summary, output) = match &cli.command {
-        Command::Report(common) => {
+        Command::Report(args) => {
+            let common = &args.common;
             let (input, definitions, slice) = prepare(common)?;
-            let report = usecase::report(&input, &definitions, &slice);
-            let output = if common.json {
-                view::report_json(&report)?
-            } else {
-                view::report_text(&report)
+            let output = match &args.by {
+                Some(by) => {
+                    let key = condition_key(by)?;
+                    let min_units = args.min_units.unwrap_or(1);
+                    let report = usecase::report_by(&input, &definitions, &slice, &key, min_units)?;
+                    if common.json {
+                        view::report_by_json(&report)?
+                    } else {
+                        view::report_by_text(&report)
+                    }
+                }
+                None => {
+                    let report = usecase::report(&input, &definitions, &slice);
+                    if common.json {
+                        view::report_json(&report)?
+                    } else {
+                        view::report_text(&report)
+                    }
+                }
             };
             (input.summary, output)
         }
-        Command::Chart(common) => {
+        Command::Chart(args) => {
+            let common = &args.common;
             let (input, definitions, slice) = prepare(common)?;
-            let report = usecase::chart(&input, &definitions, &slice);
+            let report = if args.signals {
+                let gap = args.episode_gap.unwrap_or(DEFAULT_EPISODE_GAP);
+                usecase::chart_with_signals(&input, &definitions, &slice, gap)
+            } else {
+                usecase::chart(&input, &definitions, &slice)
+            };
             let output = if common.json {
                 view::chart_json(&report)?
             } else {
@@ -251,6 +332,8 @@ fn run(cli: Cli) -> anyhow::Result<u8> {
             };
             let output = if args.common.json {
                 view::analysis_json(&report)?
+            } else if args.compact {
+                view::analysis_compact_text(&report)
             } else {
                 view::analysis_text(&report)
             };
@@ -278,28 +361,31 @@ fn split(
         return Ok(None);
     };
     Ok(Some(Split {
-        condition: ConditionKey::new(by)?,
+        condition: condition_key(by)?,
         reference: reference.to_owned(),
         other: other.to_owned(),
         cost: cost.map(MetricId::new).transpose()?,
     }))
 }
 
-/// Reads `--param KEY=VALUE`: a number, `true` or `false`, or else text.
+/// A condition key of the command line: a recorded key, or one of the keys
+/// derived from the time.
+fn condition_key(text: &str) -> anyhow::Result<ConditionKey> {
+    let key = ConditionKey::new(text)?;
+    DerivedKey::check(&key)?;
+    Ok(key)
+}
+
+/// Reads `--param KEY=VALUE`, the value by the definitions adapter: a TOML
+/// value when it parses as one, else text.
 fn params(given: &[String]) -> anyhow::Result<BTreeMap<String, Param>> {
     let mut params = BTreeMap::new();
     for pair in given {
         let (key, value) = pair
             .split_once('=')
             .with_context(|| format!("--param takes KEY=VALUE, not {pair:?}"))?;
-        let param = match value {
-            "true" => Param::Flag(true),
-            "false" => Param::Flag(false),
-            _ => match value.parse::<f64>() {
-                Ok(number) if number.is_finite() => Param::Number(number),
-                _ => Param::Text(value.to_owned()),
-            },
-        };
+        let param =
+            command_line_param(key, value).map_err(|reason| anyhow::anyhow!("--param {reason}"))?;
         if params.insert(key.to_owned(), param).is_some() {
             bail!("--param gives {key:?} twice");
         }
@@ -347,7 +433,25 @@ fn prepare(common: &Common) -> anyhow::Result<(Input, Definitions, Slice)> {
 }
 
 fn slice(common: &Common) -> anyhow::Result<Slice> {
-    let mut slice = Slice::whole();
+    let offset = match &common.utc_offset {
+        Some(text) => time::parse_offset(text).with_context(|| {
+            format!("--utc-offset takes +hh:mm, -hh:mm or Z (at most 23:59), not {text:?}")
+        })?,
+        None => UtcOffset::UTC,
+    };
+    let bound = |flag: &str, text: &Option<String>| -> anyhow::Result<_> {
+        text.as_ref()
+            .map(|text| {
+                time::parse_bound(text, offset).with_context(|| {
+                    format!("--{flag} takes an RFC 3339 moment or a date YYYY-MM-DD, not {text:?}")
+                })
+            })
+            .transpose()
+    };
+    let mut slice = Slice::whole().with_offset(offset).within(
+        bound("since", &common.since)?,
+        bound("until", &common.until)?,
+    )?;
     if let Some(cell) = &common.cell {
         slice = slice.with_cell(Cell::new(cell.as_str())?);
     }
@@ -355,7 +459,38 @@ fn slice(common: &Common) -> anyhow::Result<Slice> {
         let (key, value) = condition
             .split_once('=')
             .with_context(|| format!("--where takes KEY=VALUE, not {condition:?}"))?;
-        slice = slice.with_condition(ConditionKey::new(key)?, value);
+        slice = slice.with_condition(condition_key(key)?, value);
+    }
+    for given in &common.judged {
+        slice = slice.with_judged(judged_verdict(given)?);
+    }
+    for given in &common.reason {
+        slice = slice.with_judged(judged_reason(given)?);
     }
     Ok(slice)
+}
+
+/// Reads `--judged LENS=good|bad`.
+fn judged_verdict(text: &str) -> anyhow::Result<Judged> {
+    let usage = || format!("--judged takes LENS=good or LENS=bad, not {text:?}");
+    let (lens, verdict) = text.split_once('=').with_context(usage)?;
+    let verdict = match verdict {
+        "good" => Verdict::Good,
+        "bad" => Verdict::Bad,
+        _ => bail!(usage()),
+    };
+    Ok(Judged::Verdict {
+        lens: Lens::new(lens).with_context(usage)?,
+        verdict,
+    })
+}
+
+/// Reads `--reason LENS=REASON`.
+fn judged_reason(text: &str) -> anyhow::Result<Judged> {
+    let usage = || format!("--reason takes LENS=REASON, not {text:?}");
+    let (lens, reason) = text.split_once('=').with_context(usage)?;
+    Ok(Judged::Reason {
+        lens: Lens::new(lens).with_context(usage)?,
+        reason: Reason::new(reason).with_context(usage)?,
+    })
 }

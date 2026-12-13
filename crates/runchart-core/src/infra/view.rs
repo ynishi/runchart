@@ -42,7 +42,40 @@
 //! - a comparison with costs prints, after the line of the ratio of the
 //!   median costs, a line `change of the mean cost (<other> against
 //!   <reference>): +x.x%`, and its JSON row gains `cost_mean_change` (in
-//!   percent).
+//!   percent);
+//! - the summary of a value prints `sum`, `mean` and `p90` after `max`, and
+//!   from 10 units `share of the largest tenth`; its JSON row gains `sum`,
+//!   `mean`, `p90` and `largest_tenth_share` (null below 10 units);
+//! - a comparison with costs reads them over the units with both a verdict
+//!   and the cost (a correction: the numbers can change), and prints after
+//!   its cost lines `cost over the units with both a verdict and the cost:
+//!   <reference> n of j judged and c carrying the cost; <other> …`; its JSON
+//!   row gains `cost_units` (`reference` and `other`, each `judged`,
+//!   `carrying`, `with_both`; the key is left out without a cost, so the
+//!   row without `--cost` is as before);
+//! - with `--signals` (only then), each drawn chart prints every signal on
+//!   a line and its episodes, and its JSON row gains `signal_list` and
+//!   `episodes` (`gap`, `items` of `first`, `last`, `count`); a value chart
+//!   says `point to look at` and its row gains `points_to_look_at` instead,
+//!   never a key or a word `signal`.
+//!
+//! `report --by` is a document of its own form in the same envelope: under
+//! `by` the condition, `min_units`, the assignment (`after_the_fact`) and
+//! the groups in their order; a row for each metric and group, with the
+//! group (`kind` `value`, `not_recorded` or `folded`, and its heading) and
+//! the figure of a row of `report`. Its text says that the groups were split
+//! after the fact.
+//!
+//! A slice that selects by judgement (`judged <lens>=bad`, `reason
+//! <lens>=<reason>`) names its conditions in the line `slice:`. In the text
+//! of `report` (and `report --by`), each condition the result lists as held
+//! by no unit of the slice adds the line `no unit of the slice was judged
+//! so: <condition>` after the header.
+//!
+//! `analyse --compact` is a second text form of an analysis, built from the
+//! [`Finding`] alone as the first is: the conclusion and the finding's own
+//! figures on one line (`label value, label value`), each part on one line
+//! (`<heading>: label value, …`), then the notes and the counts.
 //!
 //! Wording kept on purpose:
 //!
@@ -86,18 +119,20 @@ use serde::Serialize;
 
 use super::time;
 use crate::app::usecase::{
-    AnalysisReport, AnalysisRow, ChartReport, CompareKind, CompareReport, CompareRow, InputSummary,
-    Report,
+    AnalysisReport, AnalysisRow, ByReport, ChartReport, CompareKind, CompareReport, CompareRow,
+    Episodes, InputSummary, Report,
 };
 use crate::domain::analysis::{Evidence, Finding, Labelled, Method, Quantity, Unit};
 use crate::domain::chart::{
-    AtEnd, Chart, CusumDesign, Raised, RateChart, RateRule, RateState, Scale, SignalPoint, Signals,
-    ValueChart, ValueRule, ValueState, XmrLimits,
+    AtEnd, Chart, CusumDesign, Episode, Raised, RateChart, RateRule, RateState, Scale, SignalPoint,
+    Signals, ValueChart, ValueRule, ValueState, XmrLimits,
 };
-use crate::domain::compare::{Difference, ExperimentState, Outcome};
+use crate::domain::compare::{CostUnits, Difference, ExperimentState, Outcome};
 use crate::domain::definitions::{Drawn, Target};
 use crate::domain::estimate::{Interval, RateEstimate, Standing};
+use crate::domain::group::Group;
 use crate::domain::metric::{Counts, Figure, Measurement};
+use crate::domain::slice::Judged;
 
 /// The version of the JSON form.
 pub const JSON_VERSION: u32 = 1;
@@ -172,10 +207,20 @@ pub fn unread_text(input: &InputSummary) -> String {
     text
 }
 
+/// One line for each judgement condition of the slice that no unit holds,
+/// as the result lists them.
+fn unheld_text(unheld: &[Judged]) -> String {
+    unheld
+        .iter()
+        .map(|judged| format!("no unit of the slice was judged so: {judged}\n"))
+        .collect()
+}
+
 /// A report as text.
 #[must_use]
 pub fn report_text(report: &Report) -> String {
     let mut text = header(&report.slice, &report.input);
+    text.push_str(&unheld_text(&report.unheld));
     if report.rows.is_empty() {
         text.push_str("no metric is defined\n");
     }
@@ -186,14 +231,19 @@ pub fn report_text(report: &Report) -> String {
 }
 
 fn report_row_text(row: &Measurement) -> String {
+    format!("{}: {}\n", row.key, figure_text(row))
+}
+
+/// The figure of a measurement with its counts, as `report` prints it after
+/// the metric.
+fn figure_text(row: &Measurement) -> String {
     match row.figure {
         Figure::Rate {
             estimate,
             baseline,
             standing,
         } => format!(
-            "{}: {}/{}  rate {}  95% {}  baseline {:.3}: {}  ({})\n",
-            row.key,
+            "{}/{}  rate {}  95% {}  baseline {:.3}: {}  ({})",
             estimate.good,
             estimate.total,
             number(estimate.rate),
@@ -202,15 +252,63 @@ fn report_row_text(row: &Measurement) -> String {
             standing_text(standing),
             counts_text(row.counts),
         ),
-        Figure::Value(summary) => format!(
-            "{}: n {}  median {}  max {}  ({})\n",
-            row.key,
-            summary.count,
-            number(summary.median),
-            number(summary.max),
-            counts_text(row.counts),
-        ),
+        Figure::Value(summary) => {
+            let share = summary
+                .largest_tenth_share
+                .map_or_else(String::new, |share| {
+                    format!("  share of the largest tenth {share:.3}")
+                });
+            format!(
+                "n {}  median {}  max {}  sum {}  mean {}  p90 {}{share}  ({})",
+                summary.count,
+                number(summary.median),
+                number(summary.max),
+                number(summary.sum),
+                number(summary.mean),
+                number(summary.p90),
+                counts_text(row.counts),
+            )
+        }
     }
+}
+
+/// The heading of `report --by`: the key, that the groups were split after
+/// the fact, and the folding.
+fn by_heading_text(report: &ByReport) -> String {
+    let folded = if report.min_units > 1 {
+        format!(
+            "; values of fewer than {} units are folded into one row",
+            report.min_units
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        "by {} ({}){folded}\n",
+        report.key,
+        kind_text(&CompareKind::AfterTheFact)
+    )
+}
+
+/// A report by a key as text: one line a metric and group, every group of a
+/// metric together.
+#[must_use]
+pub fn report_by_text(report: &ByReport) -> String {
+    let mut text = header(&report.slice, &report.input);
+    text.push_str(&unheld_text(&report.unheld));
+    text.push_str(&by_heading_text(report));
+    if report.rows.is_empty() {
+        text.push_str("no metric is defined\n");
+    }
+    for row in &report.rows {
+        text.push_str(&format!(
+            "{}, {}: {}\n",
+            row.measurement.key,
+            row.group.heading(report.key.as_str()),
+            figure_text(&row.measurement)
+        ));
+    }
+    text
 }
 
 fn point_text(point: &SignalPoint) -> String {
@@ -378,15 +476,77 @@ fn chart_row_text(row: &Drawn) -> String {
     format!("{}: {body}\n    ({})\n", row.key, counts_text(row.counts))
 }
 
+/// The words a chart names its signals with: a rate's `signal`, a value's
+/// `point to look at` (never a signal), one and many.
+const RATE_WORDS: (&str, &str) = ("signal", "signals");
+const VALUE_WORDS: (&str, &str) = ("point to look at", "points to look at");
+
+/// The list of a chart's signals, one a line, then its episodes, one a
+/// line, in the chart's own words.
+fn listing_text<R: Copy>(
+    signals: &Signals<R>,
+    episodes: &[Episode<R>],
+    gap: usize,
+    rule_text: fn(R) -> &'static str,
+    (one, many): (&str, &str),
+) -> String {
+    let mut text = String::new();
+    for (index, raised) in signals.list.iter().enumerate() {
+        text.push_str(&format!(
+            "    {one} {}: {}: {}\n",
+            index + 1,
+            point_text(&raised.point),
+            rule_text(raised.rule)
+        ));
+    }
+    text.push_str(&format!(
+        "    episodes of {many} fewer than {gap} points apart: {}\n",
+        episodes.len()
+    ));
+    for (index, episode) in episodes.iter().enumerate() {
+        text.push_str(&format!(
+            "    episode {}: from {} to {}, {} {many}\n",
+            index + 1,
+            point_text(&episode.first.point),
+            point_text(&episode.last.point),
+            episode.count
+        ));
+    }
+    text
+}
+
+/// The listing of one row, when its chart was drawn.
+fn row_listing_text(row: &Drawn, episodes: Option<&Episodes>, gap: usize) -> String {
+    match (&row.chart, episodes) {
+        (Ok(Chart::Rate(chart)), Some(Episodes::Rate(found))) => {
+            chart.signals.as_ref().map_or_else(String::new, |signals| {
+                listing_text(signals, found, gap, RateRule::words, RATE_WORDS)
+            })
+        }
+        (Ok(Chart::Value(chart)), Some(Episodes::Value(found))) => {
+            chart.signals.as_ref().map_or_else(String::new, |signals| {
+                listing_text(signals, found, gap, ValueRule::words, VALUE_WORDS)
+            })
+        }
+        _ => String::new(),
+    }
+}
+
 /// A chart report as text. Every chart has a line of its own with its state.
+/// With the listing (`--signals`), each drawn chart is followed by every
+/// signal and its episodes.
 #[must_use]
 pub fn chart_text(report: &ChartReport) -> String {
     let mut text = header(&report.slice, &report.input);
     if report.rows.is_empty() {
         text.push_str("no chart is defined\n");
     }
-    for row in &report.rows {
+    for (index, row) in report.rows.iter().enumerate() {
         text.push_str(&chart_row_text(row));
+        if let Some(listing) = &report.listing {
+            let episodes = listing.episodes.get(index).and_then(Option::as_ref);
+            text.push_str(&row_listing_text(row, episodes, listing.gap));
+        }
     }
     text
 }
@@ -461,6 +621,19 @@ fn compare_row_text(row: &CompareRow) -> String {
             row.split.other,
             row.split.reference,
             scalar_text(change, Unit::Percent)
+        ));
+    }
+    if let Some((reference, other)) = row.comparison.cost_units() {
+        let group = |name: &str, units: CostUnits| {
+            format!(
+                "{name} {} of {} judged and {} carrying the cost",
+                units.with_both, units.judged, units.carrying
+            )
+        };
+        text.push_str(&format!(
+            "    cost over the units with both a verdict and the cost: {}; {}\n",
+            group(row.split.reference.as_str(), reference),
+            group(row.split.other.as_str(), other)
         ));
     }
     match &row.kind {
@@ -590,6 +763,82 @@ fn finding_state_text(finding: &Finding) -> Option<String> {
 
 fn analysis_row_text(row: &AnalysisRow) -> String {
     let finding = &row.finding;
+    let title = analysis_title(row);
+    let mut text = match finding_state_text(finding) {
+        Some(state) => format!("{title}: {state}\n"),
+        None => format!("{title}\n"),
+    };
+    text.push_str(&figures_text(finding.figures(), "    "));
+    for part in finding.parts() {
+        text.push_str(&format!("    {}:\n", part.heading));
+        text.push_str(&figures_text(&part.figures, "        "));
+    }
+    for note in finding.notes() {
+        text.push_str(&format!("    note: {note}\n"));
+    }
+    text.push_str(&format!("    ({})\n", counts_text(row.counts)));
+    text
+}
+
+/// Figures on one line, in their order: `label value, label value`.
+fn compact_figures(figures: &[Labelled]) -> String {
+    figures
+        .iter()
+        .map(|figure| format!("{} {}", figure.label, quantity_text(&figure.quantity)))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// One analysis in the compact form: the title with the conclusion (or why
+/// there is none) and the finding's own figures on one line; each part on a
+/// line of its own with its figures; then the notes and the counts.
+fn analysis_row_compact(row: &AnalysisRow) -> String {
+    let finding = &row.finding;
+    let mut line = analysis_title(row);
+    let state = finding_state_text(finding);
+    let figures = compact_figures(finding.figures());
+    if let Some(state) = &state {
+        line.push_str(&format!(": {state}"));
+    }
+    if !figures.is_empty() {
+        line.push_str(if state.is_some() { "; " } else { ": " });
+        line.push_str(&figures);
+    }
+    let mut text = format!("{line}\n");
+    for part in finding.parts() {
+        text.push_str(&format!(
+            "    {}: {}\n",
+            part.heading,
+            compact_figures(&part.figures)
+        ));
+    }
+    for note in finding.notes() {
+        text.push_str(&format!("    note: {note}\n"));
+    }
+    text.push_str(&format!("    ({})\n", counts_text(row.counts)));
+    text
+}
+
+/// An analysis report in the compact form: a finding's conclusion and its
+/// own figures on one line, and each part on one line with its figures in
+/// the order the method gives them. Built from the finding alone, as the
+/// default text is, and carrying every figure the default text carries.
+#[must_use]
+pub fn analysis_compact_text(report: &AnalysisReport) -> String {
+    let mut text = header(&report.slice, &report.input);
+    if report.rows.is_empty() {
+        text.push_str("no analysis is defined\n");
+    }
+    for row in &report.rows {
+        text.push_str(&analysis_row_compact(row));
+    }
+    text
+}
+
+/// The title of an analysis: its series and method, the experiment, and the
+/// groups with how they came to be.
+fn analysis_title(row: &AnalysisRow) -> String {
+    let finding = &row.finding;
     let mut title = format!("{} {}", row.key, finding.method());
     match &row.target {
         Target::Experiment(name) => title.push_str(&format!(" (experiment {name})")),
@@ -606,20 +855,7 @@ fn analysis_row_text(row: &AnalysisRow) -> String {
             groups.split.condition, groups.split.other, groups.split.reference
         ));
     }
-    let mut text = match finding_state_text(finding) {
-        Some(state) => format!("{title}: {state}\n"),
-        None => format!("{title}\n"),
-    };
-    text.push_str(&figures_text(finding.figures(), "    "));
-    for part in finding.parts() {
-        text.push_str(&format!("    {}:\n", part.heading));
-        text.push_str(&figures_text(&part.figures, "        "));
-    }
-    for note in finding.notes() {
-        text.push_str(&format!("    note: {note}\n"));
-    }
-    text.push_str(&format!("    ({})\n", counts_text(row.counts)));
-    text
+    title
 }
 
 /// An analysis report as text: for each analysis, its series and method,
@@ -745,7 +981,59 @@ enum FigureDto {
         count: u64,
         median: Option<f64>,
         max: Option<f64>,
+        /// Added to version 1, with `mean`, `p90` and
+        /// `largest_tenth_share` (null below 10 units).
+        sum: Option<f64>,
+        mean: Option<f64>,
+        p90: Option<f64>,
+        largest_tenth_share: Option<f64>,
     },
+}
+
+/// The document of `report --by`: the envelope of the other commands, with
+/// the key it is split by.
+#[derive(Serialize)]
+struct ByDocumentDto<'a> {
+    v: u32,
+    command: &'static str,
+    slice: String,
+    input: InputDto<'a>,
+    by: ByDto<'a>,
+    rows: Vec<ByRowDto<'a>>,
+}
+
+#[derive(Serialize)]
+struct ByDto<'a> {
+    condition: &'a str,
+    min_units: u64,
+    assignment: AssignmentDto,
+    groups: Vec<ByGroupDto<'a>>,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum ByGroupDto<'a> {
+    Value {
+        value: &'a str,
+        heading: String,
+    },
+    NotRecorded {
+        heading: String,
+    },
+    Folded {
+        values: Vec<&'a str>,
+        heading: String,
+    },
+}
+
+#[derive(Serialize)]
+struct ByRowDto<'a> {
+    metric: &'a str,
+    version: u32,
+    group: ByGroupDto<'a>,
+    counts: CountsDto,
+    #[serde(flatten)]
+    figure: FigureDto,
 }
 
 #[derive(Serialize)]
@@ -794,6 +1082,26 @@ struct RateChartDto {
     statistic: f64,
     design: Option<DesignDto>,
     signals: Option<SignalsDto<RateRuleDto, RateAtEndDto>>,
+    /// Every signal, with `--signals` only; added to version 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    signal_list: Option<Vec<RaisedDto<RateRuleDto>>>,
+    /// The episodes of the signals, with `--signals` only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    episodes: Option<EpisodesDto<RateRuleDto>>,
+}
+
+/// The episodes of a chart's signals (of a value: points to look at).
+#[derive(Serialize)]
+struct EpisodesDto<R> {
+    gap: usize,
+    items: Vec<EpisodeDto<R>>,
+}
+
+#[derive(Serialize)]
+struct EpisodeDto<R> {
+    first: RaisedDto<R>,
+    last: RaisedDto<R>,
+    count: usize,
 }
 
 /// The signals of a chart that goes on after each; added to version 1. The
@@ -874,6 +1182,13 @@ struct ValueChartDto {
     scale: ScaleDto,
     left_out_at_zero: usize,
     signals: Option<SignalsDto<ValueRuleDto, ValueAtEndDto>>,
+    /// Every point to look at, with `--signals` only; added to version 1.
+    /// A value chart never says signal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    points_to_look_at: Option<Vec<RaisedDto<ValueRuleDto>>>,
+    /// The episodes of the points to look at, with `--signals` only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    episodes: Option<EpisodesDto<ValueRuleDto>>,
 }
 
 #[derive(Serialize)]
@@ -925,8 +1240,33 @@ struct CompareRowDto<'a> {
     cost_ratio: Option<f64>,
     /// The change of the mean cost in percent; added to version 1.
     cost_mean_change: Option<f64>,
+    /// The units of each group the cost figures rest on (those with both a
+    /// verdict and the cost); left out without a cost. Added to version 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cost_units: Option<CostUnitsDto>,
     #[serde(flatten)]
     state: CompareStateDto,
+}
+
+#[derive(Serialize)]
+struct CostUnitsDto {
+    reference: GroupCostUnitsDto,
+    other: GroupCostUnitsDto,
+}
+
+#[derive(Serialize)]
+struct GroupCostUnitsDto {
+    judged: u64,
+    carrying: u64,
+    with_both: u64,
+}
+
+fn group_cost_units_dto(units: CostUnits) -> GroupCostUnitsDto {
+    GroupCostUnitsDto {
+        judged: units.judged,
+        carrying: units.carrying,
+        with_both: units.with_both,
+    }
 }
 
 #[derive(Serialize)]
@@ -1046,8 +1386,8 @@ fn standing_dto(standing: Standing) -> StandingDto {
     }
 }
 
-fn report_row_dto(row: &Measurement) -> ReportRowDto<'_> {
-    let figure = match row.figure {
+fn figure_dto(figure: &Figure) -> FigureDto {
+    match *figure {
         Figure::Rate {
             estimate,
             baseline,
@@ -1061,14 +1401,77 @@ fn report_row_dto(row: &Measurement) -> ReportRowDto<'_> {
             count: summary.count,
             median: summary.median,
             max: summary.max,
+            sum: summary.sum,
+            mean: summary.mean,
+            p90: summary.p90,
+            largest_tenth_share: summary.largest_tenth_share,
         },
-    };
+    }
+}
+
+fn report_row_dto(row: &Measurement) -> ReportRowDto<'_> {
     ReportRowDto {
         metric: row.key.metric.as_str(),
         version: row.key.version.get(),
         counts: counts_dto(row.counts),
-        figure,
+        figure: figure_dto(&row.figure),
     }
+}
+
+fn by_group_dto<'a>(group: &'a Group, key: &str) -> ByGroupDto<'a> {
+    let heading = group.heading(key);
+    match group {
+        Group::Value(value) => ByGroupDto::Value {
+            value: value.as_str(),
+            heading,
+        },
+        Group::NotRecorded => ByGroupDto::NotRecorded { heading },
+        Group::Folded(values) => ByGroupDto::Folded {
+            values: values.iter().map(String::as_str).collect(),
+            heading,
+        },
+    }
+}
+
+/// A report by a key as one JSON document: a row for each metric and
+/// group, under `by` the key, `min_units`, the assignment (`after_the_fact`)
+/// and the groups in their order.
+///
+/// # Errors
+///
+/// `serde_json` could not write the document.
+pub fn report_by_json(report: &ByReport) -> Result<String, serde_json::Error> {
+    let key = report.key.as_str();
+    let document = ByDocumentDto {
+        v: JSON_VERSION,
+        command: "report",
+        slice: report.slice.to_string(),
+        input: input_dto(&report.input),
+        by: ByDto {
+            condition: key,
+            min_units: report.min_units,
+            assignment: AssignmentDto::AfterTheFact,
+            groups: report
+                .groups
+                .iter()
+                .map(|group| by_group_dto(group, key))
+                .collect(),
+        },
+        rows: report
+            .rows
+            .iter()
+            .map(|row| ByRowDto {
+                metric: row.measurement.key.metric.as_str(),
+                version: row.measurement.key.version.get(),
+                group: by_group_dto(&row.group, key),
+                counts: counts_dto(row.measurement.counts),
+                figure: figure_dto(&row.measurement.figure),
+            })
+            .collect(),
+    };
+    let mut text = serde_json::to_string_pretty(&document)?;
+    text.push('\n');
+    Ok(text)
 }
 
 /// A report as one JSON document.
@@ -1195,7 +1598,39 @@ fn rate_chart_dto(chart: &RateChart) -> RateChartDto {
         statistic: chart.statistic,
         design: chart.design.as_ref().map(design_dto),
         signals: rate_signals_dto(chart),
+        signal_list: None,
+        episodes: None,
     }
+}
+
+fn raised_dto<R: Copy, D>(raised: &Raised<R>, rule_dto: fn(R) -> D) -> RaisedDto<D> {
+    RaisedDto {
+        point: point_dto(&raised.point),
+        rule: rule_dto(raised.rule),
+    }
+}
+
+/// The list of a chart's signals and their episodes.
+fn listing_dtos<R: Copy, D>(
+    signals: &Signals<R>,
+    episodes: &[Episode<R>],
+    gap: usize,
+    rule_dto: fn(R) -> D,
+) -> (Vec<RaisedDto<D>>, EpisodesDto<D>) {
+    let list = signals
+        .list
+        .iter()
+        .map(|raised| raised_dto(raised, rule_dto))
+        .collect();
+    let items = episodes
+        .iter()
+        .map(|episode| EpisodeDto {
+            first: raised_dto(&episode.first, rule_dto),
+            last: raised_dto(&episode.last, rule_dto),
+            count: episode.count,
+        })
+        .collect();
+    (list, EpisodesDto { gap, items })
 }
 
 /// The signals of a rate chart, with its statistic at the end.
@@ -1232,14 +1667,37 @@ fn value_chart_dto(chart: &ValueChart) -> ValueChartDto {
             .signals
             .as_ref()
             .map(|signals| signals_dto(signals, value_rule_dto, value_at_end_dto, None)),
+        points_to_look_at: None,
+        episodes: None,
     }
 }
 
-fn chart_row_dto(row: &Drawn) -> ChartRowDto<'_> {
+fn chart_row_dto<'a>(
+    row: &'a Drawn,
+    listing: Option<(Option<&Episodes>, usize)>,
+) -> ChartRowDto<'a> {
     let chart = match &row.chart {
-        Ok(Chart::Rate(chart)) => DrawnDto::Chart(Box::new(ChartDto::Rate(rate_chart_dto(chart)))),
+        Ok(Chart::Rate(chart)) => {
+            let mut dto = rate_chart_dto(chart);
+            if let (Some((Some(Episodes::Rate(found)), gap)), Some(signals)) =
+                (listing, &chart.signals)
+            {
+                let (list, episodes) = listing_dtos(signals, found, gap, rate_rule_dto);
+                dto.signal_list = Some(list);
+                dto.episodes = Some(episodes);
+            }
+            DrawnDto::Chart(Box::new(ChartDto::Rate(dto)))
+        }
         Ok(Chart::Value(chart)) => {
-            DrawnDto::Chart(Box::new(ChartDto::Value(value_chart_dto(chart))))
+            let mut dto = value_chart_dto(chart);
+            if let (Some((Some(Episodes::Value(found)), gap)), Some(signals)) =
+                (listing, &chart.signals)
+            {
+                let (list, episodes) = listing_dtos(signals, found, gap, value_rule_dto);
+                dto.points_to_look_at = Some(list);
+                dto.episodes = Some(episodes);
+            }
+            DrawnDto::Chart(Box::new(ChartDto::Value(dto)))
         }
         Err(error) => DrawnDto::Cannot(CannotChartDto::CannotChart {
             reason: error.to_string(),
@@ -1259,7 +1717,18 @@ fn chart_row_dto(row: &Drawn) -> ChartRowDto<'_> {
 ///
 /// `serde_json` could not write the document.
 pub fn chart_json(report: &ChartReport) -> Result<String, serde_json::Error> {
-    let rows: Vec<ChartRowDto<'_>> = report.rows.iter().map(chart_row_dto).collect();
+    let rows: Vec<ChartRowDto<'_>> = report
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(index, row)| {
+            let listing = report.listing.as_ref().map(|listing| {
+                let episodes = listing.episodes.get(index).and_then(Option::as_ref);
+                (episodes, listing.gap)
+            });
+            chart_row_dto(row, listing)
+        })
+        .collect();
     document("chart", &report.slice, &report.input, rows)
 }
 
@@ -1320,6 +1789,13 @@ fn compare_row_dto(row: &CompareRow) -> CompareRowDto<'_> {
         difference: row.comparison.difference().map(difference_dto),
         cost_ratio: row.comparison.cost_ratio(),
         cost_mean_change: row.comparison.cost_mean_change(),
+        cost_units: row
+            .comparison
+            .cost_units()
+            .map(|(reference, other)| CostUnitsDto {
+                reference: group_cost_units_dto(reference),
+                other: group_cost_units_dto(other),
+            }),
         state,
     }
 }
@@ -1829,6 +2305,164 @@ mod tests {
         assert!(!linear.contains('×'), "{linear}");
         let log = value_chart_text(&xmr(&[11.0], Scale::Log));
         assert!(log.contains(", limit of the range ×"), "{log}");
+    }
+
+    /// Twelve units in two groups, `a` (8, 6 good) and `b` (4, 1 good),
+    /// costing 1 to 12.
+    fn grouped_input() -> Input {
+        let key = crate::domain::fact::ConditionKey::new("group").unwrap();
+        let mut trials = Vec::new();
+        let mut judgements = Vec::new();
+        for index in 0..12_i64 {
+            let unit = format!("u{index:02}");
+            let mut one = trial(&format!("t{index:02}"), &unit, "implement", index * 10);
+            let group = if index < 8 { "a" } else { "b" };
+            one.conditions.insert(key.clone(), group.to_owned());
+            one.cost = crate::domain::fact::Measure::Present(
+                crate::domain::fact::Amount::new((index + 1) as f64).unwrap(),
+            );
+            trials.push(one);
+            let good = if index < 8 { index < 6 } else { index == 8 };
+            judgements.push(judgement("review", &unit, good, index * 10 + 1));
+        }
+        Input {
+            records: Records::new(trials, judgements).unwrap(),
+            summary: InputSummary {
+                lines_read: 24,
+                ..InputSummary::default()
+            },
+        }
+    }
+
+    #[test]
+    fn the_compact_form_carries_every_figure_of_each_shape_on_fewer_lines() {
+        use crate::app::usecase::Split;
+        use crate::domain::metric::MetricId;
+        let input = grouped_input();
+        let definitions = Definitions::defaults_for(&input.records);
+        let review = MetricId::new("review").unwrap();
+        let cost = MetricId::new("cost").unwrap();
+        let split = Split {
+            condition: crate::domain::fact::ConditionKey::new("group").unwrap(),
+            reference: "a".to_owned(),
+            other: "b".to_owned(),
+            cost: None,
+        };
+        let shapes: [(&str, &MetricId, Option<&Split>); 4] = [
+            ("wilson", &review, None),
+            ("summary", &cost, None),
+            ("newcombe", &review, Some(&split)),
+            ("by-factor", &review, None),
+        ];
+        for (method, metric, split) in shapes {
+            let report = usecase::analyse_one(
+                &input,
+                &definitions,
+                &Slice::whole(),
+                method,
+                std::collections::BTreeMap::new(),
+                metric,
+                split,
+            )
+            .unwrap();
+            let full = analysis_text(&report);
+            let compact = analysis_compact_text(&report);
+            let finding = &report.rows[0].finding;
+            let every = finding
+                .figures()
+                .iter()
+                .chain(finding.parts().iter().flat_map(|part| &part.figures));
+            for figure in every {
+                let value = quantity_text(&figure.quantity);
+                assert!(
+                    full.contains(&format!("{}: {value}", figure.label)),
+                    "{method}: {full}"
+                );
+                assert!(
+                    compact.contains(&format!("{} {value}", figure.label)),
+                    "{method}: {compact}"
+                );
+            }
+            for part in finding.parts() {
+                assert!(
+                    compact.contains(&format!("\n    {}: ", part.heading)),
+                    "{method}: {compact}"
+                );
+            }
+            assert!(compact.lines().count() < full.lines().count(), "{method}");
+        }
+        // The shape of a line: the example of the issue.
+        let report = usecase::analyse_one(
+            &input,
+            &definitions,
+            &Slice::whole(),
+            "by-factor",
+            std::collections::BTreeMap::new(),
+            &review,
+            None,
+        )
+        .unwrap();
+        let compact = analysis_compact_text(&report);
+        assert!(
+            compact.contains("\n    group = a: good 6/8, rate 0.750, interval 95% ["),
+            "{compact}"
+        );
+        assert!(
+            compact
+                .contains("review v1 by-factor: units 12, group: highest minus lowest +50.0pt\n"),
+            "{compact}"
+        );
+    }
+
+    #[test]
+    fn a_report_by_a_key_has_a_line_a_metric_and_group_and_says_it_was_split_after_the_fact() {
+        let input = grouped_input();
+        let definitions = Definitions::defaults_for(&input.records);
+        let key = crate::domain::fact::ConditionKey::new("group").unwrap();
+        let by = usecase::report_by(&input, &definitions, &Slice::whole(), &key, 1).unwrap();
+        let text = report_by_text(&by);
+        assert!(
+            text.contains(
+                "by group (groups split after the fact: a difference here says nothing about cause)\n"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains("review v1, group = a: 6/8  rate 0.750"),
+            "{text}"
+        );
+        assert!(
+            text.contains("review v1, group = b: 1/4  rate 0.250"),
+            "{text}"
+        );
+        // a: 1 to 8, sum 36, mean 4.5; p90 at 7 x 0.9 = 6.3: 7.3.
+        assert!(
+            text.contains("cost v1, group = a: n 8  median 4.500  max 8.000  sum 36.000  mean 4.500  p90 7.300  ("),
+            "{text}"
+        );
+        let json: Value = serde_json::from_str(&report_by_json(&by).unwrap()).unwrap();
+        assert_eq!(json["command"], "report");
+        assert_eq!(json["by"]["condition"], "group");
+        assert_eq!(json["by"]["assignment"], "after_the_fact");
+        assert_eq!(json["by"]["groups"][0]["kind"], "value");
+        assert_eq!(json["rows"].as_array().unwrap().len(), 6);
+        assert_eq!(json["rows"][0]["group"]["value"], "a");
+        assert_eq!(json["rows"][0]["kind"], "rate");
+        assert_eq!(json["rows"][2]["metric"], "cost");
+        assert_eq!(json["rows"][2]["sum"], 36.0);
+        // The whole: 1 to 12, sum 78; p90 at 11 x 0.9 = 9.9, between 10 and
+        // 11: 10.9; the largest tenth (the 1 unit of 12) carries 12/78.
+        let whole = usecase::report(&input, &definitions, &Slice::whole());
+        let text = report_text(&whole);
+        assert!(
+            text.contains(
+                "sum 78.000  mean 6.500  p90 10.900  share of the largest tenth 0.154  ("
+            ),
+            "{text}"
+        );
+        let json: Value = serde_json::from_str(&report_json(&whole).unwrap()).unwrap();
+        assert_eq!(json["rows"][1]["sum"], 78.0);
+        assert!(json["rows"][1]["largest_tenth_share"].is_number());
     }
 
     #[test]

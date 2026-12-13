@@ -63,6 +63,9 @@
 //! - `condition = "<key>"` with `equals = "<text>"`: 1 when the condition
 //!   has this text, 0 otherwise.
 //!
+//! The key of a condition may be one derived from the time (`@day`, `@week`,
+//! `@month`); any other key starting with `@` is refused.
+//!
 //! Figures: `units`, `units fitted`, `units left out missing a variable`,
 //! `good` (out of the units fitted), `variables left out with one value`,
 //! `smaller side`, `needed`. Parts, one for each variable fitted and headed
@@ -89,6 +92,7 @@ use super::{
     ParamError, Params, Part, Quantity, Shape, Unit, ValueName, labelled,
 };
 use crate::domain::fact::{ConditionKey, Verdict};
+use crate::domain::period::DerivedKey;
 
 /// The name of the method.
 const NAME: &str = "logit";
@@ -194,8 +198,14 @@ fn variable(mut table: Params) -> Result<Variable, ParamError> {
             Source::Value(ValueName::new(value).map_err(|_| refused)?)
         }
         (None, Some(condition)) => {
-            let refused = table.invalid("condition", "a condition key");
-            let condition = ConditionKey::new(condition).map_err(|_| refused)?;
+            let refused = table.invalid(
+                "condition",
+                "a condition key (of those derived from the time: @day, @week or @month)",
+            );
+            let condition = ConditionKey::new(condition)
+                .ok()
+                .filter(|key| DerivedKey::check(key).is_ok())
+                .ok_or(refused)?;
             let map = table.take("map");
             let equals = table.text("equals")?;
             match (map, equals) {
@@ -1104,6 +1114,17 @@ mod tests {
         assert!(build_method(NAME, given(vec![both])).is_err());
         let neither = table(&[("name", text("x"))]);
         assert!(build_method(NAME, given(vec![neither])).is_err());
+        // A derived key is one of @day, @week and @month; a misspelt one is
+        // refused.
+        let week = |key: &str| {
+            table(&[
+                ("name", text("w")),
+                ("condition", text(key)),
+                ("equals", text("2026-W50")),
+            ])
+        };
+        assert!(build_method(NAME, given(vec![week("@week")])).is_ok());
+        assert!(build_method(NAME, given(vec![week("@weeek")])).is_err());
         let typo = table(&[
             ("name", text("x")),
             ("value", text("cost")),

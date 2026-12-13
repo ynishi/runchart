@@ -35,7 +35,12 @@
 //!   a time, or any named value).
 //! - **Series**: a metric applied to the records: one point a unit, in order
 //!   of time, with the counts of what was counted and what was left out.
-//! - **Slice**: the whole, or the part of it with a given cell and conditions.
+//! - **Slice**: the whole, or the part of it with a given cell, conditions
+//!   and period of time.
+//! - **Derived key**: `@day` (`YYYY-MM-DD`), `@week` (the ISO week,
+//!   `YYYY-Www`) and `@month` (`YYYY-MM`), read from the time of a unit's
+//!   latest trial at an offset from UTC (`--utc-offset`, UTC by default),
+//!   and used wherever a condition key is ([`domain::period`]).
 //! - **Baseline** and **standing**: the line a rate is read against, and
 //!   where the rate's interval lies: at or above, below, or cannot tell.
 //! - **Chart**: whether a series is in control or shows a signal, against
@@ -63,8 +68,8 @@
 //! slice: whole
 //! input: 2 lines read, 0 unread
 //! review v1: 1/1  rate 1.000  95% [0.207, 1.000]  baseline 0.800: cannot tell  (units 1: counted 1, no judgement 0, absent value 0)
-//! cost v1: n 1  median 0.420  max 0.420  (units 1: counted 1, no judgement 0, absent value 0)
-//! duration v1: n 0  median -  max -  (units 1: counted 0, no judgement 0, absent value 1)
+//! cost v1: n 1  median 0.420  max 0.420  sum 0.420  mean 0.420  p90 0.420  (units 1: counted 1, no judgement 0, absent value 0)
+//! duration v1: n 0  median -  max -  sum -  mean -  p90 -  (units 1: counted 0, no judgement 0, absent value 1)
 //! ```
 //!
 //! From a program:
@@ -90,6 +95,8 @@
 //! |---|---|
 //! | trials, judgements, absent values | [`domain::fact`] |
 //! | the whole and its parts | [`domain::slice`] |
+//! | the day, week and month of a trial, offsets from UTC | [`domain::period`] |
+//! | the groups of a condition, their order and folding | [`domain::group`] |
 //! | metric definitions and series | [`domain::metric`] |
 //! | the interval of a rate, the standing against a baseline | [`domain::estimate`] |
 //! | control charts and their methods | [`domain::chart`] |
@@ -123,13 +130,13 @@
 //! # Command line
 //!
 //! ```text
-//! runchart report  <RECORDS>... [options]
-//! runchart chart   <RECORDS>... [options]
+//! runchart report  <RECORDS>... [options] [--by <KEY> [--min-units <N>]]
+//! runchart chart   <RECORDS>... [options] [--signals [--episode-gap <N>]]
 //! runchart compare <RECORDS>... [options] [--experiment <NAME>]
 //! runchart compare <RECORDS>... [options] --by <KEY> --reference <VALUE> --other <VALUE> --metric <ID> [--cost <ID>]
-//! runchart analyse <RECORDS>... [options]
+//! runchart analyse <RECORDS>... [options] [--compact]
 //! runchart analyse <RECORDS>... [options] --method <NAME> --metric <ID> [--param <KEY=VALUE>]...
-//!                                         [--by <KEY> --reference <VALUE> --other <VALUE>]
+//!                                         [--by <KEY> --reference <VALUE> --other <VALUE>] [--compact]
 //! runchart methods
 //!
 //! options:
@@ -141,11 +148,55 @@
 //!   --usage <FILE>         a usage export (tokens by run and model), priced
 //!   --prices <FILE>        with this price table; both or neither, not with --costs
 //!   --cell <CELL>          only trials of this cell
-//!   --where <KEY=VALUE>    only trials with this condition (repeatable)
+//!   --where <KEY=VALUE>    only trials with this condition (repeatable); a
+//!                          derived key (@day, @week, @month) is read at the
+//!                          unit's latest trial
+//!   --judged <LENS=good|bad>
+//!                          only units whose standing judgement of the lens
+//!                          (always the latest) has this verdict (repeatable)
+//!   --reason <LENS=REASON> only units whose standing judgement of the lens
+//!                          (always the latest) is bad with this reason
+//!                          (repeatable)
+//!   --since <MOMENT|DATE>  only units whose latest trial is at or after this
+//!                          RFC 3339 moment, or the start of this date
+//!   --until <MOMENT|DATE>  only units whose latest trial is before it
+//!   --utc-offset <OFFSET>  the offset (+09:00, -05:00, Z) the derived keys and
+//!                          the dates are read at; UTC by default
 //!   --json                 one JSON document instead of text
 //! ```
 //!
-//! - `report` prints each metric's figure over the slice.
+//! A unit is in a period whole: its time is that of its latest trial in the
+//! slice, so it is in exactly one day, week and month, and `--since` and
+//! `--until` keep or leave out all its trials. The keys `@day`, `@week` and
+//! `@month` are derived from that time and can be used wherever a condition
+//! key is: `--where`, `--by` of `report`, `compare` and `analyse`, the `keys`
+//! of `by-factor`, `value-by-factor` and `by-reason`, the condition of an
+//! experiment. A
+//! record that holds a condition starting with `@` is reported as unread.
+//!
+//! `--judged` and `--reason` select the units by what a lens judged, so the
+//! other metrics of those units can be read: the standing judgement of the
+//! lens for a unit is the one a rate of the lens reads by default (the
+//! latest of its judgements of the unit and of its trials); the selection
+//! always reads the latest, whatever rule a metric gives, and a unit the
+//! lens did not judge is left out. Every condition given must hold, and the
+//! line `slice:` names them (`judged review=bad`, `reason review=spec`). The
+//! units `--reason review=spec` selects are the units the method `by-reason`
+//! counts under `spec` for a rate of `review` with the default rule (the
+//! latest stands); for a rate whose rule is `first` they can differ. A
+//! condition that no unit of
+//! the slice holds selects nothing, without an error: `report` then shows
+//! units 0 and a line `no unit of the slice was judged so: <condition>`.
+//!
+//! - `report` prints each metric's figure over the slice: a rate with its
+//!   count and interval, a value with its count, median, largest, sum, mean
+//!   and 90th percentile, and from 10 units the share of the sum carried by
+//!   the largest tenth of the units. With `--by <KEY>` it prints every metric
+//!   for each value of the key, one line a metric and value, the values
+//!   listed by their count of units, then the units without the key, then
+//!   with `--min-units <N>` one row folding the values of fewer units; the
+//!   heading says the groups were split after the fact, and for each metric
+//!   the rows add up to the units of the slice.
 //! - `chart` prints each defined chart's state on a line of its own; a chart
 //!   in control says that nothing calls for action, and a chart whose
 //!   reference period holds too few points says that the period in the
@@ -157,25 +208,38 @@
 //!   `a point to look at …`). The lower limit of
 //!   an XmR chart is never below 0 (it says when it was held there), and a
 //!   chart with `scale = "log"` is drawn on the logarithm of the values,
-//!   with the values of 0 left out and counted.
+//!   with the values of 0 left out and counted. With `--signals` each chart
+//!   also lists every signal with its point, unit, time and rule (a value
+//!   chart: every point to look at), and the episodes: signals with fewer
+//!   than `--episode-gap` points (20 by default) between them are one
+//!   episode, given by its first, its last and how many. Without the flag
+//!   the output is as before.
 //! - `compare` prints the defined experiments (all, or the one named), each
 //!   with its figures and, once both groups reached the declared count, its
 //!   verdict. With `--by` it compares two groups split after the fact on one
 //!   metric, and gives figures and no verdict; `--cost <ID>` (only with
 //!   `--by`) names a value metric whose ratio of medians and change of the
-//!   mean between the groups are shown beside the difference, each named. An
-//!   experiment names its cost in the definitions file instead
-//!   ([`infra::definitions`]).
+//!   mean between the groups are shown beside the difference, each named,
+//!   read over the units of each group that have both a verdict and the
+//!   cost (as `utility` and `bootstrap-change` read them), and a line says
+//!   how many units of each group that is. An experiment names its cost in
+//!   the definitions file instead ([`infra::definitions`]). `--by @month
+//!   --reference 2026-11 --other 2026-12` compares two periods as two
+//!   groups split after the fact.
 //! - `analyse` runs the `[[analysis]]` tables of the definitions file, each a
 //!   method with its parameters on a metric or an experiment
 //!   ([`infra::definitions`] has the form, with one example of each input
 //!   shape). With `--method` and `--metric` it runs one method ad hoc instead;
-//!   `--param` gives its parameters (a number, `true`/`false`, or text; lists
-//!   and tables only through the definitions file), and a method that
-//!   compares two groups takes them with `--by`, `--reference` and
-//!   `--other`: such groups are split after the fact, and the finding says
-//!   that they say nothing about cause. Each analysis prints its method, its
-//!   figures, and a conclusion only when the data was enough.
+//!   `--param` gives its parameters, each value read as a TOML value when it
+//!   parses as one (`n=10`, `rule=none-bad`, `'keys=["model","@week"]'`,
+//!   `'reference={first=100}'`) and as text otherwise, by the same
+//!   conversion as the definitions file; a method that compares two groups
+//!   takes them with `--by`, `--reference` and `--other`: such groups are
+//!   split after the fact, and the finding says that they say nothing about
+//!   cause. Each analysis prints its method, its figures, and a conclusion
+//!   only when the data was enough. `--compact` prints each finding (its
+//!   conclusion and figures) and each of its parts on one line, with every
+//!   figure of the default text.
 //! - `methods` lists every method: its name, the input it reads and what it
 //!   answers. The list is [`domain::analysis::METHODS`], and the keys of
 //!   each method are in the doc of its module.
@@ -242,15 +306,30 @@
 //! - The JSON output of `analyse` is version 1, with rows of their own form;
 //!   the rows of `report`, `chart` and `compare` are unchanged.
 //! - `report`, `chart` and `compare` keep their version 1 rows and do not
-//!   name a method. Only the rows of `analyse` name one.
+//!   name a method. Only the rows of `analyse` name one. `report --by` has
+//!   rows of its own form in the same envelope.
 //! - `report` does not show the bad units by reason. `analyse` shows them,
-//!   with the method `by-reason`.
+//!   with the method `by-reason`; with its `keys`
+//!   (`'keys=["model"]'`) each reason is broken down by the values of a
+//!   condition, after the fact.
+//! - `--judged` and `--reason` read the standing judgement by the default
+//!   rule, the latest stands, even for a metric whose definition says
+//!   `first`.
 //! - `by-factor` splits each named value at its median. It does not split a
 //!   condition that holds numbers: a condition is read as text, one row a
 //!   value, listed by their count; `min_units` folds the values with fewer
 //!   units into one row.
-//! - `bootstrap-change` and `utility` read a rate and a value over the units
-//!   that have both, and say how many units of each group were left out.
+//! - `bootstrap-change`, `utility` and the cost lines of `compare` read a
+//!   rate and a value over the units that have both, and say how many units
+//!   of each group were left out.
+//! - The period of a unit is the time of its latest trial in the slice, not
+//!   the time of its verdict; a unit whose trials span two days is in the
+//!   day of its last one. The offset from UTC is fixed for the whole run: no
+//!   time zone database is read, so a change of summer time is not followed.
+//! - `report --by`, `by-factor` and `value-by-factor` split the units after
+//!   the fact; a key holding numbers is read as text, one row a value.
+//! - `cusum` and `xmr` list their signals and episodes as parts only with
+//!   `list = true`.
 //! - `utility` gives no conclusion for groups split after the fact. "Too
 //!   few" and "no value" are states of the evidence, not codes of a
 //!   conclusion.

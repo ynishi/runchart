@@ -82,8 +82,8 @@ use super::resample::{
     summary_figures, unit_counts, usable,
 };
 use super::{
-    AFTER_THE_FACT, Analysis, Evidence, Finding, Group, GroupAnalysis, GroupInput, Method, Param,
-    ParamError, Params, Part, Quantity, Shape, Unit, labelled,
+    AFTER_THE_FACT, Analysis, ComparedGroup, Evidence, Finding, GroupAnalysis, GroupInput, Method,
+    Param, ParamError, Params, Part, Quantity, Shape, Unit, labelled,
 };
 use crate::domain::metric::MetricId;
 
@@ -220,7 +220,7 @@ fn empty_rate(read: &Read, values: &Values<'_>) -> Option<String> {
 
 /// The verdicts a group's rate is drawn from: those of its units with both
 /// the verdict and the value; every unit judged when the value was not given.
-fn rate_count(group: &Group<'_>, read: &Read) -> RateCount {
+fn rate_count(group: &ComparedGroup<'_>, read: &Read) -> RateCount {
     match read {
         Ok(both) => both.rate,
         Err(_) => RateCount::of(group.rate),
@@ -228,7 +228,7 @@ fn rate_count(group: &Group<'_>, read: &Read) -> RateCount {
 }
 
 /// The part of one group.
-fn group_part(role: &str, group: &Group<'_>, read: &Read, values: &Values<'_>) -> Part {
+fn group_part(role: &str, group: &ComparedGroup<'_>, read: &Read, values: &Values<'_>) -> Part {
     let count = rate_count(group, read);
     let mean_of_value = match values {
         Ok(values) => scalar_or(mean(values), Unit::Number, "no value"),
@@ -527,12 +527,12 @@ mod tests {
 
         fn input(&self, assigned: bool, given: bool) -> GroupInput<'_> {
             GroupInput {
-                reference: Group {
+                reference: ComparedGroup {
                     name: "before",
                     rate: &self.reference_rate,
                     values: self.values(&self.reference_cost, given),
                 },
-                other: Group {
+                other: ComparedGroup {
                     name: "after",
                     rate: &self.other_rate,
                     values: self.values(&self.other_cost, given),

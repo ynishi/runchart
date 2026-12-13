@@ -54,6 +54,10 @@
 //! - a key the form does not have makes its line unread;
 //! - an entry of `values` that is not a number or an absence, and a `reason`
 //!   on a good verdict, make their line unread with the reason;
+//! - a condition whose key starts with `@` makes its line unread: that mark
+//!   is kept for the keys derived from the time of a trial (`@day`,
+//!   `@week`, `@month`), so a derived key never collides with a recorded
+//!   one;
 //! - an empty line is neither read nor unread.
 
 use std::collections::BTreeMap;
@@ -68,6 +72,7 @@ use crate::domain::fact::{
     Subject, Trial, TrialId, UnitId, ValueName, Verdict,
 };
 use crate::domain::metric::ValueOf;
+use crate::domain::period::DERIVED_MARK;
 
 /// The version of the form this adapter reads.
 pub const VERSION: u64 = 1;
@@ -241,7 +246,14 @@ impl TrialDto {
         let text = |error: crate::domain::fact::TextError| error.to_string();
         let mut conditions = Conditions::new();
         for (key, value) in self.conditions {
-            conditions.insert(ConditionKey::new(key).map_err(text)?, value);
+            let key = ConditionKey::new(key).map_err(text)?;
+            if key.is_derived() {
+                return Err(format!(
+                    "the condition {:?} starts with {DERIVED_MARK}, which marks a key derived from the time of a trial (@day, @week, @month); rename the condition",
+                    key.as_str()
+                ));
+            }
+            conditions.insert(key, value);
         }
         let values = self
             .values
@@ -402,6 +414,19 @@ mod tests {
         assert!(reasons[1].contains("\"wait\""), "{reasons:?}");
         assert!(reasons[2].contains("\"cost\""), "{reasons:?}");
         assert!(reasons[3].contains("reason"), "{reasons:?}");
+    }
+
+    #[test]
+    fn a_condition_that_starts_with_the_mark_of_a_derived_key_is_unread() {
+        let facts = read(
+            r#"{"v":1,"kind":"trial","id":"t1","unit":"u1","cell":"c","at":"2026-12-12T09:30:15Z","conditions":{"@month":"2026-12"}}"#,
+        );
+        assert_eq!((facts.lines_read, facts.unread.len()), (0, 1));
+        assert!(
+            facts.unread[0].reason.contains("\"@month\""),
+            "{}",
+            facts.unread[0].reason
+        );
     }
 
     #[test]
