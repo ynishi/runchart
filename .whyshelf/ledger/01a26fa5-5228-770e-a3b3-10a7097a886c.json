@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797169435066,
+  "expires": null,
+  "frame": [],
+  "id": "01a26fa5-5228-770e-a3b3-10a7097a886c",
+  "kind": "decision",
+  "reason": "Read against the code of feat/charts-events: the documents state the left-out rule, the refusal of a period as the condition of an experiment, the two-sided CUSUM with its expected false signals, the chart of a rate over periods, the chart of a metric named on the command line and the dated events as they are implemented, and `just check` passes on that tree.",
+  "revision": "6418d358db822d13268ef7880a8ca89da3835cc6",
+  "seen": "sha256:4061cad5650e335c7dd5d9c3436b1b8a356a2d7745125840e2bec6a9b29ec782",
+  "seen_address": "cf00c8a937cb55aee0f7224188c2c7ca6ea52b1e",
+  "subject": "01a26f10-f757-7176-b714-cc0dc5a894cb",
+  "v": 1,
+  "verb": "approve"
+}

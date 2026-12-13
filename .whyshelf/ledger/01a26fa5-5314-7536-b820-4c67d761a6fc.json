@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797169435262,
+  "expires": null,
+  "frame": [
+    {
+      "address": "553e3ba7061661ad7d2ab76045ecaaf46166f398",
+      "hash": "sha256:fa9df0c4156989a2f6f74fec03c36b7fd211f17e59f210ff0a907fa7389a8a14",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "11"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a26d7f-3dca-7668-810f-52643fbfb06e"
+    }
+  ],
+  "id": "01a26fa5-5314-7536-b820-4c67d761a6fc",
+  "kind": "decision",
+  "reason": "The files these documents name changed or moved for feat/charts-events and the sentences that the change extends were brought in line; the tests they describe pass on that tree.",
+  "revision": "6418d358db822d13268ef7880a8ca89da3835cc6",
+  "seen": "sha256:583f73673b2c14ad882d0efd8e2b1fa0b295556e7666a6ac10d7cd3921b3f326",
+  "seen_address": "9448f092f83910031ba454b0e590862a93bdcb20",
+  "subject": "01a26d7f-3dca-7668-810f-5265be403960",
+  "v": 1,
+  "verb": "approve"
+}
