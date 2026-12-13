@@ -7,22 +7,28 @@
 //! a newtype that checks its input for anything else.
 //!
 //! ```text
-//! fact         trials and judgements: what happened
-//!   │
+//! fact         trials (with named values) and judgements (with the reason
+//!   │          of a bad verdict): what happened
 //!   ▼ a definition is applied            (slice: the whole, or a part)
-//! metric       a series: one point for each unit of work, with its counts
-//!   │
+//! metric       a series: one point for each unit of work, with its counts;
+//!   │          for a rate, also the units with their factors
 //!   ├─► estimate   a rate with its interval, and its standing against a baseline
 //!   ├─► chart      in control, or a signal
-//!   └─► compare    the difference of two groups, judged by an experiment
+//!   ├─► compare    the difference of two groups, judged by an experiment
+//!   └─► analysis   any method of the registry, on a series, two groups or
+//!                  the units with their factors: one Finding each
 //!
 //! definitions  what the user decided: metrics (a rate with its baseline),
-//!              charts, experiments
+//!              charts, experiments, and the analyses to run on them
 //! ```
+//!
+//! An [`analysis`] reuses the computations of `estimate`, `chart` and
+//! `compare` rather than repeating them.
 //!
 //! No module here names an input format, and none holds the order in which
 //! cells ran: a cell is a label on a trial.
 
+pub mod analysis;
 pub mod chart;
 pub mod compare;
 pub mod definitions;

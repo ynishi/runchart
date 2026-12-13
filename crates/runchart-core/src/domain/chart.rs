@@ -70,6 +70,10 @@ pub const RUN_LENGTH: usize = 8;
 /// the sum would be cut short and the value reached would be understated.
 pub const MAX_ARL0: f64 = 10_000.0;
 
+/// The average number of observations to a false signal of a Bernoulli
+/// CUSUM whose definition does not give `arl0`.
+pub const DEFAULT_ARL0: f64 = 370.0;
+
 const XMR_LIMIT: f64 = 2.66;
 const XMR_RANGE_LIMIT: f64 = 3.267;
 const MAX_GRID: f64 = 1000.0;
@@ -197,6 +201,22 @@ impl CusumSpec {
             check_rates(declared.get(), p1.get())?;
         }
         Ok(Self { p0, p1, arl0 })
+    }
+
+    /// The inputs as a definition gives them: `p0` left out is taken from
+    /// the reference period, `arl0` left out is [`DEFAULT_ARL0`]. The charts
+    /// of the definitions and the `cusum` analysis are both built here.
+    ///
+    /// # Errors
+    ///
+    /// As [`CusumSpec::new`].
+    pub fn from_definition(
+        p0: Option<Rate>,
+        p1: Rate,
+        arl0: Option<f64>,
+    ) -> Result<Self, ChartError> {
+        let p0 = p0.map_or(ReferenceRate::FromReference, ReferenceRate::Declared);
+        Self::new(p0, p1, arl0.unwrap_or(DEFAULT_ARL0))
     }
 
     /// The reference points the chart needs before it can be designed: none

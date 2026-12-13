@@ -8,7 +8,7 @@
 //! ```text
 //! ports::FactSource ───────┐
 //! ports::CostSource ───────┼─► usecase::load ──► Input ─┐
-//!                          │                           ├─► report / chart / compare
+//!                          │                           ├─► report / chart / compare / analyse
 //! ports::DefinitionSource ─┴─► usecase::definitions ───┘         │
 //!                                                                ▼
 //!                                              a result value, for a view to print

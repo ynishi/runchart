@@ -320,3 +320,343 @@ fn arguments_not_of_the_form_exit_with_2() {
     let output = runchart(&["report"], &[]);
     assert_eq!(output.status.code(), Some(2));
 }
+
+/// The definitions above, with analyses of the three shapes the methods of
+/// this crate's own files read.
+fn with_analyses() -> String {
+    format!(
+        r#"{DEFINITIONS}
+[[analysis]]
+metric = "review-pass"
+method = "wilson"
+
+[[analysis]]
+metric = "review-pass"
+method = "window-rule"
+n = 10
+
+[[analysis]]
+metric = "review-pass"
+method = "by-factor"
+keys = ["group"]
+
+[[analysis]]
+experiment = "new-prompt"
+method = "newcombe"
+"#
+    )
+}
+
+#[test]
+fn analyse_runs_the_analyses_of_the_definitions() {
+    let dir = workdir("analyse");
+    let definitions = write(&dir, "definitions.toml", &with_analyses());
+    let file = write(
+        &dir,
+        "records.jsonl",
+        &records(40, two_groups, |unit| unit % 5 != 0),
+    );
+    let output = runchart(
+        &["analyse", "--definitions", definitions.to_str().unwrap()],
+        &[&file],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    // 32/40: the interval holds the baseline.
+    assert!(text.contains("review-pass v1 wilson: "), "{text}");
+    assert!(text.contains("(cannot_tell)"), "{text}");
+    // The latest ten: 8 good of 10, not below 0.8.
+    assert!(text.contains("review-pass v1 window-rule: "), "{text}");
+    assert!(text.contains("(within)"), "{text}");
+    assert!(text.contains("review-pass v1 by-factor"), "{text}");
+    assert!(text.contains("    group = control:\n"), "{text}");
+    assert!(text.contains("    group = treatment:\n"), "{text}");
+    assert!(
+        text.contains("note: the groups were split after the fact"),
+        "{text}"
+    );
+    assert!(
+        text.contains("review-pass v1 newcombe (experiment new-prompt), by group: treatment against control (groups assigned by the experiment)"),
+        "{text}"
+    );
+    let json = runchart(
+        &[
+            "analyse",
+            "--json",
+            "--definitions",
+            definitions.to_str().unwrap(),
+        ],
+        &[&file],
+    );
+    let json = stdout(&json);
+    assert!(json.contains("\"command\": \"analyse\""), "{json}");
+    assert!(json.contains("\"method\": \"wilson\""), "{json}");
+    assert!(json.contains("\"code\": \"within\""), "{json}");
+}
+
+#[test]
+fn analyse_runs_bayes_and_utility_from_the_definitions() {
+    let dir = workdir("analyse-bayes-utility");
+    // The keys of these two methods are in the docs of their modules;
+    // `value_metric` names the value metric whose change enters the utility.
+    let definitions = write(
+        &dir,
+        "definitions.toml",
+        &format!(
+            r#"{DEFINITIONS}
+[[analysis]]
+metric = "review-pass"
+method = "bayes"
+
+[[analysis]]
+experiment = "new-prompt"
+method = "utility"
+value_metric = "cost"
+lambda = 0.1
+"#
+        ),
+    );
+    let file = write(
+        &dir,
+        "records.jsonl",
+        &records(60, two_groups, |unit| unit % 5 != 0),
+    );
+    let output = runchart(
+        &["analyse", "--definitions", definitions.to_str().unwrap()],
+        &[&file],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(text.contains("review-pass v1 bayes"), "{text}");
+    assert!(
+        text.contains(
+            "review-pass v1 utility (experiment new-prompt), by group: treatment against control"
+        ),
+        "{text}"
+    );
+    let json = runchart(
+        &[
+            "analyse",
+            "--json",
+            "--definitions",
+            definitions.to_str().unwrap(),
+        ],
+        &[&file],
+    );
+    let json = stdout(&json);
+    assert!(json.contains("\"method\": \"bayes\""), "{json}");
+    assert!(json.contains("\"method\": \"utility\""), "{json}");
+    assert!(json.contains("\"assignment\": \"experiment\""), "{json}");
+}
+
+#[test]
+fn analyse_runs_one_method_ad_hoc_and_refuses_an_unknown_one() {
+    let dir = workdir("analyse-ad-hoc");
+    let file = write(
+        &dir,
+        "records.jsonl",
+        &records(40, two_groups, |unit| unit % 2 == 1),
+    );
+    let output = runchart(
+        &[
+            "analyse",
+            "--method",
+            "window-rule",
+            "--metric",
+            "review",
+            "--param",
+            "n=4",
+            "--param",
+            "rule=none-bad",
+        ],
+        &[&file],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(text.contains("review v1 window-rule: "), "{text}");
+    assert!(text.contains("(some_bad)"), "{text}");
+    let groups = runchart(
+        &[
+            "analyse",
+            "--method",
+            "newcombe",
+            "--metric",
+            "review",
+            "--by",
+            "group",
+            "--reference",
+            "control",
+            "--other",
+            "treatment",
+        ],
+        &[&file],
+    );
+    let text = stdout(&groups);
+    assert!(text.contains("(groups split after the fact)"), "{text}");
+    assert!(text.contains("other minus reference: +100.0pt"), "{text}");
+    let unknown = runchart(
+        &["analyse", "--method", "no-such", "--metric", "review"],
+        &[&file],
+    );
+    assert_eq!(unknown.status.code(), Some(1));
+    assert!(
+        stderr(&unknown).contains("no method named \"no-such\""),
+        "{}",
+        stderr(&unknown)
+    );
+}
+
+#[test]
+fn methods_lists_every_method_with_its_shape() {
+    let output = runchart(&["methods"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    for name in [
+        "wilson",
+        "cusum",
+        "window-rule",
+        "by-factor",
+        "by-reason",
+        "bayes",
+        "utility",
+    ] {
+        assert!(
+            text.lines()
+                .any(|line| line.starts_with(&format!("{name} "))),
+            "{name}: {text}"
+        );
+    }
+    assert!(text.contains("a rate metric"), "{text}");
+}
+
+#[test]
+fn a_named_value_is_a_value_metric_and_its_absence_is_counted() {
+    let dir = workdir("named-values");
+    let text = [
+        r#"{"v":1,"kind":"trial","id":"t1","unit":"u1","cell":"implement","at":"2026-12-01T00:00:00Z","values":{"queue_wait":2.0}}"#,
+        r#"{"v":1,"kind":"trial","id":"t2","unit":"u2","cell":"implement","at":"2026-12-01T00:01:00Z","values":{"queue_wait":{"absent":"lost"}}}"#,
+        r#"{"v":1,"kind":"trial","id":"t3","unit":"u3","cell":"implement","at":"2026-12-01T00:02:00Z"}"#,
+    ]
+    .join("\n");
+    let file = write(&dir, "records.jsonl", &text);
+    let output = runchart(&["report"], &[&file]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report = stdout(&output);
+    assert!(
+        report.contains(
+            "queue_wait v1: n 1  median 2.000  max 2.000  (units 3: counted 1, no judgement 0, absent value 2)"
+        ),
+        "{report}"
+    );
+    let bad = write(
+        &dir,
+        "bad.jsonl",
+        r#"{"v":1,"kind":"trial","id":"t1","unit":"u1","cell":"implement","at":"2026-12-01T00:00:00Z","values":{"queue_wait":"long"}}"#,
+    );
+    let output = runchart(&["report"], &[&bad]);
+    assert_eq!(output.status.code(), Some(3));
+    assert!(
+        stderr(&output).contains("\"queue_wait\""),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn the_bad_units_are_broken_down_by_reason() {
+    let dir = workdir("reasons");
+    let mut text = String::new();
+    for (unit, verdict, reason) in [
+        (0, "bad", Some("spec")),
+        (1, "bad", Some("spec")),
+        (2, "bad", None),
+        (3, "good", None),
+    ] {
+        let at = format!("2026-12-01T00:0{unit}:00Z");
+        writeln!(
+            text,
+            r#"{{"v":1,"kind":"trial","id":"t{unit}","unit":"u{unit}","cell":"implement","at":"{at}"}}"#
+        )
+        .unwrap();
+        let reason = reason.map_or_else(String::new, |reason| format!(r#","reason":"{reason}""#));
+        writeln!(
+            text,
+            r#"{{"v":1,"kind":"judgement","lens":"review","unit":"u{unit}","verdict":"{verdict}"{reason},"at":"{at}"}}"#
+        )
+        .unwrap();
+    }
+    let file = write(&dir, "records.jsonl", &text);
+    let output = runchart(
+        &["analyse", "--method", "by-reason", "--metric", "review"],
+        &[&file],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(text.contains("review v1 by-reason"), "{text}");
+    assert!(text.contains("    bad: 3/4\n"), "{text}");
+    assert!(text.contains("    spec:\n        units: 2\n"), "{text}");
+    assert!(
+        text.contains("    no reason recorded:\n        units: 1\n"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_cost_comes_from_token_usage_and_a_price_table() {
+    let dir = workdir("usage");
+    let records = [
+        r#"{"v":1,"kind":"trial","id":"t1","unit":"u1","cell":"implement","run":"r1","at":"2026-12-01T00:00:00Z"}"#,
+        r#"{"v":1,"kind":"trial","id":"t2","unit":"u2","cell":"implement","run":"r2","at":"2026-12-01T00:01:00Z"}"#,
+    ]
+    .join("\n");
+    let file = write(&dir, "records.jsonl", &records);
+    let usage = write(
+        &dir,
+        "usage.jsonl",
+        &[
+            r#"{"v":1,"run":"r1","model":"m-large","input":1000000}"#,
+            r#"{"v":1,"run":"r2","model":"m-unknown","output":10}"#,
+        ]
+        .join("\n"),
+    );
+    let prices = write(
+        &dir,
+        "prices.json",
+        r#"{"v":1,"cache_write_multiplier":1.25,"models":{"m-large":{"input":3.0,"output":15.0,"cache_read":0.3}}}"#,
+    );
+    let output = runchart(
+        &[
+            "report",
+            "--usage",
+            usage.to_str().unwrap(),
+            "--prices",
+            prices.to_str().unwrap(),
+        ],
+        &[&file],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(text.contains("cost v1: n 1  median 3.000"), "{text}");
+    assert!(
+        text.contains(
+            "no cost for the run r2: the price table holds no price for the model m-unknown"
+        ),
+        "{text}"
+    );
+    let alone = runchart(&["report", "--usage", usage.to_str().unwrap()], &[&file]);
+    assert_eq!(alone.status.code(), Some(2));
+    assert!(stderr(&alone).contains("--prices"), "{}", stderr(&alone));
+    let both = runchart(
+        &[
+            "report",
+            "--costs",
+            usage.to_str().unwrap(),
+            "--usage",
+            usage.to_str().unwrap(),
+            "--prices",
+            prices.to_str().unwrap(),
+        ],
+        &[&file],
+    );
+    assert_eq!(both.status.code(), Some(2));
+}

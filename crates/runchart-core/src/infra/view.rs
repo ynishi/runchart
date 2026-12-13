@@ -27,6 +27,30 @@
 //! - groups assigned by an experiment and groups split after the fact are
 //!   named differently, because only the first supports a claim about cause.
 //!
+//! An analysis is printed from its [`Finding`] alone, whatever its method:
+//! the method's name, the evidence, each figure by its [`Quantity`] and
+//! [`Unit`], the parts, the conclusion's code and words, and the notes. No
+//! code here names a method. In text:
+//!
+//! | unit | printed |
+//! |---|---|
+//! | proportion, ratio, number | 3 decimals |
+//! | probability | 4 decimals |
+//! | points | signed, 1 decimal, `pt` |
+//! | percent | signed, 1 decimal, `%` |
+//!
+//! and an interval as `95% [a, b]`. Two numbers of one unit in one list of
+//! figures that would print the same and are not equal are printed exactly,
+//! so a median is never shown as its limit when it is not.
+//!
+//! In the JSON of `analyse`, a figure of the kind `point` holds the id of its
+//! unit of work under `unit_id`; the key `unit` of a figure always means the
+//! unit of measure.
+//!
+//! The runs a source of costs could give no cost for are printed in the
+//! header and in `input.unpriced_runs` only when there are some, so a result
+//! without them prints as before.
+//!
 //! Errors: a `*_json` function fails only when `serde_json` cannot write the
 //! document; the error is handed back as it is.
 
@@ -34,14 +58,16 @@ use serde::Serialize;
 
 use super::time;
 use crate::app::usecase::{
-    ChartReport, CompareKind, CompareReport, CompareRow, InputSummary, Report,
+    AnalysisReport, AnalysisRow, ChartReport, CompareKind, CompareReport, CompareRow, InputSummary,
+    Report,
 };
+use crate::domain::analysis::{Evidence, Finding, Labelled, Method, Quantity, Unit};
 use crate::domain::chart::{
     Chart, CusumDesign, RateChart, RateRule, RateState, SignalPoint, ValueChart, ValueRule,
     ValueState, XmrLimits,
 };
 use crate::domain::compare::{Difference, ExperimentState, Outcome};
-use crate::domain::definitions::Drawn;
+use crate::domain::definitions::{Drawn, Target};
 use crate::domain::estimate::{Interval, RateEstimate, Standing};
 use crate::domain::metric::{Counts, Figure, Measurement};
 
@@ -92,6 +118,12 @@ fn header(slice: &impl std::fmt::Display, input: &InputSummary) -> String {
         ));
     }
     text.push('\n');
+    for run in &input.unpriced {
+        text.push_str(&format!(
+            "no cost for the run {}: {}\n",
+            run.run, run.reason
+        ));
+    }
     text
 }
 
@@ -370,6 +402,183 @@ pub fn compare_text(report: &CompareReport) -> String {
     text
 }
 
+fn scalar_text(value: f64, unit: Unit) -> String {
+    match unit {
+        Unit::Proportion | Unit::Ratio | Unit::Number => format!("{value:.3}"),
+        Unit::Probability => format!("{value:.4}"),
+        Unit::Points => format!("{value:+.1}pt"),
+        Unit::Percent => format!("{value:+.1}%"),
+    }
+}
+
+/// A number as it is, for one that would print as another number it is not.
+fn exact_text(value: f64, unit: Unit) -> String {
+    match unit {
+        Unit::Proportion | Unit::Ratio | Unit::Number | Unit::Probability => format!("{value}"),
+        Unit::Points => format!("{value:+}pt"),
+        Unit::Percent => format!("{value:+}%"),
+    }
+}
+
+fn level_text(level: f64) -> String {
+    let percent = level * 100.0;
+    if (percent - percent.round()).abs() < 1e-9 {
+        format!("{percent:.0}%")
+    } else {
+        format!("{percent:.1}%")
+    }
+}
+
+/// For each figure of a list, whether it is printed exactly: a number that
+/// would print as another number of the same unit in the list and is not
+/// equal to it.
+fn printed_exactly(figures: &[Labelled]) -> Vec<bool> {
+    let shown: Vec<Option<(Unit, String, f64)>> = figures
+        .iter()
+        .map(|figure| match figure.quantity {
+            Quantity::Scalar { value, unit } => Some((unit, scalar_text(value, unit), value)),
+            _ => None,
+        })
+        .collect();
+    shown
+        .iter()
+        .map(|one| match one {
+            Some((unit, text, value)) => {
+                shown
+                    .iter()
+                    .flatten()
+                    .any(|(other_unit, other_text, other)| {
+                        other_unit == unit && other_text == text && other != value
+                    })
+            }
+            None => false,
+        })
+        .collect()
+}
+
+fn quantity_text(quantity: &Quantity, exactly: bool) -> String {
+    match quantity {
+        Quantity::Count(count) => count.to_string(),
+        Quantity::Fraction { part, whole } => format!("{part}/{whole}"),
+        Quantity::Scalar { value, unit } if exactly => exact_text(*value, *unit),
+        Quantity::Scalar { value, unit } => scalar_text(*value, *unit),
+        Quantity::Interval {
+            lower,
+            upper,
+            level,
+            unit,
+        } => format!(
+            "{} [{}, {}]",
+            level_text(*level),
+            scalar_text(*lower, *unit),
+            scalar_text(*upper, *unit)
+        ),
+        Quantity::Point { number, unit, at } => format!(
+            "point {number} looked at (unit {unit}, {})",
+            time::format(*at)
+        ),
+        Quantity::Text(text) => text.clone(),
+        Quantity::Missing(why) => format!("- ({why})"),
+    }
+}
+
+fn figures_text(figures: &[Labelled], indent: &str) -> String {
+    let mut text = String::new();
+    for (figure, exactly) in figures.iter().zip(printed_exactly(figures)) {
+        text.push_str(&format!(
+            "{indent}{}: {}\n",
+            figure.label,
+            quantity_text(&figure.quantity, exactly)
+        ));
+    }
+    text
+}
+
+fn finding_state_text(finding: &Finding) -> Option<String> {
+    match (finding.evidence(), finding.conclusion()) {
+        (Evidence::Unavailable(why), _) => Some(why.clone()),
+        (Evidence::TooFew { have, need }, _) => Some(format!(
+            "too few: {have} of the {need} needed; no conclusion"
+        )),
+        (Evidence::Enough, Some(conclusion)) => {
+            Some(format!("{} ({})", conclusion.words, conclusion.code))
+        }
+        (Evidence::Enough, None) => None,
+    }
+}
+
+fn analysis_row_text(row: &AnalysisRow) -> String {
+    let finding = &row.finding;
+    let mut title = format!("{} {}", row.key, finding.method());
+    match &row.target {
+        Target::Experiment(name) => title.push_str(&format!(" (experiment {name})")),
+        Target::Metric(_) => {}
+    }
+    if let Some(groups) = &row.groups {
+        let how = if groups.assigned {
+            "groups assigned by the experiment"
+        } else {
+            "groups split after the fact"
+        };
+        title.push_str(&format!(
+            ", by {}: {} against {} ({how})",
+            groups.split.condition, groups.split.other, groups.split.reference
+        ));
+    }
+    let mut text = match finding_state_text(finding) {
+        Some(state) => format!("{title}: {state}\n"),
+        None => format!("{title}\n"),
+    };
+    text.push_str(&figures_text(finding.figures(), "    "));
+    for part in finding.parts() {
+        text.push_str(&format!("    {}:\n", part.heading));
+        text.push_str(&figures_text(&part.figures, "        "));
+    }
+    for note in finding.notes() {
+        text.push_str(&format!("    note: {note}\n"));
+    }
+    text.push_str(&format!("    ({})\n", counts_text(row.counts)));
+    text
+}
+
+/// An analysis report as text: for each analysis, its series and method,
+/// the conclusion or why there is none, the figures, the parts and the notes.
+#[must_use]
+pub fn analysis_text(report: &AnalysisReport) -> String {
+    let mut text = header(&report.slice, &report.input);
+    if report.rows.is_empty() {
+        text.push_str("no analysis is defined\n");
+    }
+    for row in &report.rows {
+        text.push_str(&analysis_row_text(row));
+    }
+    text
+}
+
+/// The methods an analysis can name, one a line: the name, what it reads and
+/// what it answers.
+#[must_use]
+pub fn methods_text(methods: &[Method]) -> String {
+    let shapes: Vec<String> = methods
+        .iter()
+        .map(|method| method.shape.to_string())
+        .collect();
+    let name_width = methods
+        .iter()
+        .map(|method| method.name.len())
+        .max()
+        .unwrap_or(0);
+    let shape_width = shapes.iter().map(String::len).max().unwrap_or(0);
+    let mut text = String::new();
+    for (method, shape) in methods.iter().zip(&shapes) {
+        text.push_str(&format!(
+            "{:<name_width$}  {:<shape_width$}  {}\n",
+            method.name, shape, method.summary
+        ));
+    }
+    text
+}
+
 // The JSON form. Every type below is private: it exists to be serialised,
 // and a mapper function fills it from a result value.
 
@@ -387,6 +596,14 @@ struct InputDto<'a> {
     lines_read: usize,
     unread: Vec<UnreadDto<'a>>,
     unattributed_costs: Vec<UnattributedDto<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    unpriced_runs: Vec<UnpricedDto<'a>>,
+}
+
+#[derive(Serialize)]
+struct UnpricedDto<'a> {
+    run: &'a str,
+    reason: &'a str,
 }
 
 #[derive(Serialize)]
@@ -659,6 +876,14 @@ fn input_dto(input: &InputSummary) -> InputDto<'_> {
                 amount: cost.amount.get(),
             })
             .collect(),
+        unpriced_runs: input
+            .unpriced
+            .iter()
+            .map(|run| UnpricedDto {
+                run: run.run.as_str(),
+                reason: &run.reason,
+            })
+            .collect(),
     }
 }
 
@@ -916,6 +1141,222 @@ pub fn compare_json(report: &CompareReport) -> Result<String, serde_json::Error>
     document("compare", &report.slice, &report.input, rows)
 }
 
+#[derive(Serialize)]
+struct AnalysisRowDto<'a> {
+    target: TargetDto<'a>,
+    metric: &'a str,
+    version: u32,
+    groups: Option<AnalysisGroupsDto<'a>>,
+    counts: CountsDto,
+    method: &'static str,
+    evidence: EvidenceDto<'a>,
+    figures: Vec<LabelledDto<'a>>,
+    parts: Vec<PartDto<'a>>,
+    conclusion: Option<ConclusionDto<'a>>,
+    notes: Vec<&'a str>,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum TargetDto<'a> {
+    Metric { id: &'a str },
+    Experiment { name: &'a str },
+}
+
+#[derive(Serialize)]
+struct AnalysisGroupsDto<'a> {
+    condition: &'a str,
+    reference: &'a str,
+    other: &'a str,
+    assignment: AssignmentDto,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+enum EvidenceDto<'a> {
+    Enough,
+    TooFew { have: u64, need: u64 },
+    Unavailable { reason: &'a str },
+}
+
+#[derive(Serialize)]
+struct LabelledDto<'a> {
+    label: &'a str,
+    #[serde(flatten)]
+    quantity: QuantityDto<'a>,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum QuantityDto<'a> {
+    Count {
+        value: u64,
+    },
+    Fraction {
+        part: u64,
+        whole: u64,
+    },
+    Scalar {
+        value: f64,
+        unit: UnitDto,
+    },
+    Interval {
+        lower: f64,
+        upper: f64,
+        level: f64,
+        unit: UnitDto,
+    },
+    /// `unit_id` is the unit of work; the key `unit` means the unit of
+    /// measure everywhere in this document.
+    Point {
+        number: usize,
+        unit_id: &'a str,
+        at: String,
+    },
+    Text {
+        value: &'a str,
+    },
+    Missing {
+        reason: &'a str,
+    },
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+enum UnitDto {
+    Proportion,
+    Probability,
+    Number,
+    Points,
+    Percent,
+    Ratio,
+}
+
+#[derive(Serialize)]
+struct PartDto<'a> {
+    heading: &'a str,
+    figures: Vec<LabelledDto<'a>>,
+}
+
+#[derive(Serialize)]
+struct ConclusionDto<'a> {
+    code: &'static str,
+    words: &'a str,
+}
+
+fn unit_dto(unit: Unit) -> UnitDto {
+    match unit {
+        Unit::Proportion => UnitDto::Proportion,
+        Unit::Probability => UnitDto::Probability,
+        Unit::Number => UnitDto::Number,
+        Unit::Points => UnitDto::Points,
+        Unit::Percent => UnitDto::Percent,
+        Unit::Ratio => UnitDto::Ratio,
+    }
+}
+
+fn quantity_dto(quantity: &Quantity) -> QuantityDto<'_> {
+    match quantity {
+        Quantity::Count(value) => QuantityDto::Count { value: *value },
+        Quantity::Fraction { part, whole } => QuantityDto::Fraction {
+            part: *part,
+            whole: *whole,
+        },
+        Quantity::Scalar { value, unit } => QuantityDto::Scalar {
+            value: *value,
+            unit: unit_dto(*unit),
+        },
+        Quantity::Interval {
+            lower,
+            upper,
+            level,
+            unit,
+        } => QuantityDto::Interval {
+            lower: *lower,
+            upper: *upper,
+            level: *level,
+            unit: unit_dto(*unit),
+        },
+        Quantity::Point { number, unit, at } => QuantityDto::Point {
+            number: *number,
+            unit_id: unit.as_str(),
+            at: time::format(*at),
+        },
+        Quantity::Text(value) => QuantityDto::Text { value },
+        Quantity::Missing(reason) => QuantityDto::Missing { reason },
+    }
+}
+
+fn labelled_dtos(figures: &[Labelled]) -> Vec<LabelledDto<'_>> {
+    figures
+        .iter()
+        .map(|figure| LabelledDto {
+            label: &figure.label,
+            quantity: quantity_dto(&figure.quantity),
+        })
+        .collect()
+}
+
+fn analysis_row_dto(row: &AnalysisRow) -> AnalysisRowDto<'_> {
+    let finding = &row.finding;
+    AnalysisRowDto {
+        target: match &row.target {
+            Target::Metric(id) => TargetDto::Metric { id: id.as_str() },
+            Target::Experiment(name) => TargetDto::Experiment {
+                name: name.as_str(),
+            },
+        },
+        metric: row.key.metric.as_str(),
+        version: row.key.version.get(),
+        groups: row.groups.as_ref().map(|groups| AnalysisGroupsDto {
+            condition: groups.split.condition.as_str(),
+            reference: &groups.split.reference,
+            other: &groups.split.other,
+            assignment: if groups.assigned {
+                AssignmentDto::Experiment
+            } else {
+                AssignmentDto::AfterTheFact
+            },
+        }),
+        counts: counts_dto(row.counts),
+        method: finding.method(),
+        evidence: match finding.evidence() {
+            Evidence::Enough => EvidenceDto::Enough,
+            Evidence::TooFew { have, need } => EvidenceDto::TooFew {
+                have: *have,
+                need: *need,
+            },
+            Evidence::Unavailable(reason) => EvidenceDto::Unavailable { reason },
+        },
+        figures: labelled_dtos(finding.figures()),
+        parts: finding
+            .parts()
+            .iter()
+            .map(|part| PartDto {
+                heading: &part.heading,
+                figures: labelled_dtos(&part.figures),
+            })
+            .collect(),
+        conclusion: finding.conclusion().map(|conclusion| ConclusionDto {
+            code: conclusion.code,
+            words: &conclusion.words,
+        }),
+        notes: finding.notes().iter().map(String::as_str).collect(),
+    }
+}
+
+/// An analysis report as one JSON document, in the same envelope as the
+/// other commands (`v`, `command`, `slice`, `input`, `rows`). Each row says
+/// which method gave it.
+///
+/// # Errors
+///
+/// `serde_json` could not write the document.
+pub fn analysis_json(report: &AnalysisReport) -> Result<String, serde_json::Error> {
+    let rows: Vec<AnalysisRowDto<'_>> = report.rows.iter().map(analysis_row_dto).collect();
+    document("analyse", &report.slice, &report.input, rows)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -980,5 +1421,98 @@ mod tests {
         assert!(compare_text(&compared).contains("no experiment is defined"));
         let json: Value = serde_json::from_str(&compare_json(&compared).unwrap()).unwrap();
         assert_eq!(json["rows"], json!([]));
+        // No run without a cost: the key is left out, as before.
+        assert!(json["input"].get("unpriced_runs").is_none());
+    }
+
+    #[test]
+    fn an_analysis_is_printed_from_its_finding_alone() {
+        let input = input();
+        let definitions = Definitions::defaults_for(&input.records);
+        let report = usecase::analyse_one(
+            &input,
+            &definitions,
+            &Slice::whole(),
+            "wilson",
+            std::collections::BTreeMap::new(),
+            &crate::domain::metric::MetricId::new("review").unwrap(),
+            None,
+        )
+        .unwrap();
+        let text = analysis_text(&report);
+        assert!(
+            text.contains(
+                "review v1 wilson: cannot tell: the interval holds the baseline (cannot_tell)"
+            ),
+            "{text}"
+        );
+        assert!(text.contains("    good: 1/2\n"), "{text}");
+        assert!(text.contains("    rate: 0.500\n"), "{text}");
+        assert!(text.contains("    interval: 95% ["), "{text}");
+        let json: Value = serde_json::from_str(&analysis_json(&report).unwrap()).unwrap();
+        assert_eq!(json["v"], 1);
+        assert_eq!(json["command"], "analyse");
+        let row = &json["rows"][0];
+        assert_eq!(row["method"], "wilson");
+        assert_eq!(row["target"], json!({"kind": "metric", "id": "review"}));
+        assert_eq!(row["evidence"]["state"], "enough");
+        assert_eq!(
+            row["figures"][0],
+            json!({"label": "good", "kind": "fraction", "part": 1, "whole": 2})
+        );
+        assert_eq!(row["figures"][1]["unit"], "proportion");
+        assert_eq!(row["conclusion"]["code"], "cannot_tell");
+    }
+
+    #[test]
+    fn numbers_that_would_print_alike_and_differ_are_printed_exactly() {
+        let figures = [
+            Labelled {
+                label: "median".to_owned(),
+                quantity: Quantity::scalar(2.5004, Unit::Number),
+            },
+            Labelled {
+                label: "limit".to_owned(),
+                quantity: Quantity::scalar(2.5, Unit::Number),
+            },
+            Labelled {
+                label: "change".to_owned(),
+                quantity: Quantity::scalar(2.04, Unit::Points),
+            },
+        ];
+        let text = figures_text(&figures, "");
+        assert_eq!(text, "median: 2.5004\nlimit: 2.5\nchange: +2.0pt\n");
+        assert_eq!(
+            quantity_text(&Quantity::interval95(-1.24, 3.0, Unit::Percent), false),
+            "95% [-1.2%, +3.0%]"
+        );
+    }
+
+    #[test]
+    fn a_run_without_a_cost_is_printed_with_why() {
+        let mut input = input();
+        input.summary.unpriced.push(crate::app::ports::Unpriced {
+            run: crate::domain::fact::RunKey::new("r2").unwrap(),
+            reason: "the price table holds no price for the model m".to_owned(),
+        });
+        let definitions = Definitions::defaults_for(&input.records);
+        let report = usecase::report(&input, &definitions, &Slice::whole());
+        assert!(
+            report_text(&report).contains("no cost for the run r2: the price table holds no price"),
+            "{}",
+            report_text(&report)
+        );
+        let json: Value = serde_json::from_str(&report_json(&report).unwrap()).unwrap();
+        assert_eq!(json["input"]["unpriced_runs"][0]["run"], "r2");
+    }
+
+    #[test]
+    fn the_methods_are_listed_with_their_shape() {
+        let text = methods_text(crate::domain::analysis::METHODS);
+        assert!(
+            text.lines()
+                .any(|line| line.starts_with("wilson ") && line.contains("a rate metric"))
+        );
+        assert!(text.lines().any(|line| line.starts_with("by-factor ")));
     }
 }

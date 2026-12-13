@@ -17,7 +17,8 @@
 //! id = "cost"
 //! version = 1
 //! kind = "value"
-//! of = "cost"              # "cost" or "duration"
+//! of = "cost"              # "cost", "duration", or the name of a value of the
+//!                          # trials ("queue_wait")
 //!
 //! [[chart]]
 //! metric = "review-pass"
@@ -43,6 +44,45 @@
 //!                              # the groups is shown beside the difference
 //! ```
 //!
+//! # Analyses
+//!
+//! An `[[analysis]]` names its target, `metric = "<id>"` or
+//! `experiment = "<name>"` (exactly one), and its `method`. Every other key is
+//! a parameter of the method: the methods and their keys are in
+//! [`analysis::METHODS`](crate::domain::analysis::METHODS) and in the doc of
+//! each method's module (`runchart methods` lists them). A number, text,
+//! `true`/`false`, a list and a table are parameters; a date or a time is
+//! refused (write a moment as text). One example of each shape:
+//!
+//! ```toml
+//! [[analysis]]                 # a rate: a series of verdicts
+//! metric = "review-pass"
+//! method = "window-rule"
+//! n = 10
+//! rule = "none-bad"
+//!
+//! [[analysis]]                 # a value: a series of values
+//! metric = "cost"
+//! method = "value-window-rule"
+//! n = 10
+//! limit = 0.5
+//!
+//! [[analysis]]                 # two groups: the groups of an experiment
+//! experiment = "new-prompt"
+//! method = "newcombe"
+//!
+//! [[analysis]]                 # factors: the units of a rate with their factors
+//! metric = "review-pass"
+//! method = "by-factor"
+//! keys = ["model"]
+//! split = ["cost"]
+//! ```
+//!
+//! The analyses were added to version 1 as an optional table: a file without
+//! them reads as before, and a value metric may name any value.
+//!
+//! # Charts
+//!
 //! The method of a chart is read from the chart's own keys, and from nothing
 //! else: with `p1` it is the Bernoulli CUSUM, with none of `p0`, `p1` and
 //! `arl0` it is XmR, and `p0` or `arl0` without `p1` is refused. Whether that
@@ -56,12 +96,14 @@
 //! - a metric without a version is refused;
 //! - a key the form does not have is refused, and the error names it;
 //! - a `baseline` on a value metric is refused;
+//! - an analysis that names an unknown method, or gives a method a key it
+//!   does not read, is refused with the name;
 //! - the definitions are checked against each other by
 //!   [`Definitions::new`] before they are handed over.
 //!
 //! Errors are [`SourceError::Invalid`], with the reason: the TOML parser's
-//! message (with the line), the metric, chart or experiment and what is wrong
-//! with it, or the check of [`Definitions::new`]. Fix the file.
+//! message (with the line), the metric, chart, experiment or analysis and
+//! what is wrong with it, or the check of [`Definitions::new`]. Fix the file.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -70,9 +112,12 @@ use serde::Deserialize;
 
 use super::time;
 use crate::app::ports::{DefinitionSource, SourceError};
-use crate::domain::chart::{CusumSpec, ReferencePeriod, ReferenceRate};
+use crate::domain::analysis::Param;
+use crate::domain::chart::{CusumSpec, ReferencePeriod};
 use crate::domain::compare::{Experiment, ExperimentName};
-use crate::domain::definitions::{ChartDefinition, ChartMethod, Definitions};
+use crate::domain::definitions::{
+    AnalysisDefinition, ChartDefinition, ChartMethod, Definitions, Target,
+};
 use crate::domain::estimate::Baseline;
 use crate::domain::fact::{Cell, ConditionKey, Lens, Rate};
 use crate::domain::metric::{Metric, MetricId, MetricKind, ValueOf, Version, Which};
@@ -80,10 +125,6 @@ use crate::domain::slice::Slice;
 
 /// The version of the form this adapter reads.
 pub const VERSION: u32 = 1;
-
-/// The average number of observations to a false signal used when a chart
-/// with `p1` does not give `arl0`.
-pub const DEFAULT_ARL0: f64 = 370.0;
 
 /// A definitions file of version 1.
 #[derive(Debug, Clone)]
@@ -119,6 +160,8 @@ struct FileDto {
     chart: Vec<ChartDto>,
     #[serde(default)]
     experiment: Vec<ExperimentDto>,
+    #[serde(default)]
+    analysis: Vec<toml::Table>,
 }
 
 #[derive(Deserialize)]
@@ -185,7 +228,92 @@ fn parse(text: &str) -> Result<Definitions, String> {
         .into_iter()
         .map(experiment)
         .collect::<Result<Vec<_>, _>>()?;
-    Definitions::new(metrics, charts, experiments).map_err(|error| error.to_string())
+    let analyses = file
+        .analysis
+        .into_iter()
+        .enumerate()
+        .map(|(index, table)| analysis(index + 1, table))
+        .collect::<Result<Vec<_>, _>>()?;
+    Definitions::new(metrics, charts, experiments, analyses).map_err(|error| error.to_string())
+}
+
+/// Takes a key of text out of an analysis table.
+fn take_text(table: &mut toml::Table, key: &str) -> Result<Option<String>, String> {
+    match table.remove(key) {
+        None => Ok(None),
+        Some(toml::Value::String(text)) => Ok(Some(text)),
+        Some(_) => Err(format!("{key:?} is text")),
+    }
+}
+
+/// A TOML value as a parameter of a method. `key` names where it is, for
+/// the error.
+fn param(key: &str, value: toml::Value) -> Result<Param, String> {
+    Ok(match value {
+        toml::Value::String(text) => Param::Text(text),
+        toml::Value::Integer(number) => {
+            // 2^53: every whole number up to it is held exactly as a number.
+            const MOST: u64 = 1 << 53;
+            if number.unsigned_abs() > MOST {
+                return Err(format!(
+                    "{key:?} holds the whole number {number}, which is too large to be held exactly; the largest is 2^53 ({MOST})"
+                ));
+            }
+            Param::Number(number as f64)
+        }
+        toml::Value::Float(number) => Param::Number(number),
+        toml::Value::Boolean(flag) => Param::Flag(flag),
+        toml::Value::Datetime(_) => {
+            return Err(format!(
+                "{key:?} holds a date or a time, which is not a parameter; write a moment as text"
+            ));
+        }
+        toml::Value::Array(items) => Param::List(
+            items
+                .into_iter()
+                .map(|item| param(key, item))
+                .collect::<Result<_, _>>()?,
+        ),
+        toml::Value::Table(table) => Param::Table(
+            table
+                .into_iter()
+                .map(|(inner, item)| {
+                    let at = format!("{key}.{inner}");
+                    param(&at, item).map(|item| (inner, item))
+                })
+                .collect::<Result<_, _>>()?,
+        ),
+    })
+}
+
+/// An `[[analysis]]` table, the `number`th of the file.
+fn analysis(number: usize, mut table: toml::Table) -> Result<AnalysisDefinition, String> {
+    let named = |problem: String| format!("analysis {number}: {problem}");
+    let metric = take_text(&mut table, "metric").map_err(named)?;
+    let experiment = take_text(&mut table, "experiment").map_err(named)?;
+    let method = take_text(&mut table, "method")
+        .map_err(named)?
+        .ok_or_else(|| named("no \"method\"".to_owned()))?;
+    let named = |problem: String| format!("analysis {number} ({method}): {problem}");
+    let target = match (metric, experiment) {
+        (Some(metric), None) => {
+            Target::Metric(MetricId::new(metric).map_err(|e| named(e.to_string()))?)
+        }
+        (None, Some(experiment)) => {
+            Target::Experiment(ExperimentName::new(experiment).map_err(|e| named(e.to_string()))?)
+        }
+        _ => {
+            return Err(named(
+                "an analysis takes one of \"metric\" and \"experiment\"".to_owned(),
+            ));
+        }
+    };
+    let given = table
+        .into_iter()
+        .map(|(key, value)| param(&key, value).map(|value| (key, value)))
+        .collect::<Result<BTreeMap<_, _>, _>>()
+        .map_err(named)?;
+    AnalysisDefinition::new(target, method.as_str(), given).map_err(|e| named(e.to_string()))
 }
 
 fn metric(dto: MetricDto) -> Result<Metric, String> {
@@ -224,15 +352,11 @@ fn metric(dto: MetricDto) -> Result<Metric, String> {
         },
         ("value", None, Some(of)) if dto.standing.is_none() && dto.baseline.is_none() => {
             MetricKind::Value {
-                of: match of.as_str() {
-                    "cost" => ValueOf::Cost,
-                    "duration" => ValueOf::Duration,
-                    other => {
-                        return Err(named(format!(
-                            "\"of\" is \"cost\" or \"duration\", not {other:?}"
-                        )));
-                    }
-                },
+                of: ValueOf::from_name(of).map_err(|e| {
+                    named(format!(
+                        "\"of\" is \"cost\", \"duration\" or a value name: {e}"
+                    ))
+                })?,
             }
         }
         ("rate", _, _) => return Err(named("a rate takes \"lens\" and no \"of\"".to_owned())),
@@ -279,11 +403,8 @@ fn chart(dto: ChartDto) -> Result<ChartDefinition, String> {
         }
         (p0, Some(p1), arl0) => {
             let rate = |value: f64| Rate::new(value).map_err(|e| named(e.to_string()));
-            let p0 = match p0 {
-                Some(value) => ReferenceRate::Declared(rate(value)?),
-                None => ReferenceRate::FromReference,
-            };
-            let spec = CusumSpec::new(p0, rate(p1)?, arl0.unwrap_or(DEFAULT_ARL0))
+            let p0 = p0.map(&rate).transpose()?;
+            let spec = CusumSpec::from_definition(p0, rate(p1)?, arl0)
                 .map_err(|e| named(e.to_string()))?;
             ChartMethod::BernoulliCusum(spec)
         }
@@ -417,6 +538,127 @@ cost = "cost"
             ),
         ] {
             let error = parse(text).unwrap_err();
+            assert!(error.contains(part), "{text:?} gave {error:?}");
+        }
+    }
+
+    const ANALYSES: &str = r#"
+v = 1
+
+[[metric]]
+id = "pass"
+version = 1
+kind = "rate"
+lens = "review"
+
+[[metric]]
+id = "wait"
+version = 1
+kind = "value"
+of = "queue_wait"
+
+[[experiment]]
+name = "new-prompt"
+condition = "group"
+reference = "control"
+other = "treatment"
+metric = "pass"
+needed = 10
+
+[[analysis]]
+metric = "pass"
+method = "window-rule"
+n = 5
+rule = "none-bad"
+
+[[analysis]]
+metric = "wait"
+method = "value-window-rule"
+limit = 3
+
+[[analysis]]
+experiment = "new-prompt"
+method = "newcombe"
+
+[[analysis]]
+metric = "pass"
+method = "by-factor"
+keys = ["model"]
+split = ["cost"]
+
+[[analysis]]
+metric = "pass"
+method = "cusum"
+p1 = 0.4
+reference = { first = 20 }
+"#;
+
+    #[test]
+    fn analyses_and_a_named_value_are_read() {
+        let definitions = parse(ANALYSES).unwrap();
+        assert!(matches!(
+            &definitions.metrics()[1].kind,
+            MetricKind::Value { of: ValueOf::Named(name) } if name.as_str() == "queue_wait"
+        ));
+        let methods: Vec<&str> = definitions
+            .analyses()
+            .iter()
+            .map(AnalysisDefinition::method)
+            .collect();
+        assert_eq!(
+            methods,
+            [
+                "window-rule",
+                "value-window-rule",
+                "newcombe",
+                "by-factor",
+                "cusum"
+            ]
+        );
+        let first = &definitions.analyses()[0];
+        assert_eq!(first.given().get("n"), Some(&Param::Number(5.0)));
+        assert!(matches!(
+            definitions.analyses()[2].target(),
+            Target::Experiment(name) if name.as_str() == "new-prompt"
+        ));
+    }
+
+    #[test]
+    fn an_analysis_not_of_the_form_is_refused_with_its_name() {
+        let head = "v = 1\n[[metric]]\nid = \"pass\"\nversion = 1\nkind = \"rate\"\nlens = \"l\"\n";
+        for (analysis, part) in [
+            (
+                "[[analysis]]\nmetric = \"pass\"\nmethod = \"no-such\"",
+                "no method named \"no-such\"",
+            ),
+            (
+                "[[analysis]]\nmetric = \"pass\"\nmethod = \"wilson\"\ntypo = 1",
+                "\"typo\"",
+            ),
+            ("[[analysis]]\nmetric = \"pass\"", "no \"method\""),
+            (
+                "[[analysis]]\nmethod = \"wilson\"",
+                "one of \"metric\" and \"experiment\"",
+            ),
+            (
+                "[[analysis]]\nmetric = \"pass\"\nmethod = \"window-rule\"\nn = 1979-05-27",
+                "date or a time",
+            ),
+            (
+                "[[analysis]]\nmetric = \"pass\"\nmethod = \"window-rule\"\nn = 9007199254740993",
+                "\"n\" holds the whole number 9007199254740993, which is too large",
+            ),
+            (
+                "[[analysis]]\nmetric = \"missing\"\nmethod = \"wilson\"",
+                "missing",
+            ),
+            (
+                "[[analysis]]\nmetric = \"pass\"\nmethod = \"summary\"",
+                "reads a value metric",
+            ),
+        ] {
+            let text = format!("{head}{analysis}");
+            let error = parse(&text).unwrap_err();
             assert!(error.contains(part), "{text:?} gave {error:?}");
         }
     }

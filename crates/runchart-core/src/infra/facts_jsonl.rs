@@ -18,11 +18,27 @@
 //!
 //! (Each record is one line in the file; the trial is wrapped here to fit.)
 //!
-//! - `run`, `conditions`, `cost` and `duration` may be left out of a trial.
-//!   A value left out is absent with the reason "not recorded"; a value that
-//!   could not be measured is written `{"absent":"<why>"}`. Neither is 0.
+//! A trial may carry other measured values by name, and a bad verdict its
+//! reason:
+//!
+//! ```text
+//! {"v":1,"kind":"trial", ..., "values":{"queue_wait":12.5,"brief_size":{"absent":"not kept"}}}
+//! {"v":1,"kind":"judgement", ..., "verdict":"bad","reason":"spec"}
+//! ```
+//!
+//! - `run`, `conditions`, `cost`, `duration` and `values` may be left out of
+//!   a trial. A value left out is absent with the reason "not recorded"; a
+//!   value that could not be measured is written `{"absent":"<why>"}`.
+//!   Neither is 0.
+//! - Each entry of `values` is a number at or above 0 or `{"absent":"<why>"}`;
+//!   its name is a value name, and not `cost` or `duration`, which are keys of
+//!   their own. A name a trial does not carry is not measured for it.
+//! - `reason` may be given on a judgement with the verdict `"bad"` only.
 //! - `duration` is in seconds; `at` is RFC 3339.
 //! - `verdict` is `"good"` or `"bad"`.
+//!
+//! `values` and `reason` were added to version 1 as optional keys: a file
+//! without them reads as before.
 //!
 //! ```text
 //! file ──► line ──► JSON ──► version and kind ──► DTO ──► trial / judgement
@@ -36,6 +52,8 @@
 //!   and the reason, and the others are still read;
 //! - a line of another version is reported as unread, not guessed at;
 //! - a key the form does not have makes its line unread;
+//! - an entry of `values` that is not a number or an absence, and a `reason`
+//!   on a good verdict, make their line unread with the reason;
 //! - an empty line is neither read nor unread.
 
 use std::collections::BTreeMap;
@@ -46,9 +64,10 @@ use serde::Deserialize;
 use super::time;
 use crate::app::ports::{FactSource, Facts, SourceError, Unread};
 use crate::domain::fact::{
-    AbsentReason, Amount, Cell, ConditionKey, Conditions, Judgement, Lens, Measure, RunKey,
-    Subject, Trial, TrialId, UnitId, Verdict,
+    AbsentReason, Amount, Cell, ConditionKey, Conditions, Judgement, Lens, Measure, Reason, RunKey,
+    Subject, Trial, TrialId, UnitId, ValueName, Verdict,
 };
+use crate::domain::metric::ValueOf;
 
 /// The version of the form this adapter reads.
 pub const VERSION: u64 = 1;
@@ -159,6 +178,8 @@ struct TrialDto {
     cost: Option<MeasureDto>,
     #[serde(default)]
     duration: Option<MeasureDto>,
+    #[serde(default)]
+    values: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -171,6 +192,8 @@ struct JudgementDto {
     trial: Option<String>,
     verdict: String,
     at: String,
+    #[serde(default)]
+    reason: Option<String>,
 }
 
 fn moment(text: &str) -> Result<crate::domain::fact::Timestamp, String> {
@@ -192,6 +215,27 @@ fn measure(dto: Option<MeasureDto>) -> Result<Measure<Amount>, String> {
     }
 }
 
+/// Reads one entry of `values`: a number, or `{"absent":"<why>"}`.
+fn named_value(
+    name: String,
+    value: serde_json::Value,
+) -> Result<(ValueName, Measure<Amount>), String> {
+    // The checks run in this order: a reserved name, the form, the name.
+    let value_name = match ValueOf::from_name(&name) {
+        Ok(ValueOf::Named(value_name)) => Ok(value_name),
+        Ok(ValueOf::Cost | ValueOf::Duration) => {
+            return Err(format!(
+                "\"values\" holds {name:?}, which is a key of the trial of its own"
+            ));
+        }
+        Err(error) => Err(error.to_string()),
+    };
+    let not_of_the_form = || format!("\"values\".{name:?} is a number or {{\"absent\":\"<why>\"}}");
+    let dto = serde_json::from_value::<MeasureDto>(value).map_err(|_| not_of_the_form())?;
+    let measure = measure(Some(dto)).map_err(|error| format!("\"values\".{name:?}: {error}"))?;
+    Ok((value_name?, measure))
+}
+
 impl TrialDto {
     fn into_trial(self) -> Result<Trial, String> {
         let text = |error: crate::domain::fact::TextError| error.to_string();
@@ -199,6 +243,11 @@ impl TrialDto {
         for (key, value) in self.conditions {
             conditions.insert(ConditionKey::new(key).map_err(text)?, value);
         }
+        let values = self
+            .values
+            .into_iter()
+            .map(|(name, value)| named_value(name, value))
+            .collect::<Result<BTreeMap<_, _>, _>>()?;
         Ok(Trial {
             id: TrialId::new(self.id).map_err(text)?,
             unit: UnitId::new(self.unit).map_err(text)?,
@@ -208,6 +257,7 @@ impl TrialDto {
             conditions,
             cost: measure(self.cost)?,
             duration: measure(self.duration)?,
+            values,
         })
     }
 }
@@ -228,11 +278,19 @@ impl JudgementDto {
             "bad" => Verdict::Bad,
             other => return Err(format!("\"verdict\" is \"good\" or \"bad\", not {other:?}")),
         };
+        let reason = match (self.reason, verdict) {
+            (None, _) => None,
+            (Some(reason), Verdict::Bad) => Some(Reason::new(reason).map_err(text)?),
+            (Some(_), Verdict::Good) => {
+                return Err("a \"reason\" is given with the verdict \"bad\" only".to_owned());
+            }
+        };
         Ok(Judgement {
             lens: Lens::new(self.lens).map_err(text)?,
             subject,
             verdict,
             at: moment(&self.at)?,
+            reason,
         })
     }
 }
@@ -298,6 +356,52 @@ mod tests {
                 .iter()
                 .all(|unread| unread.source == "records.jsonl")
         );
+    }
+
+    #[test]
+    fn named_values_and_the_reason_of_a_bad_verdict_are_read() {
+        let text = [
+            r#"{"v":1,"kind":"trial","id":"t1","unit":"u1","cell":"c","at":"2026-12-12T09:30:15Z","values":{"wait":12.5,"size":{"absent":"not kept"}}}"#,
+            r#"{"v":1,"kind":"judgement","lens":"review","unit":"u1","verdict":"bad","reason":"spec","at":"2026-12-12T10:02:00Z"}"#,
+        ]
+        .join("\n");
+        let facts = read(&text);
+        assert_eq!((facts.lines_read, facts.unread.len()), (2, 0));
+        let values = &facts.trials[0].values;
+        assert_eq!(
+            values.get(&ValueName::new("wait").unwrap()),
+            Some(&Measure::Present(Amount::new(12.5).unwrap()))
+        );
+        assert!(matches!(
+            values.get(&ValueName::new("size").unwrap()),
+            Some(Measure::Absent(why)) if why.as_str() == "not kept"
+        ));
+        assert_eq!(
+            facts.judgements[0].reason.as_ref().map(Reason::as_str),
+            Some("spec")
+        );
+        // A file without them reads as before.
+        let before = read(&format!("{TRIAL}\n{JUDGEMENT}"));
+        assert!(before.trials[0].values.is_empty());
+        assert_eq!(before.judgements[0].reason, None);
+    }
+
+    #[test]
+    fn a_bad_value_or_a_reason_on_a_good_verdict_is_unread_with_why() {
+        let text = [
+            r#"{"v":1,"kind":"trial","id":"t1","unit":"u1","cell":"c","at":"2026-12-12T09:30:15Z","values":{"wait":"long"}}"#,
+            r#"{"v":1,"kind":"trial","id":"t2","unit":"u1","cell":"c","at":"2026-12-12T09:30:15Z","values":{"wait":-1}}"#,
+            r#"{"v":1,"kind":"trial","id":"t3","unit":"u1","cell":"c","at":"2026-12-12T09:30:15Z","values":{"cost":1}}"#,
+            r#"{"v":1,"kind":"judgement","lens":"review","unit":"u1","verdict":"good","reason":"spec","at":"2026-12-12T10:02:00Z"}"#,
+        ]
+        .join("\n");
+        let facts = read(&text);
+        assert_eq!(facts.lines_read, 0);
+        let reasons: Vec<&str> = facts.unread.iter().map(|u| u.reason.as_str()).collect();
+        assert!(reasons[0].contains("\"wait\""), "{reasons:?}");
+        assert!(reasons[1].contains("\"wait\""), "{reasons:?}");
+        assert!(reasons[2].contains("\"cost\""), "{reasons:?}");
+        assert!(reasons[3].contains("reason"), "{reasons:?}");
     }
 
     #[test]

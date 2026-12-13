@@ -7,6 +7,10 @@
 //!   observation. Several trials may belong to one unit (a piece of work that
 //!   was run again).
 //!
+//! - A trial may carry named values besides its cost and its time (a wait in
+//!   a queue, the size of a brief), each measured or absent as they are.
+//! - A bad verdict may carry its [`Reason`], a short label.
+//!
 //! Invariants:
 //!
 //! - a value that could not be measured is [`Measure::Absent`] with a reason,
@@ -134,6 +138,16 @@ checked_text!(
     /// Why a value could not be measured.
     AbsentReason,
     "the reason a value is absent"
+);
+checked_text!(
+    /// The name of a measured value of a trial, such as `queue_wait`.
+    ValueName,
+    "a value name"
+);
+checked_text!(
+    /// Why a verdict is bad: a short label such as `spec` or `environment`.
+    Reason,
+    "the reason of a bad verdict"
 );
 
 /// A moment, in milliseconds since 1970-01-01T00:00:00Z. The domain never
@@ -264,6 +278,9 @@ pub struct Trial {
     pub cost: Measure<Amount>,
     /// How long it took, in seconds.
     pub duration: Measure<Amount>,
+    /// Its other measured values, by name. A name the trial does not carry
+    /// is not measured for it, the same as an absent value.
+    pub values: BTreeMap<ValueName, Measure<Amount>>,
 }
 
 /// The two results a judgement can have.
@@ -295,6 +312,9 @@ pub struct Judgement {
     pub verdict: Verdict,
     /// When.
     pub at: Timestamp,
+    /// Why the verdict is bad, when the judgement says. Only a bad verdict
+    /// has one.
+    pub reason: Option<Reason>,
 }
 
 /// Two trials of the records have the same id. Give each trial its own id.
@@ -372,16 +392,18 @@ pub(crate) mod tests {
             conditions: Conditions::new(),
             cost: Measure::Present(Amount::new(1.0).unwrap()),
             duration: Measure::Present(Amount::new(10.0).unwrap()),
+            values: BTreeMap::new(),
         }
     }
 
-    /// A judgement of a unit for tests.
+    /// A judgement of a unit for tests, with no reason.
     pub(crate) fn judgement(lens: &str, unit: &str, good: bool, at: i64) -> Judgement {
         Judgement {
             lens: Lens::new(lens).unwrap(),
             subject: Subject::Unit(UnitId::new(unit).unwrap()),
             verdict: if good { Verdict::Good } else { Verdict::Bad },
             at: Timestamp::from_millis(at),
+            reason: None,
         }
     }
 
