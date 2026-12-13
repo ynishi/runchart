@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797125106401,
+  "expires": null,
+  "frame": [],
+  "id": "01a26d00-eb26-743d-8fe4-f06735ef9838",
+  "kind": "decision",
+  "reason": "Read against the code of feat/analyses: the documents state the analyses as they are implemented, and `just check` passes on that tree.",
+  "revision": "47297daed37f6dedb5024a2142925869380a86d7",
+  "seen": "sha256:53450334db1d59c23dd44ee78c0e668c7cfb92750ad7f92d0c1538c52adb4ef4",
+  "seen_address": "13946eae764b06cd5b7bd6ba19e29afe3d43e42e",
+  "subject": "01a26cfe-7c80-73ff-9d32-6574e6da84e9",
+  "v": 1,
+  "verb": "approve"
+}

@@ -18,7 +18,8 @@
 //! # Glossary
 //!
 //! - **Trial**: one run of a piece of work, with its cell, its conditions,
-//!   its cost and its time.
+//!   its cost, its time and any other named values (a wait in a queue, the
+//!   size of a brief).
 //! - **Unit of work**: what is counted as one independent observation. A unit
 //!   may have several trials (work that was run again); a rate counts units.
 //! - **Cell**: the kind of work a trial did. A free label; the order in which
@@ -27,10 +28,11 @@
 //!   of an experiment.
 //! - **Lens**: who or what judges: a reviewer, a test run, a merge.
 //! - **Judgement**: the verdict (good or bad) of one lens on the output of a
-//!   unit or of a trial.
+//!   unit or of a trial; a bad verdict may carry its **reason**, a short
+//!   label.
 //! - **Metric**: a definition, with an id and a version, of what is measured:
 //!   a rate (the proportion of units a lens judged good) or a value (a cost,
-//!   a time).
+//!   a time, or any named value).
 //! - **Series**: a metric applied to the records: one point a unit, in order
 //!   of time, with the counts of what was counted and what was left out.
 //! - **Slice**: the whole, or the part of it with a given cell and conditions.
@@ -40,6 +42,9 @@
 //!   limits fixed from a declared reference period.
 //! - **Experiment**: a hypothesis declared before the work: two groups, a
 //!   metric, and the count each group needs before a verdict.
+//! - **Analysis**: a method of the registry run on a metric or an experiment;
+//!   it answers with a finding: whether the data was enough, labelled
+//!   figures, and a conclusion in words only when it was.
 //!
 //! # Example
 //!
@@ -89,11 +94,13 @@
 //! | the interval of a rate, the standing against a baseline | [`domain::estimate`] |
 //! | control charts and their methods | [`domain::chart`] |
 //! | comparing two groups, experiments | [`domain::compare`] |
+//! | analyses, their result form and the list of methods | [`domain::analysis`] |
 //! | what the user defines | [`domain::definitions`] |
 //! | the use cases and their ports | [`app::usecase`], [`app::ports`] |
 //! | the records file | [`infra::facts_jsonl`] |
 //! | the export of costs | [`infra::tokenprobe_export`] |
-//! | the definitions file | [`infra::definitions`] |
+//! | the cost from token usage and a price table | [`infra::usage_prices`] |
+//! | the definitions file, with `[[analysis]]` | [`infra::definitions`] |
 //! | text and JSON output | [`infra::view`] |
 //!
 //! # Layers
@@ -120,12 +127,19 @@
 //! runchart chart   <RECORDS>... [options]
 //! runchart compare <RECORDS>... [options] [--experiment <NAME>]
 //! runchart compare <RECORDS>... [options] --by <KEY> --reference <VALUE> --other <VALUE> --metric <ID> [--cost <ID>]
+//! runchart analyse <RECORDS>... [options]
+//! runchart analyse <RECORDS>... [options] --method <NAME> --metric <ID> [--param <KEY=VALUE>]...
+//!                                         [--by <KEY> --reference <VALUE> --other <VALUE>]
+//! runchart methods
 //!
 //! options:
 //!   --definitions <FILE>   the definitions file (TOML); without it, a rate for
-//!                          each lens in the records, and cost and duration
+//!                          each lens in the records, cost, duration, and a
+//!                          value for each named value in the records
 //!   --costs <FILE>         an export of costs, joined to trials by the run key
 //!   --cost-key <KEY>       the key of an export line that holds its cost
+//!   --usage <FILE>         a usage export (tokens by run and model), priced
+//!   --prices <FILE>        with this price table; both or neither, not with --costs
 //!   --cell <CELL>          only trials of this cell
 //!   --where <KEY=VALUE>    only trials with this condition (repeatable)
 //!   --json                 one JSON document instead of text
@@ -143,6 +157,31 @@
 //!   `--by`) names a value metric whose ratio of medians between the groups
 //!   is shown beside the difference. An experiment names its cost in the
 //!   definitions file instead ([`infra::definitions`]).
+//! - `analyse` runs the `[[analysis]]` tables of the definitions file, each a
+//!   method with its parameters on a metric or an experiment
+//!   ([`infra::definitions`] has the form, with one example of each input
+//!   shape). With `--method` and `--metric` it runs one method ad hoc instead;
+//!   `--param` gives its parameters (a number, `true`/`false`, or text; lists
+//!   and tables only through the definitions file), and a method that
+//!   compares two groups takes them with `--by`, `--reference` and
+//!   `--other`: such groups are split after the fact, and the finding says
+//!   that they say nothing about cause. Each analysis prints its method, its
+//!   figures, and a conclusion only when the data was enough.
+//! - `methods` lists every method: its name, the input it reads and what it
+//!   answers. The list is [`domain::analysis::METHODS`], and the keys of
+//!   each method are in the doc of its module.
+//!
+//! ```text
+//! $ runchart analyse records.jsonl --method window-rule --metric review --param n=10
+//! slice: whole
+//! input: 80 lines read, 0 unread
+//! review v1 window-rule: the rate of the latest 10 is at or above the baseline (within)
+//!     good: 9/10
+//!     rate: 0.900
+//!     interval: 95% [0.596, 0.982]
+//!     baseline: 0.800
+//!     (units 40: counted 40, no judgement 0, absent value 0)
+//! ```
 //!
 //! The result goes to the standard output as text, or with `--json` as one
 //! JSON document with a version ([`infra::view`]). Lines of the input that
@@ -182,6 +221,27 @@
 //!   because the statistic is discrete; the value reached is printed.
 //! - A chart reports its first signal only.
 //! - An experiment has two groups.
+//! - A breakdown by factor or by reason splits the units after the fact: a
+//!   difference between its rows says nothing about cause.
+//! - The parameters of an analysis hold no moment: the reference period of an
+//!   analysis is a count of points (`{ first = N }`), not a date.
+//! - A run that used a model the price table does not hold has no cost at
+//!   all, not the cost of its other models; it is listed with the model.
+//! - The JSON output of `analyse` is version 1, with rows of their own form;
+//!   the rows of `report`, `chart` and `compare` are unchanged.
+//! - `report`, `chart` and `compare` keep their version 1 rows and do not
+//!   name a method. Only the rows of `analyse` name one.
+//! - `report` does not show the bad units by reason. `analyse` shows them,
+//!   with the method `by-reason`.
+//! - `by-factor` splits each named value at its median. It does not split a
+//!   condition that holds numbers: a condition is read as text, one row a
+//!   value.
+//! - `utility` gives no conclusion for groups split after the fact. "Too
+//!   few" and "no value" are states of the evidence, not codes of a
+//!   conclusion.
+//! - The figures of the regression (`logit`) are checked by identities, such
+//!   as the odds ratio of a two by two table and the score equations at the
+//!   fit. They are not yet checked against another implementation.
 #![warn(missing_docs)]
 
 pub use runchart_core::*;

@@ -78,6 +78,16 @@ pub trait FactSource {
     fn facts(&self) -> Result<Facts, SourceError>;
 }
 
+/// A run a source of costs knows of and could not give a cost for, such as a
+/// run that used a model the price table does not hold.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unpriced {
+    /// The run.
+    pub run: RunKey,
+    /// Why it has no cost.
+    pub reason: String,
+}
+
 /// What a source of costs gave.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Costs {
@@ -87,6 +97,8 @@ pub struct Costs {
     pub lines_read: usize,
     /// The lines that were not read.
     pub unread: Vec<Unread>,
+    /// The runs that have no cost, each with why.
+    pub unpriced: Vec<Unpriced>,
 }
 
 /// Hands over what runs cost, as measured by another tool.

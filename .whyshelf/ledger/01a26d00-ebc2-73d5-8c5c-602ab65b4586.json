@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "ac8bf9d9e7813354e1ab79389892b580fe02a790",
+      "hash": "sha256:221d3b0ded4f49114e2f8e5c800e38c03ca9f06c00ea3f415c63b278cdf8e4e0",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/fact.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "c547f85cb14422b191222a556efd15f186a70446",
+      "hash": "sha256:7e0a58d98eaa0c680763baa62973050eb1e9a5f9f831c4d1a58510645cc827bf",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/facts_jsonl.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "578ae11e9985da757fd666e17b834e1d8573a1bc",
+      "hash": "sha256:9f13056dd77f71a11e35666fff443d3d5643bc096b1b8bff2042ac27448f1017",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/mod.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "7b1cdfa206ee33cc91c4aca18629debd4169d3ab",
+      "hash": "sha256:bd3744f4c248210de49fde409130ee5c7450c250cef77d3c979c5daff4759f68",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/time.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797125106571,
+  "expires": null,
+  "frame": [
+    {
+      "address": "e030abb13c28b7c57543722ce57500ba709343b7",
+      "hash": "sha256:0dfb80f9e7e45a6ae4b8e448e1a5c1e211e9bd015f9928495449e61dd6673491",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "2"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26c13-bb29-75c0-85fe-05b18a8debe1"
+    }
+  ],
+  "id": "01a26d00-ebc2-73d5-8c5c-602ab65b4586",
+  "kind": "decision",
+  "reason": "The files these verifications name changed for the analyses of feat/analyses; the tests they describe are unchanged in what they check and pass on that tree.",
+  "revision": "47297daed37f6dedb5024a2142925869380a86d7",
+  "seen": "sha256:facda35480172356644d80e5b2ba03f98f15c5106bfb95ade027c1e67a90698e",
+  "seen_address": "2242a4abbbd66f33e9200ef370ae6c6edadd3497",
+  "subject": "01a26c13-bb29-75c0-85fe-05b2bce331f8",
+  "v": 1,
+  "verb": "approve"
+}

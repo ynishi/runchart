@@ -44,9 +44,9 @@ use super::metric::{MetricId, Series, SeriesKey};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DifferentDefinitions {
     /// What the reference series is of.
-    pub reference: SeriesKey,
+    pub reference: Box<SeriesKey>,
     /// What the other series is of.
-    pub other: SeriesKey,
+    pub other: Box<SeriesKey>,
 }
 
 impl fmt::Display for DifferentDefinitions {
@@ -95,8 +95,8 @@ impl Comparison {
     ) -> Result<Self, DifferentDefinitions> {
         if reference.key() != other.key() {
             return Err(DifferentDefinitions {
-                reference: reference.key().clone(),
-                other: other.key().clone(),
+                reference: Box::new(reference.key().clone()),
+                other: Box::new(other.key().clone()),
             });
         }
         let reference_estimate = RateEstimate::of(reference);

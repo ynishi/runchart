@@ -151,23 +151,31 @@ pub struct ValueSummary {
     pub max: Option<f64>,
 }
 
+/// The median of values: the one in the middle, or the mean of the two in the
+/// middle of an even count. `None` when there is no value.
+#[must_use]
+pub fn median(values: &[f64]) -> Option<f64> {
+    let mut sorted = values.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    match sorted.len() {
+        0 => None,
+        len if len % 2 == 1 => sorted.get(len / 2).copied(),
+        len => match (sorted.get(len / 2 - 1), sorted.get(len / 2)) {
+            (Some(low), Some(high)) => Some((low + high) / 2.0),
+            _ => None,
+        },
+    }
+}
+
 impl ValueSummary {
     /// The summary of a series of a value.
     #[must_use]
     pub fn of(series: &Series<Amount>) -> Self {
         let mut values: Vec<f64> = series.points().iter().map(|p| p.value.get()).collect();
         values.sort_by(f64::total_cmp);
-        let median = match values.len() {
-            0 => None,
-            len if len % 2 == 1 => values.get(len / 2).copied(),
-            len => match (values.get(len / 2 - 1), values.get(len / 2)) {
-                (Some(low), Some(high)) => Some((low + high) / 2.0),
-                _ => None,
-            },
-        };
         Self {
             count: values.len() as u64,
-            median,
+            median: median(&values),
             max: values.last().copied(),
         }
     }
@@ -248,5 +256,12 @@ mod tests {
         assert_eq!(even.median, Some(2.5));
         let empty = ValueSummary::of(&cost_series(&[]));
         assert_eq!((empty.count, empty.median, empty.max), (0, None, None));
+    }
+
+    #[test]
+    fn the_median_of_an_even_count_is_the_mean_of_the_two_in_the_middle() {
+        assert_eq!(median(&[4.0, 1.0, 3.0, 2.0]), Some(2.5));
+        assert_eq!(median(&[5.0]), Some(5.0));
+        assert_eq!(median(&[]), None);
     }
 }

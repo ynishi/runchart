@@ -8,6 +8,7 @@
 //! ```text
 //! records file (JSON Lines, v1) ──► facts_jsonl ───────► FactSource
 //! export of costs (JSON Lines) ───► tokenprobe_export ─► CostSource
+//! usage export + price table ─────► usage_prices ──────► CostSource
 //! definitions file (TOML, v1) ────► definitions ───────► DefinitionSource
 //!
 //! a result value of a use case ───► view ──► text, or one JSON document
@@ -24,6 +25,7 @@ pub mod definitions;
 pub mod facts_jsonl;
 pub mod time;
 pub mod tokenprobe_export;
+pub mod usage_prices;
 pub mod view;
 
 use std::path::Path;

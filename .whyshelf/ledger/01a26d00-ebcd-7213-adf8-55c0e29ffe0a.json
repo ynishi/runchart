@@ -1,0 +1,51 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "339f9dc0244d7913223e4b0181c0d46440ebc97c",
+      "hash": "sha256:3d1fcc3b0c5eedacbdc65e55226655c85c1a48c09f99fdd8d4dbebb0f792f0a3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "d897d19e8db4b59c79017df0e270945d8e1e0ab2",
+      "hash": "sha256:16777c5bdac1636a5d659cfcac5f5c3d89025d61b0393d0f2b7485ccfce2b37a",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797125106571,
+  "expires": null,
+  "frame": [
+    {
+      "address": "0be1871859dca4ebe0371743d44d1f2ef30a0d5e",
+      "hash": "sha256:eec5f2533fd9eeee77029efd3c5fabd75d8d74bf37697355b294716179fb81b6",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "4"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26c13-bb29-75c0-85fe-05b987e22838"
+    }
+  ],
+  "id": "01a26d00-ebcd-7213-adf8-55c0e29ffe0a",
+  "kind": "decision",
+  "reason": "The files these verifications name changed for the analyses of feat/analyses; the tests they describe are unchanged in what they check and pass on that tree.",
+  "revision": "47297daed37f6dedb5024a2142925869380a86d7",
+  "seen": "sha256:0a7546d445ed39ba6166654afc995169126db8af6b12d4f0c6038be157aaaf6b",
+  "seen_address": "399ed8b02fe3e502d88a4f03821dc18d67470312",
+  "subject": "01a26c13-bb29-75c0-85fe-05baa07db621",
+  "v": 1,
+  "verb": "approve"
+}

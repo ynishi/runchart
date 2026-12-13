@@ -8,7 +8,14 @@
 //!                                                        ▼
 //!                                  series: one point a unit, in order of time,
 //!                                          with the counts it rests on
+//!
+//! rate metric ──(factor_units)──► one FactorUnit a counted unit: its verdict
+//!                                 and reason, the conditions of its latest
+//!                                 trial, and the sums of its values
 //! ```
+//!
+//! A value metric reads the cost, the time, or any named value of a trial
+//! ([`ValueOf`]); all three are summed over the unit's trials the same way.
 //!
 //! Invariants:
 //!
@@ -18,15 +25,18 @@
 //!   definition's rule ([`Which`]) and is decided nowhere else;
 //! - the same definition and the same records give the same series;
 //! - a series cannot be taken apart from its [`Counts`]: the units left out
-//!   are counted by reason, and the counts add up to the units selected.
+//!   are counted by reason, and the counts add up to the units selected;
+//! - a value absent in one trial of a unit, or not carried by it, leaves the
+//!   unit out as an absent value: it is never read as 0.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use super::analysis::FactorUnit;
 use super::estimate::{Baseline, RateEstimate, Standing, ValueSummary};
 use super::fact::{
-    Amount, Judgement, Lens, Measure, Records, Subject, Timestamp, Trial, TrialId, UnitId, Verdict,
-    checked_text,
+    Amount, Judgement, Lens, Measure, Records, Subject, TextError, Timestamp, Trial, TrialId,
+    UnitId, ValueName, Verdict, checked_text,
 };
 use super::slice::Slice;
 
@@ -83,12 +93,52 @@ impl Which {
 }
 
 /// The measured value a value metric reads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ValueOf {
     /// The cost of the unit: the sum over its trials.
     Cost,
     /// The time the unit took: the sum over its trials, in seconds.
     Duration,
+    /// A named value of the trials: the sum over the unit's trials.
+    Named(ValueName),
+}
+
+impl ValueOf {
+    /// The name of the value: `cost`, `duration`, or the name of a named
+    /// value.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Cost => "cost",
+            Self::Duration => "duration",
+            Self::Named(name) => name.as_str(),
+        }
+    }
+
+    /// The value of a name: `cost` and `duration` are the trial's own values,
+    /// any other name is a named value. This and [`ValueOf::name`] are the
+    /// one place the two reserved names are written.
+    ///
+    /// # Errors
+    ///
+    /// The name is not a valid value name.
+    pub fn from_name(name: &str) -> Result<Self, TextError> {
+        Ok(match name {
+            "cost" => Self::Cost,
+            "duration" => Self::Duration,
+            other => Self::Named(ValueName::new(other)?),
+        })
+    }
+
+    /// The measure of this value in a trial; `None` when the trial does not
+    /// carry it.
+    fn measure<'a>(&self, trial: &'a Trial) -> Option<&'a Measure<Amount>> {
+        match self {
+            Self::Cost => Some(&trial.cost),
+            Self::Duration => Some(&trial.duration),
+            Self::Named(name) => trial.values.get(name),
+        }
+    }
 }
 
 /// What a metric measures.
@@ -277,7 +327,7 @@ impl Metric {
             MetricKind::Rate { lens, standing, .. } => {
                 MetricSeries::Rate(self.rate(lens, *standing, records, slice))
             }
-            MetricKind::Value { of } => MetricSeries::Value(self.value(*of, records, slice)),
+            MetricKind::Value { of } => MetricSeries::Value(self.value(of, records, slice)),
         }
     }
 
@@ -297,7 +347,80 @@ impl Metric {
     pub fn value_series(&self, records: &Records, slice: &Slice) -> Option<Series<Amount>> {
         match &self.kind {
             MetricKind::Rate { .. } => None,
-            MetricKind::Value { of } => Some(self.value(*of, records, slice)),
+            MetricKind::Value { of } => Some(self.value(of, records, slice)),
+        }
+    }
+
+    /// The counted units of a rate over a slice, in the order of its series,
+    /// with what may explain each verdict, and the counts they rest on;
+    /// `None` when the metric is a value.
+    ///
+    /// For each unit: the verdict and the reason of the standing judgement,
+    /// the conditions of the unit's latest selected trial, and the sum over
+    /// its selected trials of each named value and of the cost and the time
+    /// (under the names `cost` and `duration`). A value absent in one of its
+    /// trials, or not carried by one, is left out of the unit's values.
+    #[must_use]
+    pub fn factor_units(
+        &self,
+        records: &Records,
+        slice: &Slice,
+    ) -> Option<(Vec<FactorUnit>, Counts)> {
+        let MetricKind::Rate { lens, standing, .. } = &self.kind else {
+            return None;
+        };
+        let units = self.units(records, slice);
+        let stands = standing_judgements(records, &units, lens, *standing);
+        let mut counts = Counts {
+            selected: units.len() as u64,
+            ..Counts::default()
+        };
+        let mut factor_units = Vec::new();
+        for (unit, trials) in &units {
+            let Some(judgement) = stands.get(unit) else {
+                counts.no_judgement += 1;
+                continue;
+            };
+            counts.counted += 1;
+            let latest = trials.iter().copied().max_by_key(|trial| trial.at);
+            factor_units.push(FactorUnit {
+                unit: (*unit).clone(),
+                at: judgement.at,
+                verdict: judgement.verdict,
+                reason: match judgement.verdict {
+                    Verdict::Bad => judgement.reason.clone(),
+                    Verdict::Good => None,
+                },
+                conditions: latest
+                    .map(|trial| trial.conditions.clone())
+                    .unwrap_or_default(),
+                values: unit_values(trials),
+            });
+        }
+        // The order of the series: the moment of the point, then the unit.
+        factor_units.sort_by(|a, b| a.at.cmp(&b.at).then_with(|| a.unit.cmp(&b.unit)));
+        Some((factor_units, counts))
+    }
+
+    /// What a series of the metric is of: the key its series carry.
+    #[must_use]
+    pub fn key(&self) -> SeriesKey {
+        SeriesKey {
+            metric: self.id.clone(),
+            version: self.version,
+            measured: match &self.kind {
+                MetricKind::Rate { lens, .. } => Measured::Rate(lens.clone()),
+                MetricKind::Value { of } => Measured::Value(of.clone()),
+            },
+        }
+    }
+
+    /// The baseline of a rate; `None` when the metric is a value.
+    #[must_use]
+    pub fn baseline(&self) -> Option<Baseline> {
+        match &self.kind {
+            MetricKind::Rate { baseline, .. } => Some(*baseline),
+            MetricKind::Value { .. } => None,
         }
     }
 
@@ -325,7 +448,7 @@ impl Metric {
                 }
             }
             MetricKind::Value { of } => {
-                let series = self.value(*of, records, slice);
+                let series = self.value(of, records, slice);
                 let summary = ValueSummary::of(&series);
                 Measurement {
                     key: series.key,
@@ -362,14 +485,14 @@ impl Metric {
         self.finish(Measured::Rate(lens.clone()), slice, points, counts)
     }
 
-    fn value(&self, of: ValueOf, records: &Records, slice: &Slice) -> Series<Amount> {
+    fn value(&self, of: &ValueOf, records: &Records, slice: &Slice) -> Series<Amount> {
         let units = self.units(records, slice);
         let mut counts = Counts {
             selected: units.len() as u64,
             ..Counts::default()
         };
         let points = value_points(&units, of, &mut counts);
-        self.finish(Measured::Value(of), slice, points, counts)
+        self.finish(Measured::Value(of.clone()), slice, points, counts)
     }
 
     fn finish<T>(
@@ -393,17 +516,17 @@ impl Metric {
     }
 }
 
-fn rate_points(
-    records: &Records,
-    units: &BTreeMap<&UnitId, Vec<&Trial>>,
+/// The standing judgement of the lens for each selected unit that has one.
+fn standing_judgements<'a>(
+    records: &'a Records,
+    units: &Units<'a>,
     lens: &Lens,
     standing: Which,
-    counts: &mut Counts,
-) -> Vec<Point<Verdict>> {
+) -> BTreeMap<&'a UnitId, &'a Judgement> {
     // A judgement of a trial counts for the trial's unit, whether or not the
     // metric and the slice select that trial: every trial of a selected unit
     // is looked up.
-    let unit_of_trial: BTreeMap<&TrialId, &UnitId> = records
+    let unit_of_trial: BTreeMap<&'a TrialId, &'a UnitId> = records
         .trials()
         .iter()
         .filter_map(|trial| {
@@ -412,7 +535,7 @@ fn rate_points(
                 .map(|(unit, _)| (&trial.id, *unit))
         })
         .collect();
-    let mut by_unit: BTreeMap<&UnitId, Vec<&Judgement>> = BTreeMap::new();
+    let mut by_unit: BTreeMap<&'a UnitId, Vec<&'a Judgement>> = BTreeMap::new();
     for judgement in records.judgements() {
         if judgement.lens != *lens {
             continue;
@@ -425,12 +548,23 @@ fn rate_points(
             by_unit.entry(unit).or_default().push(judgement);
         }
     }
+    by_unit
+        .into_iter()
+        .filter_map(|(unit, judgements)| standing.pick(&judgements).map(|stands| (unit, stands)))
+        .collect()
+}
+
+fn rate_points<'a>(
+    records: &'a Records,
+    units: &Units<'a>,
+    lens: &Lens,
+    standing: Which,
+    counts: &mut Counts,
+) -> Vec<Point<Verdict>> {
+    let stands = standing_judgements(records, units, lens, standing);
     let mut points = Vec::new();
     for unit in units.keys() {
-        let stands = by_unit
-            .get(unit)
-            .and_then(|judgements| standing.pick(judgements));
-        match stands {
+        match stands.get(unit) {
             Some(judgement) => {
                 counts.counted += 1;
                 points.push(Point {
@@ -445,33 +579,50 @@ fn rate_points(
     points
 }
 
-fn value_points(
-    units: &BTreeMap<&UnitId, Vec<&Trial>>,
-    of: ValueOf,
-    counts: &mut Counts,
-) -> Vec<Point<Amount>> {
+/// The sum of a value over trials; `None` when it is absent in one of them,
+/// not carried by one of them, or the sum is not a finite number.
+fn sum_of(trials: &[&Trial], of: &ValueOf) -> Option<f64> {
+    let mut sum = 0.0;
+    for trial in trials {
+        match of.measure(trial) {
+            Some(Measure::Present(amount)) => sum += amount.get(),
+            Some(Measure::Absent(_)) | None => return None,
+            // Its value is in the sum through the trial that carries it.
+            Some(Measure::Carried(_)) => {}
+        }
+    }
+    sum.is_finite().then_some(sum)
+}
+
+/// The sums of a unit's values, by name: the cost, the time and every named
+/// value a trial of the unit carries, each left out when `sum_of` gives none.
+fn unit_values(trials: &[&Trial]) -> BTreeMap<ValueName, f64> {
+    let named: BTreeSet<&ValueName> = trials
+        .iter()
+        .copied()
+        .flat_map(|trial| trial.values.keys())
+        .collect();
+    let mut of = vec![ValueOf::Cost, ValueOf::Duration];
+    of.extend(named.into_iter().cloned().map(ValueOf::Named));
+    let mut values = BTreeMap::new();
+    for one in &of {
+        if let (Ok(name), Some(sum)) = (ValueName::new(one.name()), sum_of(trials, one)) {
+            // The cost and the time keep their names over a named value of
+            // the same name.
+            values.entry(name).or_insert(sum);
+        }
+    }
+    values
+}
+
+fn value_points(units: &Units<'_>, of: &ValueOf, counts: &mut Counts) -> Vec<Point<Amount>> {
     let mut points = Vec::new();
     for (unit, trials) in units {
-        let mut sum = 0.0;
-        let mut absent = false;
-        let mut at = None;
-        for trial in trials {
-            let measure = match of {
-                ValueOf::Cost => &trial.cost,
-                ValueOf::Duration => &trial.duration,
-            };
-            match measure {
-                Measure::Present(amount) => sum += amount.get(),
-                Measure::Absent(_) => absent = true,
-                // Its value is in the sum through the trial that carries it.
-                Measure::Carried(_) => {}
-            }
-            at = at.max(Some(trial.at));
-        }
+        let at = trials.iter().map(|trial| trial.at).max();
         // A sum of amounts is an amount unless it overflowed; an overflow is
         // counted with the absent values rather than shown as a number.
-        match (absent, at, Amount::new(sum)) {
-            (false, Some(at), Ok(value)) => {
+        match (sum_of(trials, of).map(Amount::new), at) {
+            (Some(Ok(value)), Some(at)) => {
                 counts.counted += 1;
                 points.push(Point {
                     unit: (*unit).clone(),
@@ -614,6 +765,7 @@ pub(crate) mod tests {
             subject: Subject::Trial(TrialId::new("t1").unwrap()),
             verdict: Verdict::Good,
             at: Timestamp::from_millis(3),
+            reason: None,
         }];
         let records = Records::new(trials, judgements).unwrap();
         assert_eq!(
@@ -671,5 +823,85 @@ pub(crate) mod tests {
         };
         assert!((series.points()[0].value.get() - 2.0).abs() < 1e-12);
         assert_eq!(series.points()[0].at.millis(), 2);
+    }
+
+    fn named(name: &str) -> ValueName {
+        ValueName::new(name).unwrap()
+    }
+
+    fn with_value(mut one: Trial, name: &str, measure: Measure<Amount>) -> Trial {
+        one.values.insert(named(name), measure);
+        one
+    }
+
+    fn present(value: f64) -> Measure<Amount> {
+        Measure::Present(Amount::new(value).unwrap())
+    }
+
+    #[test]
+    fn a_named_value_is_summed_and_a_unit_without_it_is_absent() {
+        let trials = vec![
+            with_value(trial("t1", "u1", "implement", 1), "wait", present(2.0)),
+            with_value(trial("t2", "u1", "implement", 2), "wait", present(3.0)),
+            // u2 does not carry the value at all.
+            trial("t3", "u2", "implement", 3),
+            with_value(
+                trial("t4", "u3", "implement", 4),
+                "wait",
+                Measure::Absent(AbsentReason::new("lost").unwrap()),
+            ),
+        ];
+        let records = Records::new(trials, Vec::new()).unwrap();
+        let metric = Metric {
+            id: MetricId::new("wait").unwrap(),
+            version: Version::new(1).unwrap(),
+            selection: Slice::whole(),
+            kind: MetricKind::Value {
+                of: ValueOf::Named(named("wait")),
+            },
+        };
+        let series = metric.value_series(&records, &Slice::whole()).unwrap();
+        assert_eq!(
+            (series.counts().counted, series.counts().absent_value),
+            (1, 2)
+        );
+        assert!((series.points()[0].value.get() - 5.0).abs() < 1e-12);
+        assert_eq!(
+            series.key().measured,
+            Measured::Value(ValueOf::Named(named("wait")))
+        );
+    }
+
+    #[test]
+    fn the_factor_units_carry_verdict_reason_conditions_and_values() {
+        let key = crate::domain::fact::ConditionKey::new("model").unwrap();
+        let mut early = with_value(trial("t1", "u1", "implement", 1), "wait", present(2.0));
+        early.conditions.insert(key.clone(), "old".to_owned());
+        let mut late = trial("t2", "u1", "implement", 2);
+        late.conditions.insert(key.clone(), "new".to_owned());
+        let trials = vec![early, late, trial("t3", "u2", "implement", 3)];
+        let mut bad = judgement("review", "u1", false, 10);
+        bad.reason = Some(crate::domain::analysis::Reason::new("spec").unwrap());
+        let records = Records::new(trials, vec![bad]).unwrap();
+        let (units, counts) = rate_metric("pass")
+            .factor_units(&records, &Slice::whole())
+            .unwrap();
+        assert_eq!(
+            (counts.selected, counts.counted, counts.no_judgement),
+            (2, 1, 1)
+        );
+        let unit = &units[0];
+        assert_eq!(unit.verdict, Verdict::Bad);
+        assert_eq!(unit.reason.as_ref().map(|r| r.as_str()), Some("spec"));
+        assert_eq!(unit.conditions.get(&key).map(String::as_str), Some("new"));
+        assert_eq!(unit.values.get(&named("cost")), Some(&2.0));
+        assert_eq!(unit.values.get(&named("duration")), Some(&20.0));
+        // The second trial does not carry the value: it is left out.
+        assert_eq!(unit.values.get(&named("wait")), None);
+        assert!(
+            cost_metric()
+                .factor_units(&records, &Slice::whole())
+                .is_none()
+        );
     }
 }
