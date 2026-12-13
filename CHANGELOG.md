@@ -65,3 +65,69 @@ and this project adheres to
   values, with no conclusion while the data is too small.
 - A seeded generator of random numbers for the methods that draw: the same
   seed and records give the same figures, and the seed is printed.
+- A chart goes on after a signal. Besides its state and first signal, as
+  before, a chart now reports how many signals there were over all the
+  points looked at, the latest one, and the state at the end of the series,
+  in the chart's own words: a rate chart is in control or in a signal, a
+  value chart in control or at a point to look at (JSON `at_end.state`
+  `look_at`; a value chart never says `signal`). The Bernoulli CUSUM sets
+  its statistic back to 0 after each signal, so in a sustained shift it
+  keeps signalling; the statistic at the last point is given on its own
+  (`in control, statistic 0.250` in the line of the signals,
+  `signals.end_statistic`, the figure `statistic at the end` of `cusum`),
+  and "in control at the end" means it is not above the limit there. XmR
+  counts every point a rule flags, except that a run on one side counts
+  once: at the point that makes it 8, and not again while the same run
+  goes on; it can count again only after the run is broken (a point on the
+  other side or on the centre line) and a new run reaches 8. A move above
+  the limit of the range from a point beyond the limits is the same event
+  as that spike and is not counted. At the end an XmR chart is at a point to
+  look at when its last point raised one, or is part of a run of 8 or more
+  on one side. `chart` prints a line `signals: N, latest at point …; at the
+  end: …` and its JSON rows gain `signals`; `cusum` and `xmr` give the
+  figures `signals`, `latest signal` and `at the end`.
+- XmR on the logarithmic scale: `scale = "log"` on a `[[chart]]` of a value
+  and on the method `xmr` (default `"linear"`). Values of 0 are left out and
+  counted (`left out at 0`, `left_out_at_zero`), the limits are given back
+  on the values' own scale, and the output names the scale (`scale`). On
+  that scale the mean range and the limit of the range are factors between
+  two values that follow each other: `chart` prints `limit of the range
+  ×3.000`, and `xmr` names them `mean range (factor)` and `limit of the
+  range (factor)`.
+- `compare` gives the change of the mean cost (a line `change of the mean
+  cost (<other> against <reference>): +x.x%`, the JSON key
+  `cost_mean_change`) beside the ratio of the median costs, which is
+  unchanged. `bootstrap-change` and `utility` (for `value_metric` and each
+  `beside`) give both too, named `ratio of medians` and `change of the
+  mean`.
+- `by-factor` takes `min_units`: the values of a key with fewer units are
+  folded into one part `<key>: other (<k> values)`.
+
+### Changed
+
+- `by-factor` lists the values of a key by their count, most units first,
+  with `not recorded` and the folded part last; the spread of a key is taken
+  over the values shown, without those two.
+- `bootstrap-change` and `utility` read the rate and each value over the
+  units of a group that have both; each group's part gives `units judged`,
+  `units carrying the value` and `units with both`, and the rate counts, the
+  means, the draws and the count compared with `needed` rest on the units
+  with both. When the value is given and a group has no unit with both,
+  `utility` draws no rate: the difference, the utility and the
+  probabilities are missing with the reason.
+
+### Fixed
+
+- A number is printed by its unit alone. Two figures that would print alike
+  were printed in full (such as `-2.913828495128412pt`) even when they had
+  nothing to do with each other. `value-window-rule` now says in a note when
+  its median and its limit print alike and differ, with the digits that tell
+  them apart.
+- The lower limit of an XmR chart is never below 0, where no value can go:
+  it is held at 0, and the chart says so (`lower_held_at_zero`, a note of
+  `xmr`). The JSON key `limits.lower` is now held at 0; the new key
+  `limits.lower_computed` carries the limit as computed, the value `lower`
+  had before.
+- A ratio that is not 1 and would print as `1.000` (an odds ratio per second,
+  for one) is printed with the fewest decimals, up to 12, that show which
+  side of 1 it is on.
