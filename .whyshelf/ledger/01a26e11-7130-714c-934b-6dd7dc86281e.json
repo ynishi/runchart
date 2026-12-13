@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797142966486,
+  "expires": null,
+  "frame": [
+    {
+      "address": "4525e069ca2ec9a2ecbc4d377b5c9857b64117dc",
+      "hash": "sha256:cf08789e29bd7388ace4c4a7ef81a9e7a13c7281f540dc3e12e897483f045cc7",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "14"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a26e10-2670-734b-9b04-ece5a575b81c"
+    }
+  ],
+  "id": "01a26e11-7130-714c-934b-6dd7dc86281e",
+  "kind": "decision",
+  "reason": "Read against the tree of feat/hook-example: the documents state the example hook as it is written, and `just check` passes on that tree.",
+  "revision": "294c048177be738a664a0d2dabbb9f62833c3fab",
+  "seen": "sha256:d3f520a8d635e551b322264cba8310b184c472fac4d9134fcbff641705326163",
+  "seen_address": "46f65b01ea6e9600e387a70d45bae5103f4c604a",
+  "subject": "01a26e10-2670-734b-9b04-ece615f15b84",
+  "v": 1,
+  "verb": "approve"
+}

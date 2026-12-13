@@ -60,7 +60,9 @@
 //! ([`infra::facts_jsonl`] has the form, with the optional keys `values`,
 //! `reason` and `case`, and states the rules of an id: a trial id is unique
 //! over all the files given to one command, the same trial written again is
-//! ignored with a notice, and another trial under a used id is not read):
+//! ignored with a notice, and another trial under a used id is not read).
+//! `examples/hooks/record.py` in the repository is a small script that writes
+//! such a file while an agent works, called as a hook of the agent runtime:
 //!
 //! ```text
 //! {"v":1,"kind":"trial","id":"t-1","unit":"task-1","cell":"implement","at":"2026-12-12T09:00:00Z","cost":0.42}

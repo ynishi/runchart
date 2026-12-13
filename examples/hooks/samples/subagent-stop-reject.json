@@ -1,0 +1,9 @@
+{
+  "hook_event_name": "SubagentStop",
+  "session_id": "session-0001",
+  "prompt_id": "prompt-0001",
+  "cwd": "/path/to/project",
+  "agent_id": "agent-0002",
+  "agent_type": "reviewer",
+  "last_assistant_message": "The example test is missing.\nverdict: reject\n"
+}

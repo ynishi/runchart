@@ -1,0 +1,12 @@
+{
+  "hook_event_name": "PostToolUseFailure",
+  "session_id": "session-0001",
+  "prompt_id": "prompt-0001",
+  "cwd": "/path/to/project",
+  "tool_name": "mcp__files__read_file",
+  "tool_use_id": "call-0002",
+  "tool_input": {"path": "example.txt"},
+  "error": "File not found: example.txt",
+  "is_interrupt": false,
+  "duration_ms": 80
+}

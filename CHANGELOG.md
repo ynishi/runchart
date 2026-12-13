@@ -10,6 +10,11 @@ and this project adheres to
 
 ### Added
 
+- `examples/hooks/record.py`: an example hook of an agent runtime that
+  appends records while an agent works (a trial and a judgement for each
+  tool call, a trial for each sub-agent with the verdict its last message
+  states, a judgement for an interrupted prompt), with sample inputs and a
+  test that reads what it writes.
 - The records of the domain: trials, judgements, units of work and
   conditions, with absent values kept apart from 0.
 - The records file, version 1 (JSON Lines), and the adapter that reads it.

@@ -1,0 +1,6 @@
+{
+  "hook_event_name": "Notification",
+  "session_id": "session-0001",
+  "cwd": "/path/to/project",
+  "message": "An example notification."
+}
