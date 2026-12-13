@@ -1,0 +1,179 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "1c10109e0f6e0c07d5e313d4592ebb0eac4f839c",
+      "hash": "sha256:39011264f143b7b98cf4e17d7d589e6fd5683dcd65e7b6f2d80d8240adda4089",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "62eb44f35a53f7aa4f1b8621c99164d35ae3d21f",
+      "hash": "sha256:7135e4a9275ad4221af0354c690c96584f5bbba2bd9fa60130f57a4b8a46088d",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/breakdown.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b86b438f20d5fff1dc3892230b86baf944522cf6",
+      "hash": "sha256:6ca72577a4edac4c7efb0e2eee0ee74ed947956ded454e28835fdd6a1e3623f3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/classic.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "27923ef05a8c6ba1101c730fda0d0deca6989d22",
+      "hash": "sha256:dc70467bf0f3a1ac5384ac04495affd2fd95d1a738e94cb7b149e050fac04bf9",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/logit.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "f8d6aa73e2145269e8f340388c156795b08072d2",
+      "hash": "sha256:69032bf23db567839e4416ec3f37727330338b21c7db88fcad1a16fab337ec9a",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "a7b8042e5bd453fe2fa815aa789bc2fd573d40b8",
+      "hash": "sha256:10d05068358b7877a948da8ee5d67b11908e44ce5ae5a044ef7989d8e054ed1d",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/compare.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "45b5c566f0c5d7bc443e78c54d7d80f2d83a957c",
+      "hash": "sha256:8717c794c5a9313c1a0d5e2edb72ee5f109fedc4116d9d3fc4b37870cd76d855",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/estimate.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "80d8f8a41057289d840e6ae86e2cf735d545a24f",
+      "hash": "sha256:5cb5c9a4787fc156b713b53e706ad70fcaa60ed5313dcf4fb60fdbf0bef8a1f8",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/fact.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "834c1b1b8d070dcf21899501e56c644461a45265",
+      "hash": "sha256:ec86d652328a658834240962d5cdbb7257410617a16ec553b5e5e49b718bb83f",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/group.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "d25dc1bc0930b09e9d82934d587c94b27fdb0b66",
+      "hash": "sha256:73bd5ada2812de6ffb573045338fa77a4feb38866fc669a398017e0c19dcaa35",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/metric.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "d160715352675167cff5ec1fcbf4ad6254d11b79",
+      "hash": "sha256:d11d1e2dc87a7377ce295d4d91e28c90adae630d8843d6860c79a1ed2927628d",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/period.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "3b7045ce554d1f7ca5a521759a026db76ba7ceb5",
+      "hash": "sha256:aa683e6637f0c8cb77c0ec3faabb16b437b67052082078e3246a27be38a33747",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/slice.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "3ccab67cee89afae624fa7a7b75907cd6678128e",
+      "hash": "sha256:2e6651a93eeebea0a5382a2e0eed8690ad1d281da1081083edee488e4eed33d3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "cc6557dbf3efa47457971b2e58672a798ae1b008",
+      "hash": "sha256:1a43de1d1cfce6d6395e3c94d36af1482d22f9d57b3b0393340ee0a8e0ebe354",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/facts_jsonl.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "78c972a32fa722f6b2dc3a646d1c220483e324be",
+      "hash": "sha256:d88c92413714331c0fc3821125120c50a2c73f7a77169d2c216fb289094dafe0",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/time.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "35ccb7c94f5a16cfeff45a6188a814eaf02615c4",
+      "hash": "sha256:1bb09387a399bcecdf0bd01be3a0ebb05601a750188ee8600c11113fdbf86d24",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "bf8e6296ea117a4d5c5cd01a2abc052bf96f5367",
+      "hash": "sha256:cb0c6ce82000dd011cc75561e76fcee6e4fe4f0234b96ecfdbaa427378796893",
+      "link": "tests",
+      "name": "crates/runchart/src/main.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "cfd9ffd6a49806cf6e7338c5ff2cecea30741ab5",
+      "hash": "sha256:829883102d185dec2d27c5e4837af3cef5aa7ae73f85d4a2757ccd66a6d1976f",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797139143444,
+  "expires": null,
+  "frame": [
+    {
+      "address": "c6e7afc3dbf748a3d2ae37e1426b8dda997cc055",
+      "hash": "sha256:13c88d98bd222ae4761be68f5d054badb7bc2a2a241af18afd11fec5c2b356d3",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "12"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26dd1-2906-734a-bb8a-f5a404212b0c"
+    }
+  ],
+  "id": "01a26dd7-1b5c-7167-b65b-df79a6245b89",
+  "kind": "decision",
+  "reason": "Read against the code of feat/reading: the documents state the reading features as they are implemented, and `just check` passes on that tree.",
+  "revision": "156a1d87c3c68e1cb45470b2a8d6c322ab090fc1",
+  "seen": "sha256:46506aca4528d62b0f2a26ea89c3174bd5736f99d94cdcd798cea4d6c53afa3c",
+  "seen_address": "159077badb7c5ed3d461e7811124c26cc7be52f2",
+  "subject": "01a26dd1-2906-734a-bb8a-f5a5c2af915e",
+  "v": 1,
+  "verb": "approve"
+}

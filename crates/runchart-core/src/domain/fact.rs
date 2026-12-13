@@ -10,6 +10,9 @@
 //! - A trial may carry named values besides its cost and its time (a wait in
 //!   a queue, the size of a brief), each measured or absent as they are.
 //! - A bad verdict may carry its [`Reason`], a short label.
+//! - A condition is read by its key through [`Trial::condition`]: a recorded
+//!   condition, or a key derived from the trial's time (`@day`, `@week`,
+//!   `@month`, see [`super::period`]).
 //!
 //! Invariants:
 //!
@@ -17,8 +20,11 @@
 //!   never 0, and it cannot be read as a number without handling the absence;
 //! - the ids of the trials in [`Records`] are distinct.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+
+use super::period::{DERIVED_MARK, DerivedKey, UtcOffset, civil_from_days};
 
 /// What is wrong with a text that a checked type refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -150,10 +156,45 @@ checked_text!(
     "the reason of a bad verdict"
 );
 
+impl ConditionKey {
+    /// Whether the key is derived from the time of a trial (it starts with
+    /// [`DERIVED_MARK`]) rather than recorded with it.
+    #[must_use]
+    pub fn is_derived(&self) -> bool {
+        self.0.starts_with(DERIVED_MARK)
+    }
+}
+
 /// A moment, in milliseconds since 1970-01-01T00:00:00Z. The domain never
 /// reads a clock: every moment comes from the records or the definitions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Timestamp(i64);
+
+impl fmt::Display for Timestamp {
+    /// RFC 3339 in UTC, with milliseconds only when it has any: the one
+    /// place a moment is written as text.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        const MILLIS_A_DAY: i64 = 86_400_000;
+        let days = self.0.div_euclid(MILLIS_A_DAY);
+        let rest = self.0.rem_euclid(MILLIS_A_DAY);
+        let (year, month, day) = civil_from_days(days);
+        let (hour, minute, second, millis) = (
+            rest / 3_600_000,
+            rest / 60_000 % 60,
+            rest / 1000 % 60,
+            rest % 1000,
+        );
+        write!(
+            f,
+            "{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}"
+        )?;
+        if millis == 0 {
+            f.write_str("Z")
+        } else {
+            write!(f, ".{millis:03}Z")
+        }
+    }
+}
 
 impl Timestamp {
     /// A moment from its milliseconds since the epoch.
@@ -281,6 +322,42 @@ pub struct Trial {
     /// Its other measured values, by name. A name the trial does not carry
     /// is not measured for it, the same as an absent value.
     pub values: BTreeMap<ValueName, Measure<Amount>>,
+}
+
+impl Trial {
+    /// The value of a condition key for this trial: a recorded condition, or
+    /// for a derived key (`@day`, `@week`, `@month`) the period of the
+    /// trial's time read at the offset. `None` when the trial does not
+    /// record the key, or the key starts with the mark and is none of the
+    /// derived keys. Every lookup of a condition by its key goes through
+    /// here, so a slice, a breakdown and a comparison all read the derived
+    /// keys the same way.
+    #[must_use]
+    pub fn condition(&self, key: &ConditionKey, offset: UtcOffset) -> Option<Cow<'_, str>> {
+        if key.is_derived() {
+            DerivedKey::of(key).map(|derived| Cow::Owned(derived.value(self.at, offset)))
+        } else {
+            self.conditions
+                .get(key)
+                .map(|value| Cow::Borrowed(value.as_str()))
+        }
+    }
+
+    /// The recorded conditions of the trial with the derived keys added,
+    /// each read by [`Trial::condition`] at the offset.
+    #[must_use]
+    pub fn conditions_with_derived(&self, offset: UtcOffset) -> Conditions {
+        let mut conditions = self.conditions.clone();
+        for derived in DerivedKey::ALL {
+            if let Ok(key) = ConditionKey::new(derived.name())
+                && let Some(value) = self.condition(&key, offset)
+            {
+                let value = value.into_owned();
+                conditions.insert(key, value);
+            }
+        }
+        conditions
+    }
 }
 
 /// The two results a judgement can have.
@@ -430,6 +507,48 @@ pub(crate) mod tests {
         assert!(Rate::new(f64::NAN).is_err());
         assert!(Rate::new(0.0).is_ok());
         assert!(Rate::new(1.0).is_ok());
+    }
+
+    #[test]
+    fn a_condition_is_recorded_or_derived_from_the_time_of_the_trial() {
+        let model = ConditionKey::new("model").unwrap();
+        let month = ConditionKey::new("@month").unwrap();
+        // 2026-11-30T20:00:00Z.
+        let mut one = trial("t1", "u1", "c", 1_796_068_800_000);
+        one.conditions.insert(model.clone(), "m".to_owned());
+        assert_eq!(one.condition(&model, UtcOffset::UTC).as_deref(), Some("m"));
+        assert_eq!(
+            one.condition(&month, UtcOffset::UTC).as_deref(),
+            Some("2026-11")
+        );
+        let tokyo = UtcOffset::from_minutes(540).unwrap();
+        assert_eq!(one.condition(&month, tokyo).as_deref(), Some("2026-12"));
+        let unknown = ConditionKey::new("@year").unwrap();
+        assert_eq!(one.condition(&unknown, UtcOffset::UTC), None);
+        assert!(month.is_derived() && !model.is_derived());
+        let all = one.conditions_with_derived(tokyo);
+        assert_eq!(all.len(), 4);
+        assert_eq!(
+            all.get(&ConditionKey::new("@day").unwrap())
+                .map(String::as_str),
+            Some("2026-12-01")
+        );
+    }
+
+    #[test]
+    fn a_moment_is_written_as_rfc_3339_in_utc() {
+        assert_eq!(
+            Timestamp::from_millis(0).to_string(),
+            "1970-01-01T00:00:00Z"
+        );
+        assert_eq!(
+            Timestamp::from_millis(-1).to_string(),
+            "1969-12-31T23:59:59.999Z"
+        );
+        assert_eq!(
+            Timestamp::from_millis(1_796_068_800_250).to_string(),
+            "2026-11-30T20:00:00.250Z"
+        );
     }
 
     #[test]

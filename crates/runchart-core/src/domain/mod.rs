@@ -8,8 +8,10 @@
 //!
 //! ```text
 //! fact         trials (with named values) and judgements (with the reason
-//!   │          of a bad verdict): what happened
-//!   ▼ a definition is applied            (slice: the whole, or a part)
+//!   │          of a bad verdict): what happened; period: the day, week and
+//!   │          month of a trial's time, read as conditions (`@day` ...)
+//!   ▼ a definition is applied            (slice: the whole, or a part;
+//!   │                                     group: the groups of one key)
 //! metric       a series: one point for each unit of work, with its counts;
 //!   │          for a rate, also the units with their factors
 //!   ├─► estimate   a rate with its interval, and its standing against a baseline
@@ -34,5 +36,7 @@ pub mod compare;
 pub mod definitions;
 pub mod estimate;
 pub mod fact;
+pub mod group;
 pub mod metric;
+pub mod period;
 pub mod slice;

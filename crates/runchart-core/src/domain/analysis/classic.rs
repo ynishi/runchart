@@ -8,7 +8,7 @@
 //!
 //! ```text
 //! wilson    rate   RateEstimate ──► good, rate, interval, baseline ──► standing
-//! summary   value  ValueSummary ──► count, median, max
+//! summary   value  ValueSummary ──► count, median, max, sum, mean, p90
 //! cusum     rate   RateChart    ──► design, statistic ──► in control / signal
 //! xmr       value  ValueChart   ──► limits ──► in control / a point to look at
 //! newcombe  groups Comparison   ──► each group's rate, the difference
@@ -20,8 +20,8 @@
 //! |---|---|
 //! | `wilson` | none |
 //! | `summary` | none |
-//! | `cusum` | `p1` (required): the rate of failure to detect; `p0`: the reference rate of failure, taken from the reference period when left out; `arl0` (default 370): the average number of observations to a false signal; `reference = { first = N }`: the reference period, required when `p0` is left out (then at least 20 points), `{ first = 0 }` otherwise |
-//! | `xmr` | `reference = { first = N }` (required, at least 8 points); `scale` (default `"linear"`): `"log"` draws the chart on the natural logarithm of the values, leaves values of 0 out and counts them, and gives the limits back on the values' own scale |
+//! | `cusum` | `p1` (required): the rate of failure to detect; `p0`: the reference rate of failure, taken from the reference period when left out; `arl0` (default 370): the average number of observations to a false signal; `reference = { first = N }`: the reference period, required when `p0` is left out (then at least 20 points), `{ first = 0 }` otherwise; `list` (default false): list every signal and the episodes; `episode_gap` (only with `list`, default 20): two signals are in one episode when fewer points than this lie between them |
+//! | `xmr` | `reference = { first = N }` (required, at least 8 points); `scale` (default `"linear"`): `"log"` draws the chart on the natural logarithm of the values, leaves values of 0 out and counts them, and gives the limits back on the values' own scale; `list` and `episode_gap` as for `cusum` |
 //! | `newcombe` | none |
 //!
 //! A reference period up to a moment (`until`) is a form of the charts of the
@@ -33,7 +33,14 @@
 //! - `wilson`: `good` (good out of counted), `rate`, `interval`, `baseline`;
 //!   conclusion `at_or_above`, `below` or `cannot_tell`. Nothing counted: not
 //!   available, "none yet".
-//! - `summary`: `count`, `median`, `max`. Nothing counted: "none yet".
+//! - `summary`: `count`, `median`, `max`, `sum`, `mean`, `p90`, and from 10
+//!   units on `share of the largest tenth` (of the sum, carried by the
+//!   `count / 10` largest units). Nothing counted: "none yet".
+//! - `cusum` and `xmr` with `list = true` add the figure `episode gap`, a
+//!   part for each signal (`signal <i>` for a rate, `point to look at <i>`
+//!   for a value) with `at` and `rule`, and a part for each episode
+//!   (`episode <i>`) with `first`, `last` and `signals` (a value: `points to
+//!   look at`). Without `list` there are no parts, as before.
 //! - `cusum`: `reference points`, `points looked at`, `statistic`, and with a
 //!   design `p0`, `p1`, `k`, `k used`, `h`, `arl0 target`, `arl0 reached`;
 //!   once drawn, `signals` (how many, the statistic set back to 0 after
@@ -68,14 +75,15 @@ use std::sync::Arc;
 use super::{
     AFTER_THE_FACT, Analysis, Evidence, Finding, GroupAnalysis, GroupInput, Labelled, Method,
     ParamError, Params, Part, Quantity, RateAnalysis, RateInput, Shape, Unit, ValueAnalysis,
-    ValueInput,
+    ValueInput, labelled,
 };
 use crate::domain::chart::{
-    AtEnd, ChartError, CusumSpec, MIN_REFERENCE_RATE, MIN_REFERENCE_VALUE, RateChart, RateRule,
-    RateState, ReferencePeriod, Scale, SignalPoint, Signals, ValueChart, ValueRule, ValueState,
+    AtEnd, ChartError, CusumSpec, DEFAULT_EPISODE_GAP, MIN_REFERENCE_RATE, MIN_REFERENCE_VALUE,
+    RateChart, RateRule, RateState, ReferencePeriod, Scale, SignalPoint, Signals, ValueChart,
+    ValueRule, ValueState, episodes,
 };
 use crate::domain::compare::Comparison;
-use crate::domain::estimate::{RateEstimate, Standing, ValueSummary};
+use crate::domain::estimate::{MIN_FOR_TENTH, RateEstimate, Standing, ValueSummary};
 use crate::domain::fact::Rate;
 
 /// The Wilson interval of a rate and its standing against the baseline.
@@ -86,10 +94,10 @@ pub const WILSON: Method = Method::new(
     build_wilson,
 );
 
-/// The count, median and largest of a value.
+/// The count, median, largest, sum, mean and 90th percentile of a value.
 pub const SUMMARY: Method = Method::new(
     "summary",
-    "the count, the median and the largest of a value",
+    "the count, the median, the largest, the sum, the mean and the 90th percentile of a value",
     Shape::Value,
     build_summary,
 );
@@ -185,6 +193,58 @@ fn signal_figures<R: Copy>(
     finding.figure("at the end", Quantity::Text(at_end))
 }
 
+/// Takes `list` and `episode_gap`: the gap of the episodes when the signals
+/// are to be listed, `None` when they are not.
+fn listing(params: &mut Params) -> Result<Option<usize>, ParamError> {
+    let list = params.flag_or("list", false)?;
+    let gap = params.whole("episode_gap", 0)?;
+    if !list {
+        return match gap {
+            Some(_) => Err(params.invalid("episode_gap", "a gap only with \"list = true\"")),
+            None => Ok(None),
+        };
+    }
+    let gap = gap.unwrap_or(DEFAULT_EPISODE_GAP as u64);
+    usize::try_from(gap)
+        .map(Some)
+        .map_err(|_| params.invalid("episode_gap", "a smaller whole number"))
+}
+
+/// A part for each signal (`<one> <i>`, with `at` and `rule`), then a part
+/// for each episode (`episode <i>`, with `first`, `last` and `<many>`, how
+/// many), and the figure `episode gap`. `one` and `many` are the chart's own
+/// words: `signal` and `signals` for a rate, `point to look at` and `points
+/// to look at` for a value.
+fn listed<R: Copy>(
+    mut finding: Finding,
+    signals: &Signals<R>,
+    rule_words: fn(R) -> &'static str,
+    (one, many): (&str, &str),
+    gap: usize,
+) -> Finding {
+    finding = finding.figure("episode gap", count(gap));
+    for (index, raised) in signals.list.iter().enumerate() {
+        finding = finding.part(Part {
+            heading: format!("{one} {}", index + 1),
+            figures: vec![
+                labelled("at", point(&raised.point)),
+                labelled("rule", Quantity::Text(rule_words(raised.rule).to_owned())),
+            ],
+        });
+    }
+    for (index, episode) in episodes(&signals.list, gap).iter().enumerate() {
+        finding = finding.part(Part {
+            heading: format!("episode {}", index + 1),
+            figures: vec![
+                labelled("first", point(&episode.first.point)),
+                labelled("last", point(&episode.last.point)),
+                labelled(many, count(episode.count)),
+            ],
+        });
+    }
+    finding
+}
+
 /// Takes `reference = { first = N }`.
 fn reference(params: &mut Params) -> Result<Option<ReferencePeriod>, ParamError> {
     let Some(mut table) = params.table("reference")? else {
@@ -255,14 +315,46 @@ fn build_summary(_params: &mut Params) -> Result<Analysis, ParamError> {
 impl ValueAnalysis for Summary {
     fn analyse(&self, input: &ValueInput<'_>) -> Finding {
         let summary = ValueSummary::of(input.series);
-        match (summary.median, summary.max) {
-            (Some(median), Some(max)) => Finding::new(SUMMARY.name, Evidence::Enough)
-                .figure("count", Quantity::Count(summary.count))
-                .figure("median", Quantity::scalar(median, Unit::Number))
-                .figure("max", Quantity::scalar(max, Unit::Number)),
-            _ => Finding::unavailable(SUMMARY.name, "none yet"),
+        if summary.count == 0 {
+            return Finding::unavailable(SUMMARY.name, "none yet");
         }
+        let mut finding = Finding::new(SUMMARY.name, Evidence::Enough);
+        for figure in summary_figures(&summary) {
+            finding = finding.figure(figure.label, figure.quantity);
+        }
+        finding
     }
+}
+
+/// The figures of the summary of a value: `count`, `median`, `max`, `sum`,
+/// `mean`, `p90`, and `share of the largest tenth` from
+/// [`MIN_FOR_TENTH`] units on. A figure that has no value (nothing counted,
+/// or a sum of 0 for the share) is missing with the reason.
+pub(super) fn summary_figures(summary: &ValueSummary) -> Vec<Labelled> {
+    let number = |value: Option<f64>| {
+        value.map_or_else(
+            || Quantity::Missing("nothing counted".to_owned()),
+            |value| Quantity::scalar(value, Unit::Number),
+        )
+    };
+    let mut figures = vec![
+        labelled("count", Quantity::Count(summary.count)),
+        labelled("median", number(summary.median)),
+        labelled("max", number(summary.max)),
+        labelled("sum", number(summary.sum)),
+        labelled("mean", number(summary.mean)),
+        labelled("p90", number(summary.p90)),
+    ];
+    if summary.count >= MIN_FOR_TENTH {
+        figures.push(labelled(
+            "share of the largest tenth",
+            summary.largest_tenth_share.map_or_else(
+                || Quantity::Missing("the sum is 0".to_owned()),
+                |share| Quantity::scalar(share, Unit::Proportion),
+            ),
+        ));
+    }
+    figures
 }
 
 // ------------------------------------------------------------------- cusum
@@ -271,6 +363,7 @@ impl ValueAnalysis for Summary {
 struct Cusum {
     reference: ReferencePeriod,
     spec: CusumSpec,
+    listing: Option<usize>,
 }
 
 fn build_cusum(params: &mut Params) -> Result<Analysis, ParamError> {
@@ -296,19 +389,24 @@ fn build_cusum(params: &mut Params) -> Result<Analysis, ParamError> {
             ),
         ));
     }
-    Ok(Analysis::Rate(Arc::new(Cusum { reference, spec })))
+    let listing = listing(params)?;
+    Ok(Analysis::Rate(Arc::new(Cusum {
+        reference,
+        spec,
+        listing,
+    })))
 }
 
 impl RateAnalysis for Cusum {
     fn analyse(&self, input: &RateInput<'_>) -> Finding {
         match RateChart::of(input.series, &self.reference, &self.spec) {
-            Ok(chart) => rate_chart_finding(&chart),
+            Ok(chart) => rate_chart_finding(&chart, self.listing),
             Err(error) => Finding::unavailable(CUSUM.name, error.to_string()),
         }
     }
 }
 
-fn rate_chart_finding(chart: &RateChart) -> Finding {
+fn rate_chart_finding(chart: &RateChart, listing: Option<usize>) -> Finding {
     let evidence = match &chart.state {
         RateState::InControl | RateState::Signal { .. } => Evidence::Enough,
         RateState::TooShort { have, need } | RateState::ReferenceTooShort { have, need } => {
@@ -340,6 +438,15 @@ fn rate_chart_finding(chart: &RateChart) -> Finding {
     }
     if let Some(signals) = &chart.signals {
         finding = signal_figures(finding, signals, RateRule::words, "in a signal");
+        if let Some(gap) = listing {
+            finding = listed(
+                finding,
+                signals,
+                RateRule::words,
+                ("signal", "signals"),
+                gap,
+            );
+        }
     }
     if let Some(statistic) = chart.end_statistic {
         finding = finding.figure(
@@ -371,6 +478,7 @@ fn rate_chart_finding(chart: &RateChart) -> Finding {
 struct Xmr {
     reference: ReferencePeriod,
     scale: Scale,
+    listing: Option<usize>,
 }
 
 /// Takes `scale`: `"linear"` (the default) or `"log"`, read by
@@ -393,12 +501,18 @@ fn build_xmr(params: &mut Params) -> Result<Analysis, ParamError> {
         ));
     }
     let scale = scale(params)?;
-    Ok(Analysis::Value(Arc::new(Xmr { reference, scale })))
+    let listing = listing(params)?;
+    Ok(Analysis::Value(Arc::new(Xmr {
+        reference,
+        scale,
+        listing,
+    })))
 }
 
 impl ValueAnalysis for Xmr {
     fn analyse(&self, input: &ValueInput<'_>) -> Finding {
-        value_chart_finding(&ValueChart::of(input.series, &self.reference, self.scale))
+        let chart = ValueChart::of(input.series, &self.reference, self.scale);
+        value_chart_finding(&chart, self.listing)
     }
 }
 
@@ -406,7 +520,7 @@ impl ValueAnalysis for Xmr {
 const LOWER_HELD: &str =
     "the lower limit was computed below 0 and is held at 0: a value cannot be negative";
 
-fn value_chart_finding(chart: &ValueChart) -> Finding {
+fn value_chart_finding(chart: &ValueChart, listing: Option<usize>) -> Finding {
     let evidence = match &chart.state {
         ValueState::InControl | ValueState::LookAt { .. } => Evidence::Enough,
         ValueState::TooShort { have, need } | ValueState::ReferenceTooShort { have, need } => {
@@ -450,6 +564,10 @@ fn value_chart_finding(chart: &ValueChart) -> Finding {
     }
     if let Some(signals) = &chart.signals {
         finding = signal_figures(finding, signals, ValueRule::words, "a point to look at");
+        if let Some(gap) = listing {
+            let words = ("point to look at", "points to look at");
+            finding = listed(finding, signals, ValueRule::words, words, gap);
+        }
     }
     match &chart.state {
         ValueState::LookAt { point: at, rule } => conclude(
@@ -533,7 +651,7 @@ impl GroupAnalysis for Newcombe {
 mod tests {
     use std::collections::BTreeMap;
 
-    use super::super::{Group, Param, build};
+    use super::super::{ComparedGroup, Param, build};
     use super::*;
     use crate::domain::estimate::Baseline;
     use crate::domain::metric::tests::{cost_series, rate_series};
@@ -639,7 +757,10 @@ mod tests {
         let mut values = vec![10.0, 12.0, 11.0, 13.0, 12.0, 11.0, 10.0, 12.0];
         values.extend([11.0, 30.0]);
         let series = cost_series(&values);
-        let finding = analysis.analyse(&ValueInput { series: &series });
+        let finding = analysis.analyse(&ValueInput {
+            series: &series,
+            conditions: &BTreeMap::new(),
+        });
         assert_eq!(finding.conclusion().unwrap().code, "look_at");
         assert!(matches!(
             figure(&finding, "look at"),
@@ -682,7 +803,10 @@ mod tests {
             panic!("a value analysis");
         };
         let series = cost_series(values);
-        analysis.analyse(&ValueInput { series: &series })
+        analysis.analyse(&ValueInput {
+            series: &series,
+            conditions: &BTreeMap::new(),
+        })
     }
 
     #[test]
@@ -773,6 +897,128 @@ mod tests {
     }
 
     #[test]
+    fn summary_gives_the_sum_the_mean_the_p90_and_the_share_of_the_largest_tenth() {
+        let Analysis::Value(analysis) = build("summary", BTreeMap::new()).unwrap() else {
+            panic!("a value analysis");
+        };
+        let values: Vec<f64> = (1..=10).map(f64::from).collect();
+        let series = cost_series(&values);
+        let finding = analysis.analyse(&ValueInput {
+            series: &series,
+            conditions: &BTreeMap::new(),
+        });
+        let labels: Vec<&str> = finding.figures().iter().map(|f| f.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "count",
+                "median",
+                "max",
+                "sum",
+                "mean",
+                "p90",
+                "share of the largest tenth"
+            ]
+        );
+        assert_eq!(
+            figure(&finding, "sum"),
+            &Quantity::scalar(55.0, Unit::Number)
+        );
+        let short = cost_series(&values[..3]);
+        let finding = analysis.analyse(&ValueInput {
+            series: &short,
+            conditions: &BTreeMap::new(),
+        });
+        assert!(
+            finding
+                .figures()
+                .iter()
+                .all(|figure| figure.label != "share of the largest tenth")
+        );
+    }
+
+    #[test]
+    fn cusum_and_xmr_list_their_signals_and_episodes_when_asked() {
+        let mut given = BTreeMap::from([
+            ("p0".to_owned(), Param::Number(0.2)),
+            ("p1".to_owned(), Param::Number(0.4)),
+        ]);
+        let mut verdicts = vec![true; 20];
+        verdicts.extend(vec![false; 40]);
+        verdicts.extend(vec![true; 40]);
+        let plain = rate_finding("cusum", given.clone(), &verdicts);
+        assert!(plain.parts().is_empty());
+        given.insert("list".to_owned(), Param::Flag(true));
+        let listed = rate_finding("cusum", given.clone(), &verdicts);
+        let Quantity::Count(signals) = figure(&listed, "signals") else {
+            panic!("a count");
+        };
+        let signal_parts = listed
+            .parts()
+            .iter()
+            .filter(|part| part.heading.starts_with("signal "))
+            .count();
+        assert_eq!(signal_parts as u64, *signals);
+        // The signals of the forty failures lie close together: one episode
+        // at the default gap of 20, holding them all.
+        let episodes: Vec<&Part> = listed
+            .parts()
+            .iter()
+            .filter(|part| part.heading.starts_with("episode "))
+            .collect();
+        assert_eq!(episodes.len(), 1);
+        assert_eq!(
+            episodes[0].figures[2],
+            labelled("signals", Quantity::Count(*signals))
+        );
+        assert_eq!(figure(&listed, "episode gap"), &Quantity::Count(20));
+        // A gap without the list is refused.
+        given.remove("list");
+        given.insert("episode_gap".to_owned(), Param::Number(5.0));
+        assert!(matches!(
+            build("cusum", given),
+            Err(ParamError::Invalid { ref key, .. }) if key == "episode_gap"
+        ));
+        // A value chart names its parts a point to look at, never a signal.
+        let mut xmr = BTreeMap::from([
+            (
+                "reference".to_owned(),
+                Param::Table(BTreeMap::from([("first".to_owned(), Param::Number(8.0))])),
+            ),
+            ("list".to_owned(), Param::Flag(true)),
+        ]);
+        xmr.insert("episode_gap".to_owned(), Param::Number(1.0));
+        let Analysis::Value(analysis) = build("xmr", xmr).unwrap() else {
+            panic!("a value analysis");
+        };
+        let mut values = vec![10.0, 12.0, 11.0, 13.0, 12.0, 11.0, 10.0, 12.0];
+        values.extend([30.0, 11.0, 30.0, 11.0, 11.0]);
+        let series = cost_series(&values);
+        let finding = analysis.analyse(&ValueInput {
+            series: &series,
+            conditions: &BTreeMap::new(),
+        });
+        let headings: Vec<&str> = finding.parts().iter().map(|p| p.heading.as_str()).collect();
+        // Points 1 and 3, one point between: two episodes at a gap of 1.
+        assert_eq!(
+            headings,
+            [
+                "point to look at 1",
+                "point to look at 2",
+                "episode 1",
+                "episode 2"
+            ]
+        );
+        assert!(
+            finding
+                .parts()
+                .iter()
+                .flat_map(|part| &part.figures)
+                .all(|figure| !figure.label.contains("signal"))
+        );
+    }
+
+    #[test]
     fn newcombe_gives_the_difference_in_points_and_no_conclusion() {
         let Analysis::Groups(analysis) = build("newcombe", BTreeMap::new()).unwrap() else {
             panic!("a group analysis");
@@ -783,12 +1029,12 @@ mod tests {
         };
         let (reference, other) = (group(48, 80), group(56, 70));
         let finding = analysis.analyse(&GroupInput {
-            reference: Group {
+            reference: ComparedGroup {
                 name: "control",
                 rate: &reference,
                 values: BTreeMap::new(),
             },
-            other: Group {
+            other: ComparedGroup {
                 name: "treatment",
                 rate: &other,
                 values: BTreeMap::new(),

@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "0456451a8d8a3fb4ac04cc22f14971847b537e44",
+      "hash": "sha256:85738999bb45965ff83209ab12464c084a90801e4c6a3cafba14480aa969d60b",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/mod.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "209a77c5659eb1405bd355895255556e40f067d4",
+      "hash": "sha256:bac757a94f66ff68cfae43709a01cdd402b29397ae45ffc101c674f4648fe303",
+      "link": "tests",
+      "name": "crates/runchart-core/src/lib.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "003e23c2852b75739cb92f87014f6c06b385a7b9",
+      "hash": "sha256:145f42f6930b7120fb3d3fbcf6d6958cf3943e7a50aa9d9b7d310f57cfd3447c",
+      "link": "tests",
+      "name": "crates/runchart-core/tests/architecture.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "54fcb549ad026eaa6d1dabd7ef86a0eab3c542cf",
+      "hash": "sha256:e0d5b5f3132c4191584e18d2b14043e25e927327c6e4ce9e42fc689da7c1d563",
+      "link": "tests",
+      "name": "crates/runchart/src/lib.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797139143533,
+  "expires": null,
+  "frame": [
+    {
+      "address": "dee33acc84d5c9fa72bb35d2463f435818e95d9a",
+      "hash": "sha256:164da87a7939e6fe71357732cdda1cb7f4c17e8b50d15733ba2c2549704db4e8",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "1"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26c13-bb29-75c0-85fe-05ad6b4371d3"
+    }
+  ],
+  "id": "01a26dd7-1b9e-75b6-a9ef-e0e7e2af6823",
+  "kind": "decision",
+  "reason": "DEC-11 had two sentences brought in line with DEC-12 (compare now reads its cost over the units with both). The files the verifications name changed for feat/reading; their tests pass on that tree.",
+  "revision": "156a1d87c3c68e1cb45470b2a8d6c322ab090fc1",
+  "seen": "sha256:4ab9471d999209d3a5a707821bf444648a2ab20ef18eb68a50fa18cb6ba858d1",
+  "seen_address": "7fdc78328dc51937d8ec6c0d0b929fdbfa9c620d",
+  "subject": "01a26c13-bb29-75c0-85fe-05ae27563cf4",
+  "v": 1,
+  "verb": "approve"
+}

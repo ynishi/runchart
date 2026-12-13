@@ -444,7 +444,10 @@ mod tests {
             panic!("a value analysis");
         };
         let series = cost_series(values);
-        analysis.analyse(&ValueInput { series: &series })
+        analysis.analyse(&ValueInput {
+            series: &series,
+            conditions: &BTreeMap::new(),
+        })
     }
 
     fn code(finding: &Finding) -> Option<&'static str> {
