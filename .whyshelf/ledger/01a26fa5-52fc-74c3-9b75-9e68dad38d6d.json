@@ -1,0 +1,91 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "62eb44f35a53f7aa4f1b8621c99164d35ae3d21f",
+      "hash": "sha256:7135e4a9275ad4221af0354c690c96584f5bbba2bd9fa60130f57a4b8a46088d",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/breakdown.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "7d65a0ceab42da0ee76e8f1b8f717a0d1b843050",
+      "hash": "sha256:6c70d0069cd676ca62622782e23a83a1a9dce0357c28f4a6e9c4c820955f5bc8",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/window.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "45b5c566f0c5d7bc443e78c54d7d80f2d83a957c",
+      "hash": "sha256:8717c794c5a9313c1a0d5e2edb72ee5f109fedc4116d9d3fc4b37870cd76d855",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/estimate.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "06f41df8baf9170e226c4f81751455d0f92a9088",
+      "hash": "sha256:89a8734216afef8c2ae88d2527023d234f55c8b5d9443739a565a10484049b53",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/fact.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "418b17e829348f535836ff51554b6b6723623cea",
+      "hash": "sha256:321aaebc5b93e638ef2828abee7a8089ff3c0735af9b6472c370f733da032ba9",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/metric.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "3b57d3d282f40cafadc46c626ea9f5b2cee3f209",
+      "hash": "sha256:86c884f7407b8353bdf25e945af6da3b9baf9e97446b54f06b9c3786df3a840d",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/facts_jsonl.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "62161bbc5aad410c1dd2465bd7b214e005103095",
+      "hash": "sha256:f6e867c0dbefa8153665d9be58a50760925fb4e3ab30177c8232f5265e146f33",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797169435262,
+  "expires": null,
+  "frame": [
+    {
+      "address": "1c9abf4820c3d74adb00364a5f8b43639adbdcac",
+      "hash": "sha256:8d8a06bf58775e3dd9658e6c390b0fca80cef0ee45313121ea284772304cc086",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "8"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26cfe-7c80-73ff-9d32-65752417f74f"
+    }
+  ],
+  "id": "01a26fa5-52fc-74c3-9b75-9e68dad38d6d",
+  "kind": "decision",
+  "reason": "The files these documents name changed or moved for feat/charts-events and the sentences that the change extends were brought in line; the tests they describe pass on that tree.",
+  "revision": "6418d358db822d13268ef7880a8ca89da3835cc6",
+  "seen": "sha256:102d436062bc3b69ad61296758939fd26b0768b528a0bc02e4ad625b5f4e6c57",
+  "seen_address": "382b8d56654a42a7d0562c24a824304ee0e81c6c",
+  "subject": "01a26cfe-7c80-73ff-9d32-6576d12d49e9",
+  "v": 1,
+  "verb": "approve"
+}

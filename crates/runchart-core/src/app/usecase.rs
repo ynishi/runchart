@@ -19,7 +19,35 @@
 //! ```
 //!
 //! `chart_with_signals` adds to `chart` the episodes of each chart's list of
-//! signals, computed by the domain with the gap asked for.
+//! signals, computed by the domain with the gap asked for. `chart_of_metric`
+//! draws the chart of one metric named on the command line, built from the
+//! metric's kind and the parameters as a definition would be
+//! ([`ChartDefinition::for_metric`]), and drawn by the same code. `with_events`
+//! adds the events in each chart's series and those within a distance
+//! before each signal and episode:
+//!
+//! ```text
+//! chart / chart_of_metric ──► ChartReport ──with_signals──► episodes
+//!                                   └──────with_events───► events in the series,
+//!                                                          before each signal
+//! ```
+//!
+//! `compare_experiments` reads the time range of each group of an
+//! experiment; an experiment whose groups do not overlap in time is reported
+//! as [`CompareKind::ApartInTime`], with figures and no verdict, and an
+//! analysis of it reads its groups as not assigned, with a note.
+//!
+//! `compare_before_after` reads the units before a moment against the units
+//! from it on, for each moment given (an event of `--around`, or a moment of
+//! `--split-at`): the split is [`Slice::split_at`], the split `--until` and
+//! `--since` of the moment make, and the comparison is built by the code
+//! that compares two groups, so a split at an event and the same split
+//! written with dates give the same figures. The rows are records split
+//! after the fact, and carry no verdict.
+//!
+//! ```text
+//! event / moment ──► Slice::split_at ──► (before, after) ──compare_slices──► BeforeAfterRow
+//! ```
 //!
 //! `analyse` runs the analyses of the definitions, whatever their method:
 //!
@@ -66,7 +94,14 @@
 //!   none, or another method was given two; give or leave out the split;
 //! - `NeedsLenses`, `NotLenses`: a method that reads two lenses was given a
 //!   metric, or `agree` was given a method of another shape; run a lens
-//!   method with `agree`, and the others with `analyse`.
+//!   method with `agree`, and the others with `analyse`;
+//! - `Chart`: a chart named on the command line was given a parameter it
+//!   does not take, or does not fit its metric or its baseline; the error
+//!   names the key or the reason;
+//! - `UnknownEvent`: `--around` names an event the events file does not
+//!   hold; name one it does;
+//! - `SplitOutside`: the moment to split at is outside the slice's period
+//!   (`--since`, `--until`); widen the period or pick another moment.
 
 use std::collections::BTreeMap;
 
@@ -77,18 +112,25 @@ use crate::domain::analysis::{
     self, Analysis, FactorInput, Finding, GroupAnalysis, GroupInput, LensInput, Param, ParamError,
     RateInput, Shape, ValueInput,
 };
-use crate::domain::chart::{Chart, Episode, RateRule, ValueRule, episodes};
+use crate::domain::chart::{Chart, Episode, RateRule, ReferencePeriod, ValueRule, episodes};
 use crate::domain::compare::{
-    Comparison, DifferentDefinitions, Experiment, ExperimentError, ExperimentName, ExperimentState,
+    APART_IN_TIME, Assignment, Comparison, DifferentDefinitions, Experiment, ExperimentError,
+    ExperimentName, ExperimentState,
 };
-use crate::domain::definitions::{AnalysisDefinition, Definitions, Drawn, Target};
+use crate::domain::definitions::{
+    AnalysisDefinition, ChartDefinition, ChartParamsError, Definitions, Drawn, Target,
+};
+use crate::domain::event::{Distance, Event, Events};
 use crate::domain::fact::{
     AbsentReason, Amount, ConditionKey, DuplicateTrial, Lens, Measure, Records, RejectedTrial,
-    RunKey, SeenAgain, Trial, TrialId,
+    RunKey, SeenAgain, Timestamp, Trial, TrialId, Verdict,
 };
 use crate::domain::group::{Group, grouping};
-use crate::domain::metric::{Counts, Measurement, MetricId, SeriesKey, judged_by_both};
-use crate::domain::slice::{Judged, Slice};
+use crate::domain::metric::{
+    Counts, Measurement, Metric, MetricId, Series, SeriesKey, judged_by_both,
+};
+use crate::domain::period::TimeRange;
+use crate::domain::slice::{Judged, PeriodError, Slice};
 
 /// Why a use case could not give a result.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -154,6 +196,16 @@ pub enum UseCaseError {
         "the method {0} does not read two lenses: name a method of that shape (`runchart methods` lists them)"
     )]
     NotLenses(String),
+    /// A chart named on the command line could not be built.
+    #[error(transparent)]
+    Chart(#[from] ChartParamsError),
+    /// No event of that name is in the events given.
+    #[error("no event named {0} is in the events file")]
+    UnknownEvent(String),
+    /// The moment a before/after reading splits at is outside the period of
+    /// the slice, so one side would be empty by construction.
+    #[error("the moment to split at is outside the period of the slice: {0}")]
+    SplitOutside(#[from] PeriodError),
 }
 
 /// A cost that reached no trial.
@@ -478,6 +530,32 @@ pub struct Listing {
     pub episodes: Vec<Option<Episodes>>,
 }
 
+/// The events of one chart: those in its series and those before its
+/// signals.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RowEvents {
+    /// The events within the span of the chart's series.
+    pub in_series: Vec<Event>,
+    /// The events within the distance before the chart's first signal;
+    /// empty without a signal.
+    pub before_first: Vec<Event>,
+    /// For each signal of the chart's list, in its order, the events within
+    /// the distance before it.
+    pub before_signals: Vec<Vec<Event>>,
+    /// For each episode of the listing, in its order, the events within the
+    /// distance before its first signal; empty without a listing.
+    pub before_episodes: Vec<Vec<Event>>,
+}
+
+/// The events of every chart of a report, asked for with `--events`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChartEvents {
+    /// How far before a signal an event is listed beside it.
+    pub distance: Distance,
+    /// One entry a row of the report, in its order.
+    pub rows: Vec<RowEvents>,
+}
+
 /// The result of `chart`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChartReport {
@@ -489,6 +567,8 @@ pub struct ChartReport {
     pub rows: Vec<Drawn>,
     /// The list of the signals with their episodes, when asked for.
     pub listing: Option<Listing>,
+    /// The events beside the charts, when an events file was given.
+    pub events: Option<ChartEvents>,
 }
 
 /// Each defined chart over the slice.
@@ -502,7 +582,41 @@ pub fn chart(input: &Input, definitions: &Definitions, slice: &Slice) -> ChartRe
             .map(|(chart, metric)| chart.draw(metric, &input.records, slice))
             .collect(),
         listing: None,
+        events: None,
     }
+}
+
+/// The chart of one metric named on the command line, without a
+/// definitions file: the default chart of its kind, with what the
+/// parameters set ([`ChartDefinition::for_metric`]) and the baseline given,
+/// or the default baseline ([`ChartDefinition::default_reference`]). It is
+/// drawn by the code that draws a defined chart, so the same chart written
+/// in a definitions file gives the same report.
+///
+/// # Errors
+///
+/// The metric is not defined, or the chart could not be built from the
+/// parameters.
+pub fn chart_of_metric(
+    input: &Input,
+    definitions: &Definitions,
+    slice: &Slice,
+    metric: &MetricId,
+    baseline: Option<ReferencePeriod>,
+    given: BTreeMap<String, Param>,
+) -> Result<ChartReport, UseCaseError> {
+    let found = definitions
+        .metric(metric)
+        .ok_or_else(|| UseCaseError::UnknownMetric(metric.clone()))?;
+    let reference = baseline.unwrap_or_else(|| ChartDefinition::default_reference(found, &given));
+    let chart = ChartDefinition::for_metric(found, reference, given)?;
+    Ok(ChartReport {
+        slice: slice.clone(),
+        input: input.summary.clone(),
+        rows: vec![chart.draw(found, &input.records, slice)],
+        listing: None,
+        events: None,
+    })
 }
 
 /// Each defined chart over the slice, with the list of its signals and
@@ -515,12 +629,21 @@ pub fn chart_with_signals(
     slice: &Slice,
     gap: usize,
 ) -> ChartReport {
-    let mut report = chart(input, definitions, slice);
+    with_signals(chart(input, definitions, slice), gap)
+}
+
+/// A chart report with the list of every chart's signals and their
+/// episodes, computed by the domain with the gap asked for.
+#[must_use]
+pub fn with_signals(mut report: ChartReport, gap: usize) -> ChartReport {
     let found = report
         .rows
         .iter()
         .map(|row| match &row.chart {
             Ok(Chart::Rate(chart)) => chart
+                .signals()
+                .map(|signals| Episodes::Rate(episodes(&signals.list, gap))),
+            Ok(Chart::Period(chart)) => chart
                 .signals
                 .as_ref()
                 .map(|signals| Episodes::Rate(episodes(&signals.list, gap))),
@@ -535,6 +658,72 @@ pub fn chart_with_signals(
         gap,
         episodes: found,
     });
+    report
+}
+
+/// The moments of a chart's signals, in the order of its list.
+fn signal_moments(chart: &Chart) -> Vec<Timestamp> {
+    match chart {
+        Chart::Rate(chart) => chart
+            .signals()
+            .into_iter()
+            .flat_map(|signals| signals.list.iter().map(|raised| raised.point.at))
+            .collect(),
+        Chart::Period(chart) => chart
+            .signals
+            .iter()
+            .flat_map(|signals| signals.list.iter().map(|raised| raised.point.at))
+            .collect(),
+        Chart::Value(chart) => chart
+            .signals
+            .iter()
+            .flat_map(|signals| signals.list.iter().map(|raised| raised.point.at))
+            .collect(),
+    }
+}
+
+/// The moments of the first signal of each episode of a listing.
+fn episode_moments(episodes: Option<&Episodes>) -> Vec<Timestamp> {
+    match episodes {
+        Some(Episodes::Rate(found)) => found.iter().map(|e| e.first.point.at).collect(),
+        Some(Episodes::Value(found)) => found.iter().map(|e| e.first.point.at).collect(),
+        None => Vec::new(),
+    }
+}
+
+/// A chart report with the events beside each chart: the events in its
+/// series, and for its first signal, each signal and each episode of the
+/// listing (when there is one), the events within `distance` before it, as
+/// [`Events::before`] finds them. Call it after [`with_signals`] for the
+/// episodes to have their events.
+#[must_use]
+pub fn with_events(mut report: ChartReport, events: &Events, distance: Distance) -> ChartReport {
+    let owned = |found: Vec<&Event>| found.into_iter().cloned().collect::<Vec<Event>>();
+    let rows = report
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(index, row)| {
+            let in_series = row
+                .range
+                .map(|range| owned(events.within(range)))
+                .unwrap_or_default();
+            let signals = row.chart.as_ref().map(signal_moments).unwrap_or_default();
+            let before = |at: &Timestamp| owned(events.before(*at, distance));
+            let listed = report
+                .listing
+                .as_ref()
+                .and_then(|listing| listing.episodes.get(index))
+                .and_then(Option::as_ref);
+            RowEvents {
+                in_series,
+                before_first: signals.first().map(before).unwrap_or_default(),
+                before_signals: signals.iter().map(before).collect(),
+                before_episodes: episode_moments(listed).iter().map(before).collect(),
+            }
+        })
+        .collect();
+    report.events = Some(ChartEvents { distance, rows });
     report
 }
 
@@ -560,6 +749,17 @@ pub enum CompareKind {
         name: ExperimentName,
         /// Where the experiment stands.
         state: ExperimentState,
+    },
+    /// The groups of an experiment that do not overlap in time at all: one
+    /// came after the other, so they are read as groups split after the
+    /// fact, with figures and no verdict ([`Experiment::assignment`]).
+    ApartInTime {
+        /// The experiment's name.
+        name: ExperimentName,
+        /// The time range of the reference group's units.
+        reference: TimeRange,
+        /// The time range of the other group's units.
+        other: TimeRange,
     },
     /// Groups split after the fact by a condition: figures, and no verdict,
     /// because such groups say nothing about cause.
@@ -616,14 +816,23 @@ pub fn compare_experiments(
             other: experiment.other().to_owned(),
             cost: experiment.cost().cloned(),
         };
-        let comparison = compare_split(input, definitions, slice, &split, experiment.metric())?;
-        rows.push(CompareRow {
-            kind: CompareKind::Experiment {
+        let compared = compare_split(input, definitions, slice, &split, experiment.metric())?;
+        let state = experiment.judge(&compared.comparison)?;
+        let kind = match experiment.assignment(compared.reference_range, compared.other_range) {
+            Assignment::Assigned => CompareKind::Experiment {
                 name: experiment.name().clone(),
-                state: experiment.judge(&comparison)?,
+                state,
             },
+            Assignment::ApartInTime { reference, other } => CompareKind::ApartInTime {
+                name: experiment.name().clone(),
+                reference,
+                other,
+            },
+        };
+        rows.push(CompareRow {
+            kind,
             split,
-            comparison,
+            comparison: compared.comparison,
         });
     }
     Ok(CompareReport {
@@ -653,9 +862,16 @@ pub fn compare_groups(
         rows: vec![CompareRow {
             kind: CompareKind::AfterTheFact,
             split: split.clone(),
-            comparison: compare_split(input, definitions, slice, split, metric)?,
+            comparison: compare_split(input, definitions, slice, split, metric)?.comparison,
         }],
     })
+}
+
+/// A comparison with the time range of each group's units.
+struct Compared {
+    comparison: Comparison,
+    reference_range: Option<TimeRange>,
+    other_range: Option<TimeRange>,
 }
 
 fn compare_split(
@@ -664,41 +880,205 @@ fn compare_split(
     slice: &Slice,
     split: &Split,
     metric: &MetricId,
-) -> Result<Comparison, UseCaseError> {
+) -> Result<Compared, UseCaseError> {
     if slice.fixes(&split.condition) {
         return Err(UseCaseError::SplitInSlice(split.condition.clone()));
     }
-    let find = |id: &MetricId| {
-        definitions
-            .metric(id)
-            .ok_or_else(|| UseCaseError::UnknownMetric(id.clone()))
-    };
     let reference = slice
         .clone()
         .with_condition(split.condition.clone(), split.reference.clone());
     let other = slice
         .clone()
         .with_condition(split.condition.clone(), split.other.clone());
+    compare_slices(
+        input,
+        definitions,
+        (&reference, &other),
+        metric,
+        split.cost.as_ref(),
+    )
+}
+
+/// The time range of the units of a series: the moments of their latest
+/// trials in the slice, the moment the slice reads a unit at.
+fn range_of(
+    metric: &Metric,
+    records: &Records,
+    slice: &Slice,
+    series: &Series<Verdict>,
+) -> Option<TimeRange> {
+    let latest = metric.latest_trials(records, slice);
+    TimeRange::of(
+        series
+            .points()
+            .iter()
+            .filter_map(|point| latest.get(&point.unit).map(|trial| trial.at)),
+    )
+}
+
+/// Two groups given as two slices, compared on one rate, with the change of
+/// a value when one is named: the one place a comparison is built, for the
+/// groups of a condition and for the two sides of a moment.
+fn compare_slices(
+    input: &Input,
+    definitions: &Definitions,
+    (reference, other): (&Slice, &Slice),
+    metric: &MetricId,
+    cost: Option<&MetricId>,
+) -> Result<Compared, UseCaseError> {
+    let find = |id: &MetricId| {
+        definitions
+            .metric(id)
+            .ok_or_else(|| UseCaseError::UnknownMetric(id.clone()))
+    };
     let rate = find(metric)?;
     let rate_of = |group: &Slice| {
         rate.rate_series(&input.records, group)
             .ok_or_else(|| UseCaseError::NotARate(metric.clone()))
     };
-    let (reference_rate, other_rate) = (rate_of(&reference)?, rate_of(&other)?);
+    let (reference_rate, other_rate) = (rate_of(reference)?, rate_of(other)?);
     let comparison = Comparison::new(&reference_rate, &other_rate)?;
-    let Some(cost) = &split.cost else {
-        return Ok(comparison);
+    let reference_range = range_of(rate, &input.records, reference, &reference_rate);
+    let other_range = range_of(rate, &input.records, other, &other_rate);
+    let comparison = match cost {
+        None => comparison,
+        Some(cost) => {
+            let value = find(cost)?;
+            let value_of = |group: &Slice| {
+                value
+                    .value_series(&input.records, group)
+                    .ok_or_else(|| UseCaseError::NotAValue(cost.clone()))
+            };
+            comparison.with_costs(
+                (&reference_rate, &other_rate),
+                (&value_of(reference)?, &value_of(other)?),
+            )
+        }
     };
-    let value = find(cost)?;
-    let value_of = |group: &Slice| {
-        value
-            .value_series(&input.records, group)
-            .ok_or_else(|| UseCaseError::NotAValue(cost.clone()))
-    };
-    Ok(comparison.with_costs(
-        (&reference_rate, &other_rate),
-        (&value_of(&reference)?, &value_of(&other)?),
-    ))
+    Ok(Compared {
+        comparison,
+        reference_range,
+        other_range,
+    })
+}
+
+/// The moment a before/after reading splits the units at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SplitPoint {
+    /// The moment of an event, named with `--around`; with a scope, only
+    /// the units of its condition are read, on both sides.
+    Event(Event),
+    /// A moment given as it is, with `--split-at`.
+    Moment(Timestamp),
+}
+
+impl SplitPoint {
+    /// The moment.
+    #[must_use]
+    pub fn at(&self) -> Timestamp {
+        match self {
+            Self::Event(event) => event.at,
+            Self::Moment(at) => *at,
+        }
+    }
+}
+
+/// One before/after reading: the units before a moment against the units
+/// from it on, split after the fact.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BeforeAfterRow {
+    /// The moment, and what it is.
+    pub point: SplitPoint,
+    /// The units before the moment (the reference) against those from it on
+    /// (the other).
+    pub comparison: Comparison,
+    /// The time range of the units before the moment; `None` for none.
+    pub before: Option<TimeRange>,
+    /// The time range of the units from the moment on; `None` for none.
+    pub after: Option<TimeRange>,
+}
+
+/// The result of `compare --around` and `compare --split-at`: records split
+/// after the fact at moments, one row a moment, never a verdict.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BeforeAfterReport {
+    /// The slice the readings are of.
+    pub slice: Slice,
+    /// What was read and what was not.
+    pub input: InputSummary,
+    /// The value metric whose change is shown beside each difference.
+    pub cost: Option<MetricId>,
+    /// One row a moment, in the order given.
+    pub rows: Vec<BeforeAfterRow>,
+}
+
+/// The moments of the events named, in the order named.
+///
+/// # Errors
+///
+/// No event has one of the names.
+pub fn split_points(events: &Events, names: &[String]) -> Result<Vec<SplitPoint>, UseCaseError> {
+    names
+        .iter()
+        .map(|name| {
+            events
+                .named(name)
+                .cloned()
+                .map(SplitPoint::Event)
+                .ok_or_else(|| UseCaseError::UnknownEvent(name.clone()))
+        })
+        .collect()
+}
+
+/// The units before each moment against the units from it on, on one rate
+/// metric, each split by [`Slice::split_at`] (the split `--until` and
+/// `--since` of the moment make) and compared by the code that compares
+/// two groups. The rows are figures of records split after the fact: no
+/// verdict.
+///
+/// # Errors
+///
+/// A metric named is not defined or of the wrong kind, a moment is outside
+/// the period of the slice, or the slice already fixes the condition of an
+/// event's scope.
+pub fn compare_before_after(
+    input: &Input,
+    definitions: &Definitions,
+    slice: &Slice,
+    points: &[SplitPoint],
+    metric: &MetricId,
+    cost: Option<&MetricId>,
+) -> Result<BeforeAfterReport, UseCaseError> {
+    let mut rows = Vec::new();
+    for point in points {
+        let scoped = match point {
+            SplitPoint::Event(Event {
+                scope: Some(scope), ..
+            }) => {
+                if slice.fixes(&scope.key) {
+                    return Err(UseCaseError::SplitInSlice(scope.key.clone()));
+                }
+                slice
+                    .clone()
+                    .with_condition(scope.key.clone(), scope.value.clone())
+            }
+            SplitPoint::Event(_) | SplitPoint::Moment(_) => slice.clone(),
+        };
+        let (before, after) = scoped.split_at(point.at())?;
+        let compared = compare_slices(input, definitions, (&before, &after), metric, cost)?;
+        rows.push(BeforeAfterRow {
+            point: point.clone(),
+            comparison: compared.comparison,
+            before: compared.reference_range,
+            after: compared.other_range,
+        });
+    }
+    Ok(BeforeAfterReport {
+        slice: slice.clone(),
+        input: input.summary.clone(),
+        cost: cost.cloned(),
+        rows,
+    })
 }
 
 /// The groups of a group analysis, and how they came to be.
@@ -1032,6 +1412,26 @@ fn run_on_groups(
         };
         values.push((id, value_of(&reference)?, value_of(&other)?));
     }
+    // The groups of an experiment that do not overlap in time are read as
+    // split after the fact, as `compare` reads them.
+    let apart = match (&target, groups.assigned) {
+        (Target::Experiment(name), true) => {
+            context
+                .definitions
+                .experiment(name)
+                .is_some_and(|experiment| {
+                    matches!(
+                        experiment.assignment(
+                            range_of(rate, records, &reference, &reference_rate),
+                            range_of(rate, records, &other, &other_rate),
+                        ),
+                        Assignment::ApartInTime { .. }
+                    )
+                })
+        }
+        _ => false,
+    };
+    let assigned = groups.assigned && !apart;
     let finding = analysis.analyse(&GroupInput {
         reference: analysis::ComparedGroup {
             name: &split.reference,
@@ -1045,14 +1445,21 @@ fn run_on_groups(
             values: values.iter().map(|(id, _, series)| (*id, series)).collect(),
             latest: rate.latest_trials(records, &other),
         },
-        assigned: groups.assigned,
+        assigned,
     });
+    let finding = if apart {
+        finding.note(APART_IN_TIME)
+    } else {
+        finding
+    };
+    let key = reference_rate.key().clone();
+    let counts = plus(reference_rate.counts(), other_rate.counts());
     Ok(AnalysisRow {
         target,
-        key: reference_rate.key().clone(),
-        counts: plus(reference_rate.counts(), other_rate.counts()),
+        key,
+        counts,
         finding,
-        groups: Some(groups),
+        groups: Some(AnalysisGroups { assigned, ..groups }),
     })
 }
 
@@ -1093,11 +1500,13 @@ mod tests {
         }
     }
 
+    /// Units of a group, each at the moment of its index within the group:
+    /// two groups made this way overlap in time, as assigned groups do.
     fn grouped(group: &str, good: usize, total: usize, facts: &mut Facts) {
         let key = ConditionKey::new("group").unwrap();
         for index in 0..total {
             let unit = format!("{group}-{index}");
-            let at = facts.trials.len() as i64;
+            let at = index as i64;
             let mut one = trial(&format!("t-{unit}"), &unit, "implement", at);
             one.conditions.insert(key.clone(), group.to_owned());
             add_trial(facts, one);
@@ -1726,12 +2135,260 @@ mod tests {
         let Ok(Chart::Rate(drawn)) = &listed.rows[0].chart else {
             panic!("a rate chart");
         };
-        let count = drawn.signals.as_ref().unwrap().count;
+        let count = drawn.signals().unwrap().count;
         assert!(count >= 2);
         assert_eq!(
             found.iter().map(|episode| episode.count).sum::<usize>(),
             count
         );
+    }
+
+    #[test]
+    fn a_chart_named_on_the_command_line_is_the_chart_a_definition_gives() {
+        use crate::domain::chart::{CusumSpec, ReferencePeriod};
+        use crate::domain::definitions::{ChartDefinition, ChartMethod};
+        use crate::domain::fact::Rate;
+        let mut facts = Facts::default();
+        grouped("control", 20, 60, &mut facts);
+        let input = load(&Given(facts), None).unwrap();
+        let defaults = Definitions::defaults_for(&input.records);
+        let review = MetricId::new("review").unwrap();
+        let spec = CusumSpec::from_definition(
+            Some(Rate::new(0.2).unwrap()),
+            Rate::new(0.4).unwrap(),
+            None,
+        )
+        .unwrap();
+        let defined = Definitions::new(
+            defaults.metrics().to_vec(),
+            vec![ChartDefinition {
+                metric: review.clone(),
+                reference: ReferencePeriod::First(0),
+                method: ChartMethod::BernoulliCusum(spec),
+            }],
+            Vec::new(),
+            Vec::new(),
+        )
+        .unwrap();
+        let given = BTreeMap::from([
+            ("p0".to_owned(), Param::Number(0.2)),
+            ("p1".to_owned(), Param::Number(0.4)),
+        ]);
+        let named = chart_of_metric(
+            &input,
+            &defaults,
+            &Slice::whole(),
+            &review,
+            Some(ReferencePeriod::First(0)),
+            given,
+        )
+        .unwrap();
+        assert_eq!(named, chart(&input, &defined, &Slice::whole()));
+        // Without a baseline, the default of 100 points of a CUSUM, shortened
+        // to half of these 60: 30, above the 20 p0 needs.
+        let plain = chart_of_metric(
+            &input,
+            &defaults,
+            &Slice::whole(),
+            &review,
+            None,
+            BTreeMap::new(),
+        )
+        .unwrap();
+        let Ok(Chart::Rate(drawn)) = &plain.rows[0].chart else {
+            panic!("a rate chart");
+        };
+        assert_eq!((drawn.reference_points(), drawn.looked_at()), (30, 30));
+        let fitted = drawn.default_baseline().unwrap();
+        assert_eq!(
+            (fitted.count(), fitted.used(), fitted.series()),
+            (100, 30, 60)
+        );
+        assert!(matches!(
+            chart_of_metric(
+                &input,
+                &defaults,
+                &Slice::whole(),
+                &MetricId::new("missing").unwrap(),
+                None,
+                BTreeMap::new()
+            ),
+            Err(UseCaseError::UnknownMetric(_))
+        ));
+    }
+
+    /// Four units of `control` on the first day, then four of `treatment`
+    /// on the second: the groups do not overlap in time.
+    fn input_one_group_after_the_other() -> Input {
+        let key = ConditionKey::new("group").unwrap();
+        let mut facts = Facts::default();
+        for (group, day, good) in [
+            ("control", 0, [true, true, false, false]),
+            ("treatment", 1, [true, true, true, false]),
+        ] {
+            for (index, good) in good.into_iter().enumerate() {
+                let unit = format!("{group}-{index}");
+                let at = day * DAY + index as i64;
+                let mut one = trial(&format!("t-{unit}"), &unit, "implement", at);
+                one.conditions.insert(key.clone(), group.to_owned());
+                add_trial(&mut facts, one);
+                facts.judgements.push(judgement("review", &unit, good, at));
+            }
+        }
+        load(&Given(facts), None).unwrap()
+    }
+
+    #[test]
+    fn an_experiment_whose_groups_do_not_overlap_in_time_gets_no_verdict() {
+        let input = input_one_group_after_the_other();
+        let defaults = Definitions::defaults_for(&input.records);
+        let experiment = Experiment::new(
+            ExperimentName::new("prompt").unwrap(),
+            ConditionKey::new("group").unwrap(),
+            "control",
+            "treatment",
+            MetricId::new("review").unwrap(),
+            1,
+        )
+        .unwrap();
+        let review = Target::Experiment(ExperimentName::new("prompt").unwrap());
+        let defined = Definitions::new(
+            defaults.metrics().to_vec(),
+            Vec::new(),
+            vec![experiment],
+            vec![defined(review, "newcombe")],
+        )
+        .unwrap();
+        let compared = compare_experiments(&input, &defined, &Slice::whole(), None).unwrap();
+        let CompareKind::ApartInTime {
+            reference, other, ..
+        } = &compared.rows[0].kind
+        else {
+            panic!("apart in time, not {:?}", compared.rows[0].kind);
+        };
+        assert_eq!(reference.last(), Timestamp::from_millis(3));
+        assert_eq!(other.first(), Timestamp::from_millis(DAY));
+        // An analysis of the experiment reads its groups as not assigned and
+        // says why.
+        let report = analyse(&input, &defined, &Slice::whole()).unwrap();
+        let row = &report.rows[0];
+        assert!(!row.groups.as_ref().unwrap().assigned);
+        assert!(row.finding.notes().iter().any(|note| note == APART_IN_TIME));
+    }
+
+    #[test]
+    fn a_split_at_an_event_gives_the_figures_of_the_same_split_by_dates() {
+        use crate::domain::event::{EventName, Events};
+        let input = input_one_group_after_the_other();
+        let defined = definitions(None, &input.records).unwrap();
+        let review = MetricId::new("review").unwrap();
+        let moment = Timestamp::from_millis(DAY);
+        let events = Events::new(vec![Event {
+            at: moment,
+            name: EventName::new("new-prompt").unwrap(),
+            note: None,
+            scope: None,
+        }])
+        .unwrap();
+        let points = split_points(&events, &["new-prompt".to_owned()]).unwrap();
+        let around =
+            compare_before_after(&input, &defined, &Slice::whole(), &points, &review, None)
+                .unwrap();
+        let row = &around.rows[0];
+        // Before: the four of the first day, 2 good; from the event on: the
+        // four of the second day, 3 good.
+        let before = report(
+            &input,
+            &defined,
+            &Slice::whole().within(None, Some(moment)).unwrap(),
+        );
+        let after = report(
+            &input,
+            &defined,
+            &Slice::whole().within(Some(moment), None).unwrap(),
+        );
+        let estimate = |report: &Report| match report.rows[0].figure {
+            crate::domain::metric::Figure::Rate { estimate, .. } => estimate,
+            crate::domain::metric::Figure::Value(_) => panic!("a rate"),
+        };
+        assert_eq!(row.comparison.reference(), &estimate(&before));
+        assert_eq!(row.comparison.other(), &estimate(&after));
+        assert_eq!(
+            (row.comparison.reference().good, row.comparison.other().good),
+            (2, 3)
+        );
+        // The same moment given as it is gives the same comparison.
+        let dated = compare_before_after(
+            &input,
+            &defined,
+            &Slice::whole(),
+            &[SplitPoint::Moment(moment)],
+            &review,
+            None,
+        )
+        .unwrap();
+        assert_eq!(dated.rows[0].comparison, row.comparison);
+        assert_eq!(row.before.unwrap().last(), Timestamp::from_millis(3));
+        assert!(matches!(
+            split_points(&events, &["none".to_owned()]),
+            Err(UseCaseError::UnknownEvent(_))
+        ));
+    }
+
+    #[test]
+    fn the_events_of_a_chart_are_those_in_its_series_and_before_its_signals() {
+        use crate::domain::chart::{CusumSpec, ReferencePeriod, ReferenceRate};
+        use crate::domain::definitions::{ChartDefinition, ChartMethod};
+        use crate::domain::event::{EventName, Events};
+        use crate::domain::fact::Rate;
+        // Twenty good units, then forty bad: the chart signals soon after
+        // the event at the twentieth unit.
+        let mut facts = Facts::default();
+        grouped("control", 20, 60, &mut facts);
+        let input = load(&Given(facts), None).unwrap();
+        let defaults = Definitions::defaults_for(&input.records);
+        let spec = CusumSpec::new(
+            ReferenceRate::Declared(Rate::new(0.2).unwrap()),
+            Rate::new(0.4).unwrap(),
+            370.0,
+        )
+        .unwrap();
+        let charted = Definitions::new(
+            defaults.metrics().to_vec(),
+            vec![ChartDefinition {
+                metric: MetricId::new("review").unwrap(),
+                reference: ReferencePeriod::First(0),
+                method: ChartMethod::BernoulliCusum(spec),
+            }],
+            Vec::new(),
+            Vec::new(),
+        )
+        .unwrap();
+        let event = |name: &str, at: i64| Event {
+            at: Timestamp::from_millis(at),
+            name: EventName::new(name).unwrap(),
+            note: None,
+            scope: None,
+        };
+        let events = Events::new(vec![event("change", 20), event("later", 1_000_000)]).unwrap();
+        let distance = Distance::from_millis(10).unwrap();
+        let report = with_events(
+            with_signals(chart(&input, &charted, &Slice::whole()), 20),
+            &events,
+            distance,
+        );
+        let found = report.events.unwrap();
+        let row = &found.rows[0];
+        // The series spans 0 to 59: "later" is outside it.
+        let names: Vec<&str> = row.in_series.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["change"]);
+        // The first signal comes within 10 points of the change.
+        assert_eq!(row.before_first.len(), 1);
+        let Ok(Chart::Rate(drawn)) = &report.rows[0].chart else {
+            panic!("a rate chart");
+        };
+        assert_eq!(row.before_signals.len(), drawn.signals().unwrap().count);
+        assert!(!row.before_episodes.is_empty());
     }
 
     fn at(source: &str, line: usize) -> Origin {

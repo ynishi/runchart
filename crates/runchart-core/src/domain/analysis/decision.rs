@@ -36,18 +36,25 @@
 //! | `beside` | none | ids of value metrics whose change is shown and does not enter U |
 //! | `draws` | 10000 | the number of draws, from 100 to 1000000 |
 //! | `seed` | 0 | the seed of the generator, a whole number |
+//! | `left_out_margin` | 0.05 | the margin of the rule of the units left out, a proportion from 0 to below 1 |
 //!
 //! Figures: `value`, `lambda`, `median difference` and `difference interval`
 //! (points), `ratio of medians` and `change of the mean` (percent) of the
 //! value, `median change` and `change interval` (percent), `median utility`
 //! and `utility interval`, `probability utility above 0`, `threshold`,
-//! `needed`, `draws`, `seed`. Parts: one for each group (headed `reference:
-//! <name>` and `other: <name>`) with `units judged`, `good` (over the units
-//! with both), `units carrying the value`, `units with both` and `mean of
-//! the value`; one headed `probability utility above 0 by lambda` with a
+//! `needed`, `left-out margin` (proportion), `draws`, `seed`. Parts: one for
+//! each group (headed `reference: <name>` and `other: <name>`) with `units
+//! judged`, `good` (over the units with both), `units carrying the value`,
+//! `units with both`, `units left out for the value` (units judged that
+//! carry no value), `bad among them` and `mean of the value`; one headed
+//! `probability utility above 0 by lambda` with a
 //! figure `lambda <weight>` for each weight of `lambdas`; one headed
 //! `beside: <metric>` for each value of `beside`, with `ratio of medians`,
-//! `change of the mean`, `median change` and `change interval`.
+//! `change of the mean`, `median change`, `change interval`, and the units
+//! that value leaves out of each group, `units left out, reference`, `bad
+//! among them, reference`, `units left out, other` and `bad among them,
+//! other` (missing with the reason when the value was not given for a
+//! group).
 //!
 //! The rate and each value are read over the units that have both, the
 //! points of the two series matched by their unit: for the utility, the
@@ -68,6 +75,22 @@
 //!   reason, as the change of the value is;
 //! - too few when either group has fewer units with both than `needed`; the
 //!   figures are given and there is no conclusion;
+//! - not representative when the units left out for the value change what
+//!   a group reads: every bad unit of the group carries no value, or the
+//!   rate over the units with both is more than `left_out_margin` from the
+//!   rate over every unit judged
+//!   ([`LeftOutRule`], the rule
+//!   `compare` reads its cost with). The figures are given with the reason
+//!   and there is no conclusion. A refused call that never ran carries no
+//!   cost: without this, its group would read all good and the answer
+//!   would look complete;
+//! - the same rule, with the same margin, is applied to each value of
+//!   `beside`, over the units with both a verdict and that value: a problem
+//!   there adds to the part of that value the figure `not representative`
+//!   with the reason, and withholds only the reading of that part's
+//!   figures. The evidence and the conclusion rest on the value of
+//!   `value_metric`, which enters the utility, and are not changed by a
+//!   value beside;
 //! - otherwise `adopt`, `do_not_adopt` or `no_clear_difference`;
 //! - groups not assigned by an experiment get the figures and the
 //!   probability, a note that they say nothing about cause, and no
@@ -77,14 +100,15 @@ use std::sync::Arc;
 
 use super::random::Generator;
 use super::resample::{
-    Both, RateCount, both, change_draws, change_figures, draws_param, heading, mean, metric_param,
-    probability_above_zero, rate_difference_draws, scalar_or, seed_param, summarise,
-    summary_figures, unit_counts, usable,
+    Both, RateCount, both, change_draws, change_figures, draws_param, heading, left_out_evidence,
+    left_out_param, mean, metric_param, probability_above_zero, rate_difference_draws, scalar_or,
+    seed_param, summarise, summary_figures, unit_counts, usable,
 };
 use super::{
-    AFTER_THE_FACT, Analysis, ComparedGroup, Evidence, Finding, GroupAnalysis, GroupInput, Method,
-    Param, ParamError, Params, Part, Quantity, Shape, Unit, labelled,
+    AFTER_THE_FACT, Analysis, ComparedGroup, Evidence, Finding, GroupAnalysis, GroupInput,
+    Labelled, Method, Param, ParamError, Params, Part, Quantity, Shape, Unit, labelled,
 };
+use crate::domain::compare::LeftOutRule;
 use crate::domain::metric::MetricId;
 
 /// The name of the method.
@@ -125,6 +149,7 @@ struct Utility {
     beside: Vec<MetricId>,
     draws: usize,
     seed: u64,
+    left_out: LeftOutRule,
 }
 
 fn build(params: &mut Params) -> Result<Analysis, ParamError> {
@@ -162,6 +187,7 @@ fn build(params: &mut Params) -> Result<Analysis, ParamError> {
     };
     let draws = draws_param(params)?;
     let seed = seed_param(params)?;
+    let left_out = left_out_param(params)?;
     Ok(Analysis::Groups(Arc::new(Utility {
         value,
         lambda,
@@ -171,6 +197,7 @@ fn build(params: &mut Params) -> Result<Analysis, ParamError> {
         beside,
         draws,
         seed,
+        left_out,
     })))
 }
 
@@ -234,7 +261,7 @@ fn group_part(role: &str, group: &ComparedGroup<'_>, read: &Read, values: &Value
         Ok(values) => scalar_or(mean(values), Unit::Number, "no value"),
         Err(reason) => Quantity::Missing(reason.clone()),
     };
-    let [judged, carrying, with_both] = unit_counts(read, group);
+    let [judged, carrying, with_both, left_out, left_out_bad] = unit_counts(read, group);
     Part {
         heading: heading(role, group),
         figures: vec![
@@ -248,16 +275,44 @@ fn group_part(role: &str, group: &ComparedGroup<'_>, read: &Read, values: &Value
             ),
             carrying,
             with_both,
+            left_out,
+            left_out_bad,
             labelled("mean of the value", mean_of_value),
         ],
     }
 }
 
-/// The part of a value shown beside the utility.
+/// The figures of the units a value beside leaves out of a group: `units
+/// left out, <role>` and `bad among them, <role>`, or missing with the
+/// reason when the value was not given for the group.
+fn beside_left_out(role: &str, read: &Read) -> [Labelled; 2] {
+    let (left_out, bad) = match read {
+        Ok(both) => (
+            Quantity::Count(both.coverage.left_out()),
+            Quantity::Count(both.coverage.left_out_bad()),
+        ),
+        Err(reason) => (
+            Quantity::Missing(reason.clone()),
+            Quantity::Missing(reason.clone()),
+        ),
+    };
+    [
+        labelled(format!("units left out, {role}"), left_out),
+        labelled(format!("bad among them, {role}"), bad),
+    ]
+}
+
+/// The part of a value shown beside the utility: the change of the value,
+/// the units it leaves out of each group, and, when the rule of the units
+/// left out finds a problem in a group, the figure `not representative`
+/// with the reason. The problem is this part's alone: the conclusion rests
+/// on the value that enters the utility.
 fn beside_part(
     id: &MetricId,
     changes: &Result<Vec<f64>, String>,
     values: [&Values<'_>; 2],
+    reads: [&Read; 2],
+    problem: Option<String>,
 ) -> Part {
     let (summary, reason) = match changes {
         Ok(changes) => (summarise(changes), "the mean of the reference group is 0"),
@@ -266,14 +321,26 @@ fn beside_part(
     let [median, interval] = summary_figures(summary, Unit::Percent, reason);
     let [reference, other] = values;
     let [ratio_of_medians, change_of_mean] = change_figures(reference, other);
+    let [reference_read, other_read] = reads;
+    let mut figures = vec![
+        ratio_of_medians,
+        change_of_mean,
+        labelled("median change", median),
+        labelled("change interval", interval),
+    ];
+    figures.extend(beside_left_out("reference", reference_read));
+    figures.extend(beside_left_out("other", other_read));
+    if let Some(reason) = problem {
+        figures.push(labelled(
+            "not representative",
+            Quantity::Text(format!(
+                "{reason}; this change is shown and not read, and the conclusion rests on the value of the utility alone"
+            )),
+        ));
+    }
     Part {
         heading: format!("beside: {id}"),
-        figures: vec![
-            ratio_of_medians,
-            change_of_mean,
-            labelled("median change", median),
-            labelled("change interval", interval),
-        ],
+        figures,
     }
 }
 
@@ -294,9 +361,14 @@ impl Utility {
         }
     }
 
-    /// The evidence: no value, too few units with both in a group, or
-    /// enough.
-    fn evidence(&self, values: [&Values<'_>; 2]) -> Evidence {
+    /// The evidence: no value, too few units with both in a group, the
+    /// units left out for the value change what a group reads (the rule of
+    /// the units left out), or enough.
+    fn evidence(
+        &self,
+        values: [&Values<'_>; 2],
+        groups: [(&ComparedGroup<'_>, &Read); 2],
+    ) -> Evidence {
         let [reference_values, other_values] = values;
         let (reference, other) = match (reference_values, other_values) {
             (Ok(reference), Ok(other)) => (reference.len() as u64, other.len() as u64),
@@ -306,13 +378,12 @@ impl Utility {
         };
         let have = reference.min(other);
         if have < self.needed {
-            Evidence::TooFew {
+            return Evidence::TooFew {
                 have,
                 need: self.needed,
-            }
-        } else {
-            Evidence::Enough
+            };
         }
+        left_out_evidence(self.left_out, groups).unwrap_or(Evidence::Enough)
     }
 }
 
@@ -359,11 +430,35 @@ impl GroupAnalysis for Utility {
             let reference_beside = usable(&input.reference, id, &reference_beside_read);
             let other_beside = usable(&input.other, id, &other_beside_read);
             let drawn = draw_changes(&mut generator, &reference_beside, &other_beside, self.draws);
-            beside.push(beside_part(id, &drawn, [&reference_beside, &other_beside]));
+            // The same rule of the units left out as the value of the
+            // utility, read over the units with both this value.
+            let problem = match left_out_evidence(
+                self.left_out,
+                [
+                    (&input.reference, &reference_beside_read),
+                    (&input.other, &other_beside_read),
+                ],
+            ) {
+                Some(Evidence::Unrepresentative(reason)) => Some(reason),
+                _ => None,
+            };
+            beside.push(beside_part(
+                id,
+                &drawn,
+                [&reference_beside, &other_beside],
+                [&reference_beside_read, &other_beside_read],
+                problem,
+            ));
         }
         let [ratio_of_medians, change_of_mean] = change_figures(&reference_values, &other_values);
 
-        let evidence = self.evidence([&reference_values, &other_values]);
+        let evidence = self.evidence(
+            [&reference_values, &other_values],
+            [
+                (&input.reference, &reference_read),
+                (&input.other, &other_read),
+            ],
+        );
         let enough = evidence == Evidence::Enough;
         let no_value = match &changes {
             Ok(_) => NO_DRAW.to_owned(),
@@ -432,6 +527,10 @@ impl GroupAnalysis for Utility {
                 Quantity::scalar(self.threshold, Unit::Probability),
             )
             .figure("needed", Quantity::Count(self.needed))
+            .figure(
+                "left-out margin",
+                Quantity::scalar(self.left_out.margin(), Unit::Proportion),
+            )
             .figure("draws", Quantity::Count(self.draws as u64))
             .figure("seed", Quantity::Count(self.seed))
             .note(LAMBDA_NOTE);
@@ -458,6 +557,7 @@ mod tests {
 
     use super::*;
     use crate::domain::analysis::build as build_method;
+    use crate::domain::compare::DEFAULT_LEFT_OUT_MARGIN;
     use crate::domain::fact::{Amount, Verdict};
     use crate::domain::metric::Series;
     use crate::domain::metric::tests::{cost_series, rate_series};
@@ -741,7 +841,137 @@ mod tests {
             &Quantity::scalar(1.0, Unit::Ratio)
         );
         assert!(number(&finding, "change of the mean").abs() < 1e-9);
+        // The 50 units left out are the 50 bad ones: the reading over the
+        // units with both is not representative (it was `Enough` before the
+        // rule of the units left out).
+        assert!(matches!(
+            finding.evidence(),
+            Evidence::Unrepresentative(reason) if reason.contains("every bad unit of the group before (50)")
+        ));
+        assert_eq!(finding.conclusion(), None);
+    }
+
+    /// Two groups read from series given as they are.
+    fn input_of<'a>(
+        cost: &'a MetricId,
+        rates: [&'a Series<Verdict>; 2],
+        costs: [&'a Series<Amount>; 2],
+    ) -> GroupInput<'a> {
+        let [reference_rate, other_rate] = rates;
+        let [reference_cost, other_cost] = costs;
+        GroupInput {
+            reference: ComparedGroup {
+                name: "before",
+                rate: reference_rate,
+                values: BTreeMap::from([(cost, reference_cost)]),
+                latest: BTreeMap::new(),
+            },
+            other: ComparedGroup {
+                name: "after",
+                rate: other_rate,
+                values: BTreeMap::from([(cost, other_cost)]),
+                latest: BTreeMap::new(),
+            },
+            assigned: true,
+        }
+    }
+
+    #[test]
+    fn bad_units_without_the_value_give_no_conclusion_and_are_counted() {
+        // The reference group: 1000 judged, the first 800 good, and only
+        // those 800 carry a cost (the 200 bad ones never ran). Over the
+        // units with both it reads 800 of 800; the other group, 780 of 1000
+        // at half the cost, would be `adopt` were the 200 left out in
+        // silence.
+        let sides = Sides::new([(800, 1000), (780, 1000)], [(10.0, 800), (5.0, 1000)]);
+        let finding = analysis(params(&[])).analyse(&sides.input(true, true));
+        assert!(matches!(
+            finding.evidence(),
+            Evidence::Unrepresentative(reason)
+                if reason.contains("every bad unit of the group before (200)")
+        ));
+        assert_eq!(finding.conclusion(), None);
+        let reference = &finding.parts()[0];
+        assert_eq!(
+            part_figure(reference, "units left out for the value"),
+            &Quantity::Count(200)
+        );
+        assert_eq!(
+            part_figure(reference, "bad among them"),
+            &Quantity::Count(200)
+        );
+        let other = &finding.parts()[1];
+        assert_eq!(
+            part_figure(other, "units left out for the value"),
+            &Quantity::Count(0)
+        );
+        // The figures are still given.
+        assert!(matches!(figure(&finding, ABOVE), Quantity::Scalar { .. }));
+        assert_eq!(
+            figure(&finding, "left-out margin"),
+            &Quantity::scalar(DEFAULT_LEFT_OUT_MARGIN, Unit::Proportion)
+        );
+    }
+
+    #[test]
+    fn a_value_missing_evenly_over_good_and_bad_units_still_concludes() {
+        // The reference group: a bad unit every fifth (800 good of 1000);
+        // the other: units 0 to 10 of every 50 bad (780 good of 1000). The
+        // last 100 units of each carry no cost: 20 bad of them in the
+        // reference (one in five) and 22 in the other (11 in each 50), so
+        // the rates over the units with both are 720 / 900 = 0.8 and
+        // 702 / 900 = 0.78, as over every unit judged.
+        let cost = MetricId::new("cost").unwrap();
+        let reference: Vec<bool> = (0..1000).map(|i| i % 5 != 0).collect();
+        let other: Vec<bool> = (0..1000).map(|i| i % 50 >= 11).collect();
+        let (reference_rate, other_rate) = (rate_series(&reference), rate_series(&other));
+        let (reference_cost, other_cost) = (cost_series(&[10.0; 900]), cost_series(&[5.0; 900]));
+        let input = input_of(
+            &cost,
+            [&reference_rate, &other_rate],
+            [&reference_cost, &other_cost],
+        );
+        let finding = analysis(params(&[])).analyse(&input);
         assert_eq!(finding.evidence(), &Evidence::Enough);
+        let reference_part = &finding.parts()[0];
+        assert_eq!(
+            part_figure(reference_part, "units left out for the value"),
+            &Quantity::Count(100)
+        );
+        assert_eq!(
+            part_figure(reference_part, "bad among them"),
+            &Quantity::Count(20)
+        );
+        assert_eq!(finding.conclusion().map(|c| c.code), Some("adopt"));
+    }
+
+    #[test]
+    fn a_shift_past_the_declared_margin_withholds_the_conclusion() {
+        // The reference group: 900 units with a bad one every ninth (800
+        // good), then 100 bad units; only the first 900 carry a cost. Not
+        // every bad unit is left out (100 of 200), but the rate moves from
+        // 800 / 1000 = 0.8 over every unit judged to 800 / 900 = 0.889 over
+        // the units with both: 0.089 apart, past 0.05.
+        let cost = MetricId::new("cost").unwrap();
+        let mut reference: Vec<bool> = (0..900).map(|i| i % 9 != 0).collect();
+        reference.extend(vec![false; 100]);
+        let other: Vec<bool> = (0..1000).map(|i| i % 5 != 0).collect();
+        let (reference_rate, other_rate) = (rate_series(&reference), rate_series(&other));
+        let (reference_cost, other_cost) = (cost_series(&[10.0; 900]), cost_series(&[5.0; 1000]));
+        let input = input_of(
+            &cost,
+            [&reference_rate, &other_rate],
+            [&reference_cost, &other_cost],
+        );
+        let finding = analysis(params(&[])).analyse(&input);
+        assert!(matches!(
+            finding.evidence(),
+            Evidence::Unrepresentative(reason) if reason.contains("more than the margin 0.05")
+        ));
+        assert_eq!(finding.conclusion(), None);
+        // A margin of 0.1 lets the 0.089 pass.
+        let wide = analysis(params(&[("left_out_margin", Param::Number(0.1))]));
+        assert_eq!(wide.analyse(&input).evidence(), &Evidence::Enough);
     }
 
     #[test]
@@ -762,6 +992,86 @@ mod tests {
             part_figure(beside, "change of the mean"),
             &Quantity::scalar(-50.0, Unit::Percent)
         );
+        // Every unit judged carries the value beside: nothing left out, and
+        // no problem to note.
+        assert_eq!(
+            part_figure(beside, "units left out, reference"),
+            &Quantity::Count(0)
+        );
+        assert_eq!(
+            part_figure(beside, "bad among them, other"),
+            &Quantity::Count(0)
+        );
+        assert!(
+            beside
+                .figures
+                .iter()
+                .all(|figure| figure.label != "not representative")
+        );
+    }
+
+    #[test]
+    fn a_value_beside_reads_its_units_left_out_and_a_problem_there_is_noted_on_its_part_only() {
+        // The cost of the utility is carried by every unit; the duration
+        // beside it only by the 800 good units of the reference group, whose
+        // 200 bad units are left out of it.
+        let cost = MetricId::new("cost").unwrap();
+        let duration = MetricId::new("duration").unwrap();
+        let reference_rate = rate_series(&verdicts(800, 1000));
+        let other_rate = rate_series(&verdicts(780, 1000));
+        let (reference_cost, other_cost) = (cost_series(&[10.0; 1000]), cost_series(&[5.0; 1000]));
+        let (reference_duration, other_duration) =
+            (cost_series(&[3.0; 800]), cost_series(&[3.0; 1000]));
+        let input = GroupInput {
+            reference: ComparedGroup {
+                name: "before",
+                rate: &reference_rate,
+                values: BTreeMap::from([
+                    (&cost, &reference_cost),
+                    (&duration, &reference_duration),
+                ]),
+                latest: BTreeMap::new(),
+            },
+            other: ComparedGroup {
+                name: "after",
+                rate: &other_rate,
+                values: BTreeMap::from([(&cost, &other_cost), (&duration, &other_duration)]),
+                latest: BTreeMap::new(),
+            },
+            assigned: true,
+        };
+        let beside = Param::List(vec![Param::Text("duration".to_owned())]);
+        let finding = analysis(params(&[("beside", beside)])).analyse(&input);
+        // The main reading rests on the cost alone: two points lower at half
+        // the cost, adopted, as without the value beside.
+        assert_eq!(finding.evidence(), &Evidence::Enough);
+        assert_eq!(finding.conclusion().map(|c| c.code), Some("adopt"));
+        let part = finding
+            .parts()
+            .iter()
+            .find(|part| part.heading == "beside: duration")
+            .unwrap();
+        assert_eq!(
+            part_figure(part, "units left out, reference"),
+            &Quantity::Count(200)
+        );
+        assert_eq!(
+            part_figure(part, "bad among them, reference"),
+            &Quantity::Count(200)
+        );
+        assert_eq!(
+            part_figure(part, "units left out, other"),
+            &Quantity::Count(0)
+        );
+        assert!(matches!(
+            part_figure(part, "not representative"),
+            Quantity::Text(reason) if reason.contains("every bad unit of the group before (200)")
+        ));
+        // The figures of the part are still given.
+        assert!(matches!(
+            part_figure(part, "median change"),
+            Quantity::Scalar { .. }
+        ));
     }
 
     #[test]
@@ -776,6 +1086,8 @@ mod tests {
         assert!(refused(&[("threshold", Param::Number(1.0))]));
         assert!(refused(&[("lambda", Param::Number(-0.1))]));
         assert!(refused(&[("needed", Param::Number(0.0))]));
+        assert!(refused(&[("left_out_margin", Param::Number(1.0))]));
+        assert!(refused(&[("left_out_margin", Param::Number(-0.01))]));
         let text = Param::List(vec![Param::Text("x".to_owned())]);
         assert!(refused(&[("lambdas", text)]));
         assert!(refused(&[(

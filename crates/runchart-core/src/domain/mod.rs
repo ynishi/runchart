@@ -23,6 +23,9 @@
 //!
 //! definitions  what the user decided: metrics (a rate with its baseline),
 //!              charts, experiments, and the analyses to run on them
+//! event        what the user says was changed and when: listed beside the
+//!              signals of a chart, and a moment a before/after reading
+//!              splits the units at
 //! ```
 //!
 //! An [`analysis`] reuses the computations of `estimate`, `chart` and
@@ -36,6 +39,7 @@ pub mod chart;
 pub mod compare;
 pub mod definitions;
 pub mod estimate;
+pub mod event;
 pub mod fact;
 pub mod group;
 pub mod metric;

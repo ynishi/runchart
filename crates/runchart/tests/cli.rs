@@ -1510,3 +1510,889 @@ fn a_reason_selects_its_units_and_by_reason_breaks_it_down_by_a_condition() {
     assert_eq!(output.status.code(), Some(1));
     assert!(stderr(&output).contains("--reason"), "{}", stderr(&output));
 }
+
+/// One trial and one judgement of the lens `review` a unit, a minute apart
+/// from 2026-12-01T00:00Z: `unit` gives the unit's group, its verdict and
+/// its cost (`None`: the trial carries no cost).
+fn records_of(units: usize, unit: impl Fn(usize) -> (&'static str, bool, Option<f64>)) -> String {
+    let mut text = String::new();
+    for index in 0..units {
+        let at = format!(
+            "2026-12-{:02}T{:02}:{:02}:00Z",
+            1 + index / 1440,
+            index / 60 % 24,
+            index % 60
+        );
+        let (group, good, cost) = unit(index);
+        let cost = cost.map_or_else(String::new, |cost| format!(r#","cost":{cost}"#));
+        let verdict = if good { "good" } else { "bad" };
+        writeln!(
+            text,
+            r#"{{"v":1,"kind":"trial","id":"t{index}","unit":"u{index}","cell":"implement","at":"{at}","conditions":{{"group":"{group}"}}{cost}}}"#
+        )
+        .unwrap();
+        writeln!(
+            text,
+            r#"{{"v":1,"kind":"judgement","lens":"review","unit":"u{index}","verdict":"{verdict}","at":"{at}"}}"#
+        )
+        .unwrap();
+    }
+    text
+}
+
+/// The definitions above, with `utility` on the experiment, needing 10
+/// units with both in each group.
+fn with_utility() -> String {
+    format!(
+        r#"{DEFINITIONS}
+[[analysis]]
+experiment = "new-prompt"
+method = "utility"
+value_metric = "cost"
+needed = 10
+"#
+    )
+}
+
+/// Eighty units, the groups alternating: control (even units) costs 2 and
+/// treatment (odd units) 1; in each group one unit in five is bad (units 0,
+/// 10, 20, ... of control and 1, 11, 21, ... of treatment). `costed` says
+/// whether a unit of treatment carries its cost.
+fn costed_groups(costed: impl Fn(usize, bool) -> bool) -> String {
+    records_of(80, |unit| {
+        if unit.is_multiple_of(2) {
+            ("control", unit % 10 != 0, Some(2.0))
+        } else {
+            let good = unit % 10 != 1;
+            ("treatment", good, costed(unit, good).then_some(1.0))
+        }
+    })
+}
+
+#[test]
+fn utility_with_bad_units_that_carry_no_cost_gives_no_conclusion_and_names_the_count() {
+    let dir = workdir("utility-left-out");
+    let definitions = write(&dir, "definitions.toml", &with_utility());
+    // Every bad unit of treatment (8 of its 40) never ran: no cost.
+    let file = write(&dir, "records.jsonl", &costed_groups(|_, good| good));
+    let output = runchart(
+        &["analyse", "--definitions", definitions.to_str().unwrap()],
+        &[&file],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(
+        text.contains("not representative: every bad unit of the group treatment (8)"),
+        "{text}"
+    );
+    assert!(
+        text.contains("        units left out for the value: 8\n"),
+        "{text}"
+    );
+    assert!(text.contains("        bad among them: 8\n"), "{text}");
+    for code in ["(adopt)", "(do_not_adopt)", "(no_clear_difference)"] {
+        assert!(!text.contains(code), "{text}");
+    }
+    // The cost lines of compare apply the same rule.
+    let compare = runchart(
+        &[
+            "compare",
+            "--by",
+            "group",
+            "--reference",
+            "control",
+            "--other",
+            "treatment",
+            "--metric",
+            "review",
+            "--cost",
+            "cost",
+        ],
+        &[&file],
+    );
+    let text = stdout(&compare);
+    assert!(
+        text.contains("    units judged left out for want of the cost: control 0 units, 0 of them bad; treatment 8 units, 8 of them bad\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("the change of the cost does not stand for the group: every bad unit of the group treatment (8)"),
+        "{text}"
+    );
+    let json = runchart(
+        &[
+            "analyse",
+            "--json",
+            "--definitions",
+            definitions.to_str().unwrap(),
+        ],
+        &[&file],
+    );
+    let json: serde_json::Value = serde_json::from_str(&stdout(&json)).unwrap();
+    let utility = json["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["method"] == "utility")
+        .unwrap();
+    assert_eq!(utility["evidence"]["state"], "unrepresentative", "{json}");
+    assert!(utility["conclusion"].is_null(), "{json}");
+}
+
+#[test]
+fn utility_with_a_cost_missing_evenly_over_good_and_bad_units_still_concludes() {
+    let dir = workdir("utility-even");
+    let definitions = write(&dir, "definitions.toml", &with_utility());
+    // Units 71 to 79 of treatment carry no cost: 71 bad and 73 to 79 good,
+    // one in five bad as in the whole group, so its rate stays 0.8.
+    let file = write(&dir, "records.jsonl", &costed_groups(|unit, _| unit < 71));
+    let output = runchart(
+        &["analyse", "--definitions", definitions.to_str().unwrap()],
+        &[&file],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(!text.contains("not representative"), "{text}");
+    assert!(
+        text.contains("        units left out for the value: 5\n"),
+        "{text}"
+    );
+    assert!(text.contains("        bad among them: 1\n"), "{text}");
+    assert!(
+        ["(adopt)", "(do_not_adopt)", "(no_clear_difference)"]
+            .iter()
+            .any(|code| text.contains(code)),
+        "{text}"
+    );
+}
+
+#[test]
+fn an_experiment_on_a_derived_period_is_refused_at_reading_the_definitions() {
+    let dir = workdir("experiment-week");
+    let definitions = write(
+        &dir,
+        "definitions.toml",
+        &DEFINITIONS.replace("condition = \"group\"", "condition = \"@week\""),
+    );
+    let file = write(&dir, "records.jsonl", &records(10, two_groups, |_| true));
+    let output = runchart(
+        &["compare", "--definitions", definitions.to_str().unwrap()],
+        &[&file],
+    );
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        stderr(&output).contains("splits its groups by @week, a period of time"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(
+        stderr(&output).contains("compare --by @week"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn an_experiment_whose_groups_do_not_overlap_in_time_prints_the_note_and_no_effect() {
+    let dir = workdir("experiment-apart");
+    let definitions = write(&dir, "definitions.toml", DEFINITIONS);
+    // Control is units 0 to 39, treatment 40 to 79: one after the other.
+    // Treatment is always good and control half the time: assigned groups
+    // would read as an effect.
+    let file = write(
+        &dir,
+        "records.jsonl",
+        &records(
+            80,
+            |unit| if unit < 40 { "control" } else { "treatment" },
+            |unit| unit >= 40 || unit.is_multiple_of(2),
+        ),
+    );
+    let output = runchart(
+        &["compare", "--definitions", definitions.to_str().unwrap()],
+        &[&file],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(
+        text.contains("experiment new-prompt on review-pass v1"),
+        "{text}"
+    );
+    assert!(
+        text.contains("the groups of the experiment do not overlap in time"),
+        "{text}"
+    );
+    assert!(
+        text.contains("    control: from 2026-12-01T00:00:00Z to 2026-12-01T00:39:00Z; treatment: from 2026-12-01T00:40:00Z to 2026-12-01T01:19:00Z\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("note: the two groups do not overlap in time"),
+        "{text}"
+    );
+    assert!(!text.contains("verdict:"), "{text}");
+    assert!(!text.contains("an effect"), "{text}");
+    let json = runchart(
+        &[
+            "compare",
+            "--json",
+            "--definitions",
+            definitions.to_str().unwrap(),
+        ],
+        &[&file],
+    );
+    let json: serde_json::Value = serde_json::from_str(&stdout(&json)).unwrap();
+    assert_eq!(json["rows"][0]["assignment"], "apart_in_time", "{json}");
+    assert_eq!(json["rows"][0]["state"], "not_judged", "{json}");
+}
+
+#[test]
+fn chart_draws_a_metric_named_on_the_command_line_as_the_same_chart_in_a_file() {
+    let dir = workdir("chart-metric");
+    let file = write(
+        &dir,
+        "records.jsonl",
+        &records(60, two_groups, |unit| unit % 5 != 0),
+    );
+    let named = runchart(
+        &[
+            "chart",
+            "--metric",
+            "review",
+            "--param",
+            "p1=0.4",
+            "--baseline-first",
+            "30",
+        ],
+        &[&file],
+    );
+    assert_eq!(named.status.code(), Some(0), "{}", stderr(&named));
+    let text = stdout(&named);
+    // The baseline: the first thirty units, one bad in five.
+    assert!(
+        text.contains("\n    baseline: 30 points, from 2026-12-01T00:00:00Z to 2026-12-01T00:29:00Z; centre p0 0.200 (the rate of failure)\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("review v1: in control. Nothing calls for action."),
+        "{text}"
+    );
+    let definitions = write(
+        &dir,
+        "definitions.toml",
+        r#"
+v = 1
+
+[[metric]]
+id = "review"
+version = 1
+kind = "rate"
+lens = "review"
+
+[[chart]]
+metric = "review"
+reference = { first = 30 }
+p1 = 0.4
+"#,
+    );
+    let defined = runchart(
+        &["chart", "--definitions", definitions.to_str().unwrap()],
+        &[&file],
+    );
+    assert_eq!(stdout(&defined), text);
+    // A value takes XmR, with the first 20 points as its baseline.
+    let value = stdout(&runchart(&["chart", "--metric", "cost"], &[&file]));
+    assert!(
+        value.contains(
+            "\n    baseline: 20 points, from 2026-12-01T00:00:00Z to 2026-12-01T00:19:00Z; centre "
+        ),
+        "{value}"
+    );
+    // A key the chart does not read is refused with its name.
+    let typo = runchart(
+        &["chart", "--metric", "review", "--param", "p2=0.4"],
+        &[&file],
+    );
+    assert_eq!(typo.status.code(), Some(1));
+    assert!(stderr(&typo).contains("\"p2\""), "{}", stderr(&typo));
+}
+
+#[test]
+fn a_cusum_of_both_sides_signals_below_where_the_series_improves_and_not_above() {
+    let dir = workdir("chart-both-sides");
+    // One unit in five bad for 200 units, then none.
+    let file = write(
+        &dir,
+        "records.jsonl",
+        &records(400, two_groups, |unit| unit >= 200 || unit % 5 != 0),
+    );
+    let args = [
+        "chart",
+        "--metric",
+        "review",
+        "--param",
+        "side=both",
+        "--param",
+        "p0=0.2",
+        "--param",
+        "p1=0.4",
+        "--param",
+        "p1_lower=0.1",
+        "--baseline-first",
+        "0",
+    ];
+    let output = runchart(&args, &[&file]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(text.contains("review v1: SIGNAL at point 2"), "{text}");
+    assert!(text.contains("the rate of failure fell"), "{text}");
+    assert!(text.contains("\n    upper side: signals 0"), "{text}");
+    assert!(
+        text.contains("\n    false signals expected by chance at the average run length reached: "),
+        "{text}"
+    );
+    let mut with_json = args.to_vec();
+    with_json.push("--json");
+    let json: serde_json::Value =
+        serde_json::from_str(&stdout(&runchart(&with_json, &[&file]))).unwrap();
+    let row = &json["rows"][0];
+    assert_eq!(row["rule"], "lower_above_limit", "{json}");
+    let number = row["point"]["number"].as_u64().unwrap();
+    assert!(number > 200 && number <= 250, "{json}");
+    assert_eq!(row["sides"][0]["signals"], 0, "{json}");
+}
+
+#[test]
+fn a_cusum_in_control_prints_its_count_and_the_count_expected_and_reads_as_in_control() {
+    let dir = workdir("chart-expected");
+    let file = write(
+        &dir,
+        "records.jsonl",
+        &records(1000, two_groups, |unit| unit % 5 != 0),
+    );
+    let output = runchart(
+        &[
+            "chart",
+            "--metric",
+            "review",
+            "--param",
+            "p0=0.2",
+            "--param",
+            "p1=0.4",
+            "--baseline-first",
+            "0",
+        ],
+        &[&file],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(
+        text.contains("review v1: in control. Nothing calls for action."),
+        "{text}"
+    );
+    assert!(
+        text.contains("in 1000 points looked at, at most "),
+        "{text}"
+    );
+    assert!(
+        text.contains("; 0 counted: within what chance gives\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("\n    signals: 0; at the end: in control"),
+        "{text}"
+    );
+}
+
+/// Units of the lens `review` on the days from 2026-12-01: for each day
+/// `(good, units)`, that many units a second apart from midnight, the good
+/// ones first.
+fn daily_records(days: &[(usize, usize)]) -> String {
+    let mut text = String::new();
+    for (day, (good, units)) in days.iter().enumerate() {
+        for index in 0..*units {
+            let at = format!(
+                "2026-12-{:02}T{:02}:{:02}:{:02}Z",
+                1 + day,
+                index / 3600,
+                index / 60 % 60,
+                index % 60
+            );
+            let verdict = if index < *good { "good" } else { "bad" };
+            writeln!(
+                text,
+                r#"{{"v":1,"kind":"trial","id":"t{day}-{index}","unit":"u{day}-{index}","cell":"implement","at":"{at}"}}"#
+            )
+            .unwrap();
+            writeln!(
+                text,
+                r#"{{"v":1,"kind":"judgement","lens":"review","unit":"u{day}-{index}","verdict":"{verdict}","at":"{at}"}}"#
+            )
+            .unwrap();
+        }
+    }
+    text
+}
+
+#[test]
+fn a_p_chart_gives_each_period_its_own_limits_and_signals_only_beyond_them() {
+    let dir = workdir("chart-p");
+    // Two days of 80 good in 100 (the centre, 0.8), then 2 good in 4 (0.5,
+    // within 0.8 ± 3 sqrt(0.16 / 4) = 0.2 to 1), 1925 in 2500 (0.77, below
+    // 0.8 - 3 sqrt(0.16 / 2500) = 0.776) and 70 in 100 (within 0.68 to
+    // 0.92).
+    let file = write(
+        &dir,
+        "records.jsonl",
+        &daily_records(&[(80, 100), (80, 100), (2, 4), (1925, 2500), (70, 100)]),
+    );
+    let output = runchart(
+        &[
+            "chart",
+            "--metric",
+            "review",
+            "--param",
+            "period=@day",
+            "--param",
+            "min_units=1",
+            "--baseline-first",
+            "2",
+        ],
+        &[&file],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(
+        text.contains("review v1: SIGNAL at period 2 looked at"),
+        "{text}"
+    );
+    assert!(
+        text.contains("\n    baseline: 2 periods, from 2026-12-01T00:00:00Z to 2026-12-02T00:01:39Z; centre 0.800 (the share judged good), over 200 units\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("\n    2026-12-03: 2/4  rate 0.500  limits [0.200, 1.000]: within\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("\n    2026-12-04: 1925/2500  rate 0.770  limits [0.776, 0.824]: SIGNAL below its lower limit\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("\n    2026-12-05: 70/100  rate 0.700  limits [0.680, 0.920]: within\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("\n    signals: 1, latest at period 2 looked at"),
+        "{text}"
+    );
+    // With the default minimum of 20 units a day of 0 good in 19 is not
+    // judged, though it lies far below its own lower limit (0.8 - 3
+    // sqrt(0.16 / 19) = 0.525): the chart stays in control, with no signal.
+    let small = write(
+        &dir,
+        "small.jsonl",
+        &daily_records(&[(80, 100), (80, 100), (0, 19), (80, 100)]),
+    );
+    let daily = [
+        "chart",
+        "--metric",
+        "review",
+        "--param",
+        "period=@day",
+        "--baseline-first",
+        "2",
+    ];
+    let default = stdout(&runchart(&daily, &[&small]));
+    assert!(
+        default.contains(
+            "\n    2026-12-03: 0/19  rate 0.000  limits [0.525, 1.000]: not judged (too few units)\n"
+        ),
+        "{default}"
+    );
+    assert!(
+        default.contains("review v1: in control. Nothing calls for action."),
+        "{default}"
+    );
+    assert!(
+        default.contains("\n    signals: 0; at the end: in control"),
+        "{default}"
+    );
+    // Judged (a minimum of 1), the same day is a signal below its limit.
+    let mut judged = daily.to_vec();
+    judged.extend(["--param", "min_units=1"]);
+    let judged = stdout(&runchart(&judged, &[&small]));
+    assert!(
+        judged.contains("\n    2026-12-03: 0/19  rate 0.000  limits [0.525, 1.000]: SIGNAL below its lower limit\n"),
+        "{judged}"
+    );
+    // A baseline of two days with every unit good has no variation: refused.
+    let all_good = write(
+        &dir,
+        "all-good.jsonl",
+        &daily_records(&[(100, 100), (100, 100), (99, 100)]),
+    );
+    let output = runchart(&daily, &[&all_good]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(
+        text.contains("review v1: cannot be charted: the baseline has no variation"),
+        "{text}"
+    );
+    assert!(text.contains("a longer baseline"), "{text}");
+    assert!(!text.contains("SIGNAL"), "{text}");
+}
+
+#[test]
+fn a_baseline_until_a_moment_is_the_units_before_it_as_until_reads_it() {
+    let dir = workdir("chart-baseline-until");
+    let file = write(
+        &dir,
+        "records.jsonl",
+        &records(1200, two_groups, |unit| unit % 5 != 0),
+    );
+    let chart_with = |baseline: &[&str]| {
+        let mut args = vec!["chart", "--metric", "review", "--param", "p1=0.4"];
+        args.extend_from_slice(baseline);
+        let output = runchart(&args, &[&file]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        stdout(&output)
+    };
+    // The unit at 00:30 is exactly at the moment: it is looked at, and the
+    // baseline is the thirty units before it, as --baseline-first 30.
+    let until = chart_with(&["--baseline-until", "2026-12-01T00:30:00Z"]);
+    assert!(
+        until.contains(
+            "\n    baseline: 30 points, from 2026-12-01T00:00:00Z to 2026-12-01T00:29:00Z; "
+        ),
+        "{until}"
+    );
+    assert_eq!(until, chart_with(&["--baseline-first", "30"]));
+    // A date at +09:00 starts at 15:00 UTC of the day before, inside a UTC
+    // day: the baseline is the 900 units before 2026-12-01T15:00:00Z.
+    let dated = chart_with(&["--utc-offset", "+09:00", "--baseline-until", "2026-12-02"]);
+    assert!(
+        dated.contains(
+            "\n    baseline: 900 points, from 2026-12-01T00:00:00Z to 2026-12-01T14:59:00Z; "
+        ),
+        "{dated}"
+    );
+    assert_eq!(
+        dated,
+        chart_with(&["--utc-offset", "+09:00", "--baseline-first", "900"])
+    );
+    // The units --until of the same date selects are the same 900.
+    let selected = stdout(&runchart(
+        &["report", "--until", "2026-12-02", "--utc-offset", "+09:00"],
+        &[&file],
+    ));
+    assert!(selected.contains("review v1: 720/900"), "{selected}");
+}
+
+#[test]
+fn a_default_baseline_of_a_short_series_is_half_of_it_and_says_so() {
+    let dir = workdir("chart-default-baseline");
+    let one_in_five = |unit: usize| !unit.is_multiple_of(5);
+    // 74 points: the default of 100 points takes half, 37.
+    let short = write(&dir, "short.jsonl", &records(74, two_groups, one_in_five));
+    let output = runchart(&["chart", "--metric", "review"], &[&short]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(
+        text.contains("\n    baseline: 37 points, from 2026-12-01T00:00:00Z to 2026-12-01T00:36:00Z; centre p0 0.216 (the rate of failure); shortened from 100 to 37: the series has 74 points; fix it with --baseline-first\n"),
+        "{text}"
+    );
+    assert!(!text.contains("too short"), "{text}");
+    let json = runchart(&["chart", "--json", "--metric", "review"], &[&short]);
+    let json: serde_json::Value = serde_json::from_str(&stdout(&json)).unwrap();
+    assert_eq!(json["rows"][0]["baseline"]["points"], 37, "{json}");
+    assert_eq!(json["rows"][0]["baseline"]["shortened_from"], 100, "{json}");
+    // 230 points: the default is the first 100, as declared, and says
+    // nothing more.
+    let long = write(&dir, "long.jsonl", &records(230, two_groups, one_in_five));
+    let default = stdout(&runchart(&["chart", "--metric", "review"], &[&long]));
+    assert!(!default.contains("shortened"), "{default}");
+    assert_eq!(
+        default,
+        stdout(&runchart(
+            &["chart", "--metric", "review", "--baseline-first", "100"],
+            &[&long]
+        ))
+    );
+    // 30 points: half is 15, under the 20 points p0 needs. Too short, with
+    // the way to give a baseline.
+    let few = write(&dir, "few.jsonl", &records(30, two_groups, one_in_five));
+    let text = stdout(&runchart(&["chart", "--metric", "review"], &[&few]));
+    assert!(
+        text.contains("review v1: too short to chart: it has 30 points and needs 40; the default baseline is half the series and needs at least 20 points: give one with --baseline-first"),
+        "{text}"
+    );
+    // A chart of a definitions file declares its baseline: never shortened.
+    let definitions = write(&dir, "definitions.toml", DEFINITIONS);
+    let defined = stdout(&runchart(
+        &["chart", "--definitions", definitions.to_str().unwrap()],
+        &[&short],
+    ));
+    assert!(!defined.contains("shortened"), "{defined}");
+}
+
+const EVENTS: &str = r#"
+v = 1
+
+[[event]]
+name = "rule-change"
+at = "2026-12-01T00:20:00Z"
+note = "the review asks for tests"
+"#;
+
+#[test]
+fn a_chart_shows_the_event_beside_the_signal_after_it() {
+    let dir = workdir("chart-events");
+    let definitions = write(&dir, "definitions.toml", DEFINITIONS);
+    let events = write(&dir, "events.toml", EVENTS);
+    // Twenty good units, then forty bad: the rate chart signals within a
+    // few units of the event at unit 20.
+    let file = write(
+        &dir,
+        "records.jsonl",
+        &records(60, two_groups, |unit| unit < 20),
+    );
+    let args = [
+        "chart",
+        "--definitions",
+        definitions.to_str().unwrap(),
+        "--events",
+        events.to_str().unwrap(),
+    ];
+    let output = runchart(&args, &[&file]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    let event = "rule-change (2026-12-01T00:20:00Z: the review asks for tests)";
+    assert!(text.contains("review-pass v1: SIGNAL at point"), "{text}");
+    assert!(
+        text.contains(&format!(
+            "    events within 7d before the first signal: {event}\n"
+        )),
+        "{text}"
+    );
+    assert!(
+        text.contains(&format!("    events in the series: {event}\n")),
+        "{text}"
+    );
+    // With --signals each signal lists the events before it.
+    let mut listed = args.to_vec();
+    listed.push("--signals");
+    let text = stdout(&runchart(&listed, &[&file]));
+    assert!(
+        text.contains(&format!("      events within 7d before it: {event}\n")),
+        "{text}"
+    );
+    let mut json = args.to_vec();
+    json.push("--json");
+    let json: serde_json::Value =
+        serde_json::from_str(&stdout(&runchart(&json, &[&file]))).unwrap();
+    assert_eq!(
+        json["rows"][0]["events"]["before_first"][0]["name"], "rule-change",
+        "{json}"
+    );
+    assert_eq!(json["rows"][0]["events"]["distance"], "7d", "{json}");
+}
+
+/// The figures of the rate in a line of `report`: `g/t  rate r  95% [a, b]`.
+fn report_figures(output: &Output) -> String {
+    let text = stdout(output);
+    let line = text
+        .lines()
+        .find(|line| line.starts_with("review v1: "))
+        .unwrap_or_else(|| panic!("no line of review: {text}"));
+    let figures = line.trim_start_matches("review v1: ");
+    figures.split("  baseline").next().unwrap().to_owned()
+}
+
+#[test]
+fn compare_around_an_event_gives_the_figures_of_the_same_split_by_dates() {
+    let dir = workdir("compare-around");
+    let events = write(&dir, "events.toml", EVENTS);
+    let file = write(
+        &dir,
+        "records.jsonl",
+        &records(60, two_groups, |unit| unit < 20 || unit % 3 == 0),
+    );
+    let around = runchart(
+        &[
+            "compare",
+            "--around",
+            "rule-change",
+            "--events",
+            events.to_str().unwrap(),
+            "--metric",
+            "review",
+        ],
+        &[&file],
+    );
+    assert_eq!(around.status.code(), Some(0), "{}", stderr(&around));
+    let text = stdout(&around);
+    assert!(
+        text.contains("records split after the fact at a moment, not an experiment"),
+        "{text}"
+    );
+    assert!(!text.contains("effect"), "{text}");
+    assert!(!text.contains("verdict"), "{text}");
+    let moment = "2026-12-01T00:20:00Z";
+    let before = report_figures(&runchart(&["report", "--until", moment], &[&file]));
+    let after = report_figures(&runchart(&["report", "--since", moment], &[&file]));
+    assert!(
+        text.contains(&format!(
+            "    before: {before}  (20 units, from 2026-12-01T00:00:00Z to 2026-12-01T00:19:00Z)\n"
+        )),
+        "{text}\n{before}"
+    );
+    assert!(
+        text.contains(&format!("    from it on: {after}  (40 units, ")),
+        "{text}\n{after}"
+    );
+    // The same moment written as it is gives the same figures.
+    let dated = runchart(
+        &["compare", "--split-at", moment, "--metric", "review"],
+        &[&file],
+    );
+    let figure_lines = |text: &str| {
+        text.lines()
+            .filter(|line| line.starts_with("    "))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(figure_lines(&stdout(&dated)), figure_lines(&text));
+    let json = runchart(
+        &[
+            "compare",
+            "--json",
+            "--around",
+            "rule-change",
+            "--events",
+            events.to_str().unwrap(),
+            "--metric",
+            "review",
+        ],
+        &[&file],
+    );
+    let json: serde_json::Value = serde_json::from_str(&stdout(&json)).unwrap();
+    let row = &json["rows"][0];
+    assert_eq!(row["point"]["kind"], "event", "{json}");
+    assert_eq!(row["point"]["name"], "rule-change", "{json}");
+    assert_eq!(row["assignment"], "after_the_fact", "{json}");
+    assert_eq!(row["before"]["estimate"]["total"], 20, "{json}");
+    // An event the file does not hold is refused.
+    let unknown = runchart(
+        &[
+            "compare",
+            "--around",
+            "none",
+            "--events",
+            events.to_str().unwrap(),
+            "--metric",
+            "review",
+        ],
+        &[&file],
+    );
+    assert_eq!(unknown.status.code(), Some(1));
+    assert!(
+        stderr(&unknown).contains("no event named none"),
+        "{}",
+        stderr(&unknown)
+    );
+}
+
+const MORE_EVENTS: &str = r#"
+v = 1
+
+[[event]]
+name = "new-day"
+at = "2026-12-02"
+
+[[event]]
+name = "rule-change"
+at = "2026-12-01T00:20:00Z"
+
+[[event]]
+name = "control-only"
+at = "2026-12-01T00:20:00Z"
+scope = { group = "control" }
+"#;
+
+#[test]
+fn compare_around_reads_a_date_at_the_offset_several_events_and_a_scope() {
+    let dir = workdir("compare-around-more");
+    let events = write(&dir, "events.toml", MORE_EVENTS);
+    let file = write(
+        &dir,
+        "records.jsonl",
+        &records(1200, two_groups, |unit| unit < 20 || unit % 3 == 0),
+    );
+    let around = |names: &[&str], extra: &[&str]| {
+        let mut args = vec!["compare", "--events", events.to_str().unwrap()];
+        for name in names {
+            args.extend(["--around", *name]);
+        }
+        args.extend(["--metric", "review"]);
+        args.extend_from_slice(extra);
+        let output = runchart(&args, &[&file]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        output
+    };
+    // (a) An event written as a date is read at --utc-offset: at +09:00,
+    // 2026-12-02 starts at 2026-12-01T15:00:00Z, inside a UTC day. Its
+    // sides are --until and --since of the same date at the same offset.
+    let offset = ["--utc-offset", "+09:00"];
+    let text = stdout(&around(&["new-day"], &offset));
+    let mut until = vec!["report", "--until", "2026-12-02"];
+    until.extend(offset);
+    let mut since = vec!["report", "--since", "2026-12-02"];
+    since.extend(offset);
+    let before = report_figures(&runchart(&until, &[&file]));
+    let after = report_figures(&runchart(&since, &[&file]));
+    assert!(
+        text.contains(&format!(
+            "    before: {before}  (900 units, from 2026-12-01T00:00:00Z to 2026-12-01T14:59:00Z)\n"
+        )),
+        "{text}\n{before}"
+    );
+    assert!(
+        text.contains(&format!(
+            "    from it on: {after}  (300 units, from 2026-12-01T15:00:00Z to "
+        )),
+        "{text}\n{after}"
+    );
+    // (b) Two names give two readings, in the order given.
+    let json = stdout(&around(&["rule-change", "new-day"], &["--json"]));
+    let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let rows = json["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 2, "{json}");
+    assert_eq!(rows[0]["point"]["name"], "rule-change", "{json}");
+    assert_eq!(rows[1]["point"]["name"], "new-day", "{json}");
+    assert_eq!(rows[0]["before"]["estimate"]["total"], 20, "{json}");
+    // (c) An event with a scope reads only the units of its scope on both
+    // sides: the control units before and from 00:20, as --where of the
+    // scope with --until and --since of the moment select them.
+    let scoped = stdout(&around(&["control-only"], &[]));
+    let moment = "2026-12-01T00:20:00Z";
+    let before = report_figures(&runchart(
+        &["report", "--where", "group=control", "--until", moment],
+        &[&file],
+    ));
+    let after = report_figures(&runchart(
+        &["report", "--where", "group=control", "--since", moment],
+        &[&file],
+    ));
+    assert!(
+        scoped.contains(&format!(
+            "    before: {before}  (10 units, from 2026-12-01T00:00:00Z to 2026-12-01T00:18:00Z)\n"
+        )),
+        "{scoped}\n{before}"
+    );
+    assert!(
+        scoped.contains(&format!("    from it on: {after}  (590 units, ")),
+        "{scoped}\n{after}"
+    );
+    assert!(scoped.contains("only group=control"), "{scoped}");
+}

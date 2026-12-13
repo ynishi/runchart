@@ -28,6 +28,11 @@
 //!   with one of the records;
 //! - the calendar (days to dates and back) is written here once; the text
 //!   form of a moment in `infra` calls it.
+//!
+//! A [`TimeRange`] is the span of a set of moments, from the first to the
+//! last: the window a chart's baseline covers, the window each side of a
+//! before/after reading covers, and the time each group of an experiment
+//! covers (two groups whose ranges do not overlap came one after the other).
 
 use std::fmt;
 
@@ -160,9 +165,15 @@ impl DerivedKey {
     /// derived, or that starts with the mark and is none of them.
     #[must_use]
     pub fn of(key: &ConditionKey) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|derived| derived.name() == key.as_str())
+        Self::from_name(key.as_str())
+    }
+
+    /// The derived key of a name as [`DerivedKey::name`] writes it (`@day`,
+    /// `@week`, `@month`); `None` for any other. The one place a derived key
+    /// is read from its name.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|derived| derived.name() == name)
     }
 
     /// Checks that a key with the mark is one of the derived keys; a key
@@ -200,6 +211,54 @@ impl DerivedKey {
                 format!("{year:04}-{month:02}")
             }
         }
+    }
+}
+
+/// The span of a set of moments: the first and the last, the first never
+/// after the last. Made only by [`TimeRange::of`], from at least one moment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TimeRange {
+    first: Timestamp,
+    last: Timestamp,
+}
+
+impl TimeRange {
+    /// The range of the moments given; `None` for none.
+    #[must_use]
+    pub fn of(moments: impl IntoIterator<Item = Timestamp>) -> Option<Self> {
+        let mut range: Option<Self> = None;
+        for at in moments {
+            range = Some(match range {
+                None => Self {
+                    first: at,
+                    last: at,
+                },
+                Some(range) => Self {
+                    first: range.first.min(at),
+                    last: range.last.max(at),
+                },
+            });
+        }
+        range
+    }
+
+    /// The first moment.
+    #[must_use]
+    pub fn first(self) -> Timestamp {
+        self.first
+    }
+
+    /// The last moment.
+    #[must_use]
+    pub fn last(self) -> Timestamp {
+        self.last
+    }
+
+    /// Whether the two ranges share at least one moment, their ends
+    /// included.
+    #[must_use]
+    pub fn overlaps(self, other: Self) -> bool {
+        self.first <= other.last && other.first <= self.last
     }
 }
 
@@ -398,6 +457,18 @@ mod tests {
         assert!(DerivedKey::check(&key("@week")).is_ok());
         assert!(DerivedKey::check(&key("model")).is_ok());
         assert!(DerivedKey::check(&key("@year")).is_err());
+    }
+
+    #[test]
+    fn a_time_range_spans_its_moments_and_two_ranges_overlap_at_their_ends() {
+        let at = Timestamp::from_millis;
+        assert_eq!(TimeRange::of(Vec::new()), None);
+        let one = TimeRange::of([at(5), at(1), at(3)]).unwrap();
+        assert_eq!((one.first(), one.last()), (at(1), at(5)));
+        let touching = TimeRange::of([at(5), at(9)]).unwrap();
+        assert!(one.overlaps(touching) && touching.overlaps(one));
+        let apart = TimeRange::of([at(6), at(9)]).unwrap();
+        assert!(!one.overlaps(apart) && !apart.overlaps(one));
     }
 
     #[test]

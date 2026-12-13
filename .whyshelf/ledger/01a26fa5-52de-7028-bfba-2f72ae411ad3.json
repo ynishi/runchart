@@ -1,0 +1,59 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "bb6cda3ba7bc8f73cc570ccd7c8031309ee662f2",
+      "hash": "sha256:512e125ac953be8bdcd2468b905e76cfe685b4b1d16fc97304b6c72c418fd3e0",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/cusum.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "a6ecce363cb69cd22a0f28a2cc360bc0de79ab51",
+      "hash": "sha256:e0d4cfb7c8972323b456f3a929f6f6a0274fd5e90f49b0df1b8597a88561951f",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/xmr.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "62161bbc5aad410c1dd2465bd7b214e005103095",
+      "hash": "sha256:f6e867c0dbefa8153665d9be58a50760925fb4e3ab30177c8232f5265e146f33",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797169435262,
+  "expires": null,
+  "frame": [
+    {
+      "address": "167d3febbdf79942ca308cca3d9617ba2f485e7d",
+      "hash": "sha256:3d525ae11db4b8dd0c6422ae52df683a255d3c1e33e7fde0066bc531460e4673",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "4"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26c13-bb29-75c0-85fe-05b987e22838"
+    }
+  ],
+  "id": "01a26fa5-52de-7028-bfba-2f72ae411ad3",
+  "kind": "decision",
+  "reason": "The files these documents name changed or moved for feat/charts-events and the sentences that the change extends were brought in line; the tests they describe pass on that tree.",
+  "revision": "6418d358db822d13268ef7880a8ca89da3835cc6",
+  "seen": "sha256:0a7546d445ed39ba6166654afc995169126db8af6b12d4f0c6038be157aaaf6b",
+  "seen_address": "d89aa0327f5eb87efe20e029f38865ea17a4eaf9",
+  "subject": "01a26c13-bb29-75c0-85fe-05baa07db621",
+  "v": 1,
+  "verb": "approve"
+}

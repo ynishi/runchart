@@ -1,0 +1,123 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "62eb44f35a53f7aa4f1b8621c99164d35ae3d21f",
+      "hash": "sha256:7135e4a9275ad4221af0354c690c96584f5bbba2bd9fa60130f57a4b8a46088d",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/breakdown.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "a1badbb026f408da0637c383832c5dcbe5f3f15b",
+      "hash": "sha256:44bf71e0833571dbe96377f501aeaeb14cebf79a9e8475590d8423aea9f9ae42",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/classic.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "e39df8cc98a317bf4fca5e4ab9bcc7b66724e633",
+      "hash": "sha256:d8bb2d3a51612fc36013396cb3d02270b18df1aebbb3401750f2f446338d3a0d",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/decision.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b6fcb14b6deacac74d0970cee50efc90ffce34bd",
+      "hash": "sha256:bced3cdad11d68236f45e48a4826e931cddecea39c48b5757b5e36dda35e1148",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/resample.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "7d65a0ceab42da0ee76e8f1b8f717a0d1b843050",
+      "hash": "sha256:6c70d0069cd676ca62622782e23a83a1a9dce0357c28f4a6e9c4c820955f5bc8",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/window.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "bb6cda3ba7bc8f73cc570ccd7c8031309ee662f2",
+      "hash": "sha256:512e125ac953be8bdcd2468b905e76cfe685b4b1d16fc97304b6c72c418fd3e0",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/cusum.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "a6ecce363cb69cd22a0f28a2cc360bc0de79ab51",
+      "hash": "sha256:e0d4cfb7c8972323b456f3a929f6f6a0274fd5e90f49b0df1b8597a88561951f",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/xmr.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "46a47d5e4b999f9eee41cff673de3c70ab8f7d43",
+      "hash": "sha256:c7cde5523b22d13431bcefdcf5c1324b053d96393b1fbcfc263758a0d5052386",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/compare.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b52ecee76727260243f5f969a6298cfc0129294b",
+      "hash": "sha256:5727398e6ec1d94048404982488d06068b3db5fbef6d93aaf6c5bcca0dac457b",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "61bf449beea2cb442202319d8719ecfaed564ecd",
+      "hash": "sha256:1fed95c29760e741332c88b6c1169935d836ae5da34f24036457a84115d3b3b2",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "62161bbc5aad410c1dd2465bd7b214e005103095",
+      "hash": "sha256:f6e867c0dbefa8153665d9be58a50760925fb4e3ab30177c8232f5265e146f33",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797169435262,
+  "expires": null,
+  "frame": [
+    {
+      "address": "9448f092f83910031ba454b0e590862a93bdcb20",
+      "hash": "sha256:583f73673b2c14ad882d0efd8e2b1fa0b295556e7666a6ac10d7cd3921b3f326",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "11"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26d7f-3dca-7668-810f-5265be403960"
+    }
+  ],
+  "id": "01a26fa5-531a-70e8-9c18-fae6cffb645e",
+  "kind": "decision",
+  "reason": "The files these documents name changed or moved for feat/charts-events and the sentences that the change extends were brought in line; the tests they describe pass on that tree.",
+  "revision": "6418d358db822d13268ef7880a8ca89da3835cc6",
+  "seen": "sha256:fce0e32ee2aa48b135d8f732491d85039816e9cdccc9317f07a97262e766bb53",
+  "seen_address": "fed1d744848596ce6916c77684f66e38d7c83ea2",
+  "subject": "01a26d7f-3dca-7668-810f-5266581fedf9",
+  "v": 1,
+  "verb": "approve"
+}

@@ -22,16 +22,18 @@ use std::process::ExitCode;
 
 use anyhow::{Context, bail};
 use clap::{Args, Parser, Subcommand};
-use runchart::app::ports::{CostSource, DefinitionSource};
-use runchart::app::usecase::{self, Input, InputSummary, Split};
+use runchart::app::ports::{CostSource, DefinitionSource, EventSource};
+use runchart::app::usecase::{self, Input, InputSummary, Split, SplitPoint};
 use runchart::domain::analysis::{METHODS, Param};
-use runchart::domain::chart::DEFAULT_EPISODE_GAP;
+use runchart::domain::chart::{DEFAULT_EPISODE_GAP, ReferencePeriod};
 use runchart::domain::definitions::Definitions;
-use runchart::domain::fact::{Cell, ConditionKey, Lens, Reason, Verdict};
+use runchart::domain::event::DEFAULT_DISTANCE;
+use runchart::domain::fact::{Cell, ConditionKey, Lens, Reason, Timestamp, Verdict};
 use runchart::domain::metric::MetricId;
 use runchart::domain::period::{DerivedKey, UtcOffset};
 use runchart::domain::slice::{Judged, Slice};
 use runchart::infra::definitions::{TomlDefinitions, command_line_param};
+use runchart::infra::events::TomlEvents;
 use runchart::infra::facts_jsonl::JsonlFacts;
 use runchart::infra::time;
 use runchart::infra::tokenprobe_export::CostExport;
@@ -59,10 +61,12 @@ enum Command {
     /// against the baseline, or the summary of a value; with --by, for each
     /// value of a condition.
     Report(ReportArgs),
-    /// Each defined chart's state: in control, a signal, or too short.
+    /// Each defined chart's state: in control, a signal, or too short; or
+    /// the chart of one metric named with --metric.
     Chart(ChartArgs),
-    /// Two groups side by side: the defined experiments, or groups split
-    /// after the fact with --by.
+    /// Two groups side by side: the defined experiments, groups split after
+    /// the fact with --by, or the units before and after a moment with
+    /// --around or --split-at.
     Compare(CompareArgs),
     /// The analyses of the definitions, or one method run ad hoc with
     /// --method and --metric.
@@ -171,6 +175,39 @@ struct ChartArgs {
     /// than this lie between them (default 20).
     #[arg(long, value_name = "N", requires = "signals")]
     episode_gap: Option<usize>,
+    /// Draw the default chart of this metric instead of the defined charts:
+    /// the CUSUM of the upper side for a rate, XmR for a value.
+    #[arg(long, value_name = "ID")]
+    metric: Option<String>,
+    /// What a definition would set for the chart of --metric (p0, p1,
+    /// p1_lower, side, arl0, period, min_units, scale); may be given
+    /// several times, read as for `analyse --param`.
+    #[arg(long = "param", value_name = "KEY=VALUE", requires = "metric")]
+    params: Vec<String>,
+    /// The baseline of --metric: the points strictly before this moment (RFC
+    /// 3339) or before the start of this date (YYYY-MM-DD, at --utc-offset),
+    /// as --until reads it; of a p chart, the periods that end at or before
+    /// it.
+    #[arg(
+        long,
+        value_name = "MOMENT|DATE",
+        requires = "metric",
+        conflicts_with = "baseline_first"
+    )]
+    baseline_until: Option<String>,
+    /// The baseline of --metric: its first N points (of a p chart: periods).
+    /// Without it or --baseline-until: 100 points of a CUSUM, 20 of XmR, 4
+    /// periods of a p chart, or half a shorter series.
+    #[arg(long, value_name = "N", requires = "metric")]
+    baseline_first: Option<usize>,
+    /// An events file (TOML, version 1): each chart lists the events in its
+    /// series and those shortly before its signals.
+    #[arg(long, value_name = "FILE")]
+    events: Option<PathBuf>,
+    /// With --events: how far before a signal an event is listed beside it
+    /// (7d, 12h, 30m; default 7d).
+    #[arg(long, value_name = "SPAN", requires = "events")]
+    event_window: Option<String>,
 }
 
 #[derive(Args)]
@@ -190,13 +227,37 @@ struct CompareArgs {
     /// The value of the condition in the other group.
     #[arg(long, value_name = "VALUE", requires = "by")]
     other: Option<String>,
-    /// The metric the two groups are compared on.
-    #[arg(long, value_name = "ID", requires = "by")]
+    /// The metric the two groups (or the two sides of a moment) are
+    /// compared on; with --by, --around or --split-at.
+    #[arg(long, value_name = "ID")]
     metric: Option<String>,
     /// The value metric whose ratio of medians between the two groups is
     /// shown beside the difference.
-    #[arg(long, value_name = "ID", requires = "by")]
+    #[arg(long, value_name = "ID", requires = "metric")]
     cost: Option<String>,
+    /// The units before this event of --events against the units from it
+    /// on, records split after the fact; may be given several times, one
+    /// reading each.
+    #[arg(
+        long,
+        value_name = "NAME",
+        requires_all = ["events", "metric"],
+        conflicts_with_all = ["by", "experiment"]
+    )]
+    around: Vec<String>,
+    /// The units before this moment (RFC 3339, or the start of a date at
+    /// --utc-offset) against the units from it on, as --around reads an
+    /// event; may be given several times.
+    #[arg(
+        long,
+        value_name = "MOMENT|DATE",
+        requires = "metric",
+        conflicts_with_all = ["by", "experiment"]
+    )]
+    split_at: Vec<String>,
+    /// An events file (TOML, version 1), for --around.
+    #[arg(long, value_name = "FILE")]
+    events: Option<PathBuf>,
 }
 
 #[derive(Args)]
@@ -291,12 +352,42 @@ fn run(cli: Cli) -> anyhow::Result<u8> {
         Command::Chart(args) => {
             let common = &args.common;
             let (input, definitions, slice) = prepare(common)?;
-            let report = if args.signals {
-                let gap = args.episode_gap.unwrap_or(DEFAULT_EPISODE_GAP);
-                usecase::chart_with_signals(&input, &definitions, &slice, gap)
-            } else {
-                usecase::chart(&input, &definitions, &slice)
+            let mut report = match &args.metric {
+                Some(metric) => {
+                    let baseline = match (&args.baseline_until, args.baseline_first) {
+                        (Some(text), _) => Some(ReferencePeriod::Until(moment(
+                            "baseline-until",
+                            text,
+                            slice.offset(),
+                        )?)),
+                        (None, Some(count)) => Some(ReferencePeriod::First(count)),
+                        (None, None) => None,
+                    };
+                    usecase::chart_of_metric(
+                        &input,
+                        &definitions,
+                        &slice,
+                        &MetricId::new(metric.as_str())?,
+                        baseline,
+                        params(&args.params)?,
+                    )?
+                }
+                None => usecase::chart(&input, &definitions, &slice),
             };
+            if args.signals {
+                let gap = args.episode_gap.unwrap_or(DEFAULT_EPISODE_GAP);
+                report = usecase::with_signals(report, gap);
+            }
+            if let Some(path) = &args.events {
+                let events = TomlEvents::new(path.clone(), slice.offset()).events()?;
+                let distance = match &args.event_window {
+                    Some(text) => time::parse_duration(text).with_context(|| {
+                        format!("--event-window takes a span such as 7d, 12h or 30m, not {text:?}")
+                    })?,
+                    None => DEFAULT_DISTANCE,
+                };
+                report = usecase::with_events(report, &events, distance);
+            }
             let output = if common.json {
                 view::chart_json(&report)?
             } else {
@@ -304,7 +395,48 @@ fn run(cli: Cli) -> anyhow::Result<u8> {
             };
             (input.summary, output)
         }
+        Command::Compare(args) if !args.around.is_empty() || !args.split_at.is_empty() => {
+            let (input, definitions, slice) = prepare(&args.common)?;
+            // clap gives --metric with --around and --split-at, and --events
+            // with --around.
+            let metric = args
+                .metric
+                .as_deref()
+                .context("--around and --split-at need --metric")?;
+            let mut points = Vec::new();
+            if let Some(path) = &args.events
+                && !args.around.is_empty()
+            {
+                let events = TomlEvents::new(path.clone(), slice.offset()).events()?;
+                points.extend(usecase::split_points(&events, &args.around)?);
+            }
+            for text in &args.split_at {
+                points.push(SplitPoint::Moment(moment(
+                    "split-at",
+                    text,
+                    slice.offset(),
+                )?));
+            }
+            let cost = args.cost.as_deref().map(MetricId::new).transpose()?;
+            let report = usecase::compare_before_after(
+                &input,
+                &definitions,
+                &slice,
+                &points,
+                &MetricId::new(metric)?,
+                cost.as_ref(),
+            )?;
+            let output = if args.common.json {
+                view::before_after_json(&report)?
+            } else {
+                view::before_after_text(&report)
+            };
+            (input.summary, output)
+        }
         Command::Compare(args) => {
+            if args.by.is_none() && (args.metric.is_some() || args.cost.is_some()) {
+                bail!("--metric and --cost name what --by, --around or --split-at compare");
+            }
             let (input, definitions, slice) = prepare(&args.common)?;
             let split = split(
                 args.by.as_deref(),
@@ -423,6 +555,14 @@ fn condition_key(text: &str) -> anyhow::Result<ConditionKey> {
     let key = ConditionKey::new(text)?;
     DerivedKey::check(&key)?;
     Ok(key)
+}
+
+/// Reads a moment of the command line: an RFC 3339 moment, or the start of
+/// a date at the offset given. `flag` names the option, for the error.
+fn moment(flag: &str, text: &str, offset: UtcOffset) -> anyhow::Result<Timestamp> {
+    time::parse_bound(text, offset).with_context(|| {
+        format!("--{flag} takes an RFC 3339 moment or a date YYYY-MM-DD, not {text:?}")
+    })
 }
 
 /// Reads `--param KEY=VALUE`, the value by the definitions adapter: a TOML

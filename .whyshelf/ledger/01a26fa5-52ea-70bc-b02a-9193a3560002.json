@@ -1,0 +1,75 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "950e8b383d0aca57faab5d467e0a6615b46f99e4",
+      "hash": "sha256:15c7d96c732e16e04eb4d2fce5b267ef98d0bcb6e8f8ef932ce65de66dfcd146",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "46a47d5e4b999f9eee41cff673de3c70ab8f7d43",
+      "hash": "sha256:c7cde5523b22d13431bcefdcf5c1324b053d96393b1fbcfc263758a0d5052386",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/compare.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "212a63b54ccca369fd60966164678179d7388ab5",
+      "hash": "sha256:21984aecdbbcdea89e08409aed5553712465e76309eb586b17705f61176f08ab",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b52ecee76727260243f5f969a6298cfc0129294b",
+      "hash": "sha256:5727398e6ec1d94048404982488d06068b3db5fbef6d93aaf6c5bcca0dac457b",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "62161bbc5aad410c1dd2465bd7b214e005103095",
+      "hash": "sha256:f6e867c0dbefa8153665d9be58a50760925fb4e3ab30177c8232f5265e146f33",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797169435262,
+  "expires": null,
+  "frame": [
+    {
+      "address": "b2c5f38c484826431b4781b7ed007f683c0748ce",
+      "hash": "sha256:1d4fa31a3829f93d92bb2f10d8231d797f6b3afc212009d0d250c7d2647c429d",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "5"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26c13-bb29-75c0-85fe-05bd09a9eb90"
+    }
+  ],
+  "id": "01a26fa5-52ea-70bc-b02a-9193a3560002",
+  "kind": "decision",
+  "reason": "The files these documents name changed or moved for feat/charts-events and the sentences that the change extends were brought in line; the tests they describe pass on that tree.",
+  "revision": "6418d358db822d13268ef7880a8ca89da3835cc6",
+  "seen": "sha256:5ae2f6bd01afbfe36155388041d8a5a8208f9bb4675cbe395b98ae0208490ece",
+  "seen_address": "4a854d758009d6904b372d1a41854a7d8fe7a664",
+  "subject": "01a26c13-bb29-75c0-85fe-05bed9497d1a",
+  "v": 1,
+  "verb": "approve"
+}

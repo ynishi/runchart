@@ -10,6 +10,7 @@
 //! export of costs (JSON Lines) ───► tokenprobe_export ─► CostSource
 //! usage export + price table ─────► usage_prices ──────► CostSource
 //! definitions file (TOML, v1) ────► definitions ───────► DefinitionSource
+//! events file (TOML, v1) ─────────► events ────────────► EventSource
 //!
 //! a result value of a use case ───► view ──► text, or one JSON document
 //! ```
@@ -22,6 +23,7 @@
 //! receives records as they come) is where that is looked at again.
 
 pub mod definitions;
+pub mod events;
 pub mod facts_jsonl;
 pub mod time;
 pub mod tokenprobe_export;

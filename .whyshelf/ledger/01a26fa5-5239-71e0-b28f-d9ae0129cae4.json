@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797169435066,
+  "expires": null,
+  "frame": [
+    {
+      "address": "8b5a9eb25b6fe97cfa47f2df978087ba379ed824",
+      "hash": "sha256:eaab4af8959dcaebcd7012c7abc0e2d97f6b7f89933236f7f5d56578d67807ef",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "17"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a26f10-f757-7176-b714-cc0e6c6439a7"
+    }
+  ],
+  "id": "01a26fa5-5239-71e0-b28f-d9ae0129cae4",
+  "kind": "decision",
+  "reason": "Read against the code of feat/charts-events: the documents state the left-out rule, the refusal of a period as the condition of an experiment, the two-sided CUSUM with its expected false signals, the chart of a rate over periods, the chart of a metric named on the command line and the dated events as they are implemented, and `just check` passes on that tree.",
+  "revision": "6418d358db822d13268ef7880a8ca89da3835cc6",
+  "seen": "sha256:a12082a624a012fbd4741bb801c68005d2df6a3788eb930c77bd066fdff96b3c",
+  "seen_address": "66c9571fec07963dfc2974347038e9def5811e5e",
+  "subject": "01a26f10-f757-7176-b714-cc10b4fdc63d",
+  "v": 1,
+  "verb": "approve"
+}

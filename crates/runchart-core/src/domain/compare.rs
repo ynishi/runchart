@@ -48,13 +48,55 @@
 //!                                ├─► ValueChange: median other / median reference
 //! values of the other group ─────┘                (mean other / mean reference - 1) x 100
 //! ```
+//!
+//! # Units left out for want of the value
+//!
+//! A reading over the units with both leaves out the units judged that do
+//! not carry the value. When those are the bad ones (a call that was refused
+//! never ran, so nothing was spent on it), the group reads all good over the
+//! units with both, and a comparison over them answers a question nobody
+//! asked. [`LeftOutRule`] is the one rule that says when the units left out
+//! change what a group reads; `compare` (its cost lines) and the analyses
+//! `utility` and `bootstrap-change` all ask it. For each group:
+//!
+//! ```text
+//! left out       units judged that carry no value      (Coverage::left_out)
+//! bad among them                                       (Coverage::left_out_bad)
+//! EveryBadLeftOut  the group has a bad unit judged, and every one was left out
+//! RateShifted      |rate over the units with both - rate over every unit judged| > margin
+//! ```
+//!
+//! The margin is in proportion (0.05 is five points), [`DEFAULT_LEFT_OUT_MARGIN`]
+//! unless declared, and read to a millionth; `utility` and
+//! `bootstrap-change` take it as the parameter `left_out_margin`, `compare`
+//! reads its cost with the default. "More than the margin" is decided on
+//! the counts, in whole numbers ([`LeftOutRule`]), so a shift of exactly the
+//! margin is not a problem. The counts are a [`Coverage`], which holds
+//! together by construction.
+//! A group with a problem makes the evidence of a method not enough: the
+//! figures are given with the reason, and there is no conclusion. In
+//! `compare` the cost lines carry the reason.
+//!
+//! # Groups that came one after the other
+//!
+//! An experiment supports a claim about cause because its groups were
+//! assigned. Groups whose units do not overlap in time at all were not: one
+//! came after the other, and whatever else changed between the two periods
+//! is in the difference. [`Experiment::assignment`] reads the time range of
+//! each group (the moments of the units' latest trials, the moment a slice
+//! reads) and gives [`Assignment::ApartInTime`] when the ranges are
+//! disjoint; such an experiment is reported with its figures and without a
+//! verdict, as groups split after the fact are. A condition that is itself a
+//! period of time (a derived key) is refused at reading the definitions
+//! ([`crate::domain::definitions`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use super::estimate::{RateEstimate, median};
 use super::fact::{Amount, ConditionKey, UnitId, Verdict, checked_text};
 use super::metric::{MetricId, Series, SeriesKey};
+use super::period::TimeRange;
 
 /// The two series are of different definitions and cannot be compared.
 /// Compare series of one metric, version and lens.
@@ -150,6 +192,8 @@ pub(crate) struct WithBoth {
     pub(crate) good: u64,
     /// The values of the units with both, in the order of the value's series.
     pub(crate) values: Vec<f64>,
+    /// What the units with both cover of the units judged.
+    pub(crate) coverage: Coverage,
 }
 
 impl WithBoth {
@@ -169,7 +213,9 @@ impl WithBoth {
             with_both: 0,
             good: 0,
             values: Vec::new(),
+            coverage: Coverage::default(),
         };
+        let mut carrying: BTreeSet<&UnitId> = BTreeSet::new();
         for point in value.points() {
             if let Some(verdict) = verdicts.get(&point.unit) {
                 matched.with_both += 1;
@@ -177,9 +223,285 @@ impl WithBoth {
                     matched.good += 1;
                 }
                 matched.values.push(point.value.get());
+                carrying.insert(&point.unit);
             }
         }
+        let bad = verdicts.values().filter(|v| **v == Verdict::Bad).count() as u64;
+        let left_out_bad = verdicts
+            .iter()
+            .filter(|(unit, verdict)| **verdict == Verdict::Bad && !carrying.contains(*unit))
+            .count() as u64;
+        // Counted from one map of verdicts: every count below holds.
+        matched.coverage = Coverage {
+            judged: matched.judged,
+            bad,
+            with_both: matched.with_both,
+            good_with_both: matched.good,
+            left_out_bad,
+        };
         matched
+    }
+}
+
+/// What the units with both a verdict and a value cover of the units a group
+/// judged: the counts [`LeftOutRule`] reads.
+///
+/// The counts hold together: the units bad, with both, and left out are
+/// among the units judged, the good ones with both among the units with
+/// both, the bad ones left out among the bad ones and among the units left
+/// out, and the units with both are their good ones and the bad ones not
+/// left out. Made only by `WithBoth::of`, which counts the units, and by
+/// [`Coverage::new`], which checks the counts, so no difference of two of
+/// them can go below 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Coverage {
+    judged: u64,
+    bad: u64,
+    with_both: u64,
+    good_with_both: u64,
+    left_out_bad: u64,
+}
+
+/// Counts of a [`Coverage`] that do not hold together; see [`Coverage`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CoverageError;
+
+impl fmt::Display for CoverageError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(
+            "the counts of the units with both do not hold together: the units bad, with both and left out are among the units judged, and the units with both are their good ones and the bad ones not left out",
+        )
+    }
+}
+
+impl std::error::Error for CoverageError {}
+
+impl Coverage {
+    /// The coverage of counts given: units judged, of them bad, units with
+    /// both, of them good, and bad units left out.
+    ///
+    /// # Errors
+    ///
+    /// The counts do not hold together ([`CoverageError`]).
+    pub fn new(
+        judged: u64,
+        bad: u64,
+        with_both: u64,
+        good_with_both: u64,
+        left_out_bad: u64,
+    ) -> Result<Self, CoverageError> {
+        let holds = bad <= judged
+            && with_both <= judged
+            && good_with_both <= with_both
+            && left_out_bad <= bad
+            && left_out_bad <= judged - with_both
+            && good_with_both.checked_add(bad - left_out_bad) == Some(with_both);
+        if holds {
+            Ok(Self {
+                judged,
+                bad,
+                with_both,
+                good_with_both,
+                left_out_bad,
+            })
+        } else {
+            Err(CoverageError)
+        }
+    }
+
+    /// Units judged.
+    #[must_use]
+    pub fn judged(&self) -> u64 {
+        self.judged
+    }
+
+    /// Of them, units judged bad.
+    #[must_use]
+    pub fn bad(&self) -> u64 {
+        self.bad
+    }
+
+    /// Units with both a verdict and the value.
+    #[must_use]
+    pub fn with_both(&self) -> u64 {
+        self.with_both
+    }
+
+    /// Of them, units judged good.
+    #[must_use]
+    pub fn good_with_both(&self) -> u64 {
+        self.good_with_both
+    }
+
+    /// Units judged bad that carry no value: left out of every figure read
+    /// over the units with both.
+    #[must_use]
+    pub fn left_out_bad(&self) -> u64 {
+        self.left_out_bad
+    }
+
+    /// Units judged that carry no value: left out of every figure read over
+    /// the units with both.
+    #[must_use]
+    pub fn left_out(&self) -> u64 {
+        self.judged.saturating_sub(self.with_both)
+    }
+
+    /// Units judged good: never below 0, the bad ones being among them.
+    fn good(&self) -> u64 {
+        self.judged.saturating_sub(self.bad)
+    }
+}
+
+/// The margin of [`LeftOutRule`] when none is declared: five points.
+pub const DEFAULT_LEFT_OUT_MARGIN: f64 = 0.05;
+
+/// The parts a margin is counted in: a margin is read to a millionth, so
+/// that the rule compares whole numbers.
+const MARGIN_PARTS: u64 = 1_000_000;
+
+/// A margin refused: not a number from 0 to below 1.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MarginError {
+    /// The margin given.
+    pub margin: f64,
+}
+
+impl fmt::Display for MarginError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "the margin of the units left out is a proportion from 0 to below 1, not {}",
+            self.margin
+        )
+    }
+}
+
+impl std::error::Error for MarginError {}
+
+/// What the units left out for want of the value do to a group.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum LeftOutProblem {
+    /// The group has bad units judged and every one of them carries no
+    /// value: over the units with both it reads all good.
+    EveryBadLeftOut {
+        /// The bad units judged, all left out.
+        bad: u64,
+    },
+    /// The rate over the units with both is more than the margin from the
+    /// rate over every unit judged.
+    RateShifted {
+        /// The rate over every unit judged.
+        judged_rate: f64,
+        /// The rate over the units with both.
+        with_both_rate: f64,
+        /// The margin it passed.
+        margin: f64,
+    },
+}
+
+impl LeftOutProblem {
+    /// The problem in words, for the group named.
+    #[must_use]
+    pub fn words(&self, group: &str) -> String {
+        match self {
+            Self::EveryBadLeftOut { bad } => format!(
+                "every bad unit of the group {group} ({bad}) carries no value and is left out, so the group reads all good over the units with both"
+            ),
+            Self::RateShifted {
+                judged_rate,
+                with_both_rate,
+                margin,
+            } => format!(
+                "the units left out of the group {group} move its rate from {judged_rate:.3} over every unit judged to {with_both_rate:.3} over the units with both, more than the margin {margin}"
+            ),
+        }
+    }
+}
+
+/// The rule that says whether the units a reading over the units with both
+/// leaves out change what a group reads: the one place it is decided, for
+/// `compare` and for the analyses that read a rate beside a value.
+///
+/// "More than the margin" is decided in whole numbers, not in floating
+/// point, so a shift of exactly the margin is not a problem: with `J` units
+/// judged of which `B` bad, `W` units with both of which `G` good, and the
+/// margin read to a millionth as `M / 1 000 000`,
+///
+/// ```text
+/// |G/W - (J-B)/J| > M/1e6   <=>   |G J - (J-B) W| x 1e6 > M x W x J
+/// ```
+///
+/// (0.75 - 0.7 is `0.05000000000000004` in floating point, past a margin
+/// of 0.05; counted, 15/20 against 7/10 is `|7 x 20 - 15 x 10| x 1e6 = 1e7`
+/// against `50 000 x 10 x 20 = 1e7`: not past it.)
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LeftOutRule {
+    margin: f64,
+    /// The margin in millionths: `round(margin x 1 000 000)`.
+    parts: u64,
+}
+
+impl Default for LeftOutRule {
+    fn default() -> Self {
+        Self::of_margin(DEFAULT_LEFT_OUT_MARGIN)
+    }
+}
+
+impl LeftOutRule {
+    /// The rule with a margin, in proportion, read to a millionth.
+    ///
+    /// # Errors
+    ///
+    /// The margin is not a number from 0 to below 1.
+    pub fn new(margin: f64) -> Result<Self, MarginError> {
+        if (0.0..1.0).contains(&margin) {
+            Ok(Self::of_margin(margin))
+        } else {
+            Err(MarginError { margin })
+        }
+    }
+
+    /// The rule of a margin from 0 to below 1.
+    fn of_margin(margin: f64) -> Self {
+        Self {
+            margin,
+            parts: (margin * MARGIN_PARTS as f64).round() as u64,
+        }
+    }
+
+    /// The margin.
+    #[must_use]
+    pub fn margin(self) -> f64 {
+        self.margin
+    }
+
+    /// What the units left out do to a group; `None` when they change
+    /// nothing the rule watches, or when no unit has both (a reading with
+    /// no value is refused on its own).
+    #[must_use]
+    pub fn judge(self, coverage: &Coverage) -> Option<LeftOutProblem> {
+        if coverage.with_both == 0 || coverage.judged == 0 {
+            return None;
+        }
+        if coverage.bad > 0 && coverage.left_out_bad == coverage.bad {
+            return Some(LeftOutProblem::EveryBadLeftOut { bad: coverage.bad });
+        }
+        let (judged, with_both) = (u128::from(coverage.judged), u128::from(coverage.with_both));
+        let good = u128::from(coverage.good());
+        let good_with_both = u128::from(coverage.good_with_both);
+        // |G J - (J-B) W|, with no subtraction that can go below 0.
+        let (one, other) = (good_with_both * judged, good * with_both);
+        let apart = one.max(other) - one.min(other);
+        let allowed = u128::from(self.parts)
+            .saturating_mul(with_both)
+            .saturating_mul(judged);
+        let past = apart.saturating_mul(u128::from(MARGIN_PARTS)) > allowed;
+        past.then_some(LeftOutProblem::RateShifted {
+            judged_rate: good as f64 / judged as f64,
+            with_both_rate: good_with_both as f64 / with_both as f64,
+            margin: self.margin,
+        })
     }
 }
 
@@ -192,6 +514,10 @@ pub struct CostUnits {
     pub carrying: u64,
     /// Units with both a verdict and the cost: the units the change rests on.
     pub with_both: u64,
+    /// Units judged that carry no cost: left out of the change.
+    pub left_out: u64,
+    /// Of the units left out, those judged bad.
+    pub left_out_bad: u64,
 }
 
 impl CostUnits {
@@ -200,17 +526,21 @@ impl CostUnits {
             judged: matched.judged,
             carrying: matched.carrying,
             with_both: matched.with_both,
+            left_out: matched.coverage.left_out(),
+            left_out_bad: matched.coverage.left_out_bad(),
         }
     }
 }
 
 /// The change of the cost between two groups, with the units of each it
-/// rests on.
+/// rests on and what the rule of the units left out says of each.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct CostChange {
     change: ValueChange,
     reference: CostUnits,
     other: CostUnits,
+    reference_problem: Option<LeftOutProblem>,
+    other_problem: Option<LeftOutProblem>,
 }
 
 /// Two groups of one definition, side by side.
@@ -273,6 +603,7 @@ impl Comparison {
         let same = reference.key() == other.key()
             && *reference_rate.key() == self.key
             && *other_rate.key() == self.key;
+        let rule = LeftOutRule::default();
         self.cost = same.then(|| {
             let reference = WithBoth::of(reference_rate, reference);
             let other = WithBoth::of(other_rate, other);
@@ -280,9 +611,23 @@ impl Comparison {
                 change: ValueChange::of(&reference.values, &other.values),
                 reference: CostUnits::of(&reference),
                 other: CostUnits::of(&other),
+                reference_problem: rule.judge(&reference.coverage),
+                other_problem: rule.judge(&other.coverage),
             }
         });
         self
+    }
+
+    /// What the rule of the units left out ([`LeftOutRule`], with its
+    /// default margin) says of the reference group and of the other group
+    /// over the units with both a verdict and the cost; `None` when no costs
+    /// were given. A group with a problem makes the change of the cost
+    /// answer another question than the one asked: the view prints the
+    /// reason with the cost lines.
+    #[must_use]
+    pub fn cost_problems(&self) -> Option<(Option<LeftOutProblem>, Option<LeftOutProblem>)> {
+        self.cost
+            .map(|cost| (cost.reference_problem, cost.other_problem))
     }
 
     /// The ratio of the median costs, the other group over the reference
@@ -472,6 +817,21 @@ impl Experiment {
         self.needed
     }
 
+    /// Whether the groups can be read as assigned, from the time range of
+    /// each (the moments of its units' latest trials): two ranges that do
+    /// not overlap at all are of groups that came one after the other. A
+    /// group with no unit has no range and changes nothing: such a
+    /// comparison is still collecting.
+    #[must_use]
+    pub fn assignment(&self, reference: Option<TimeRange>, other: Option<TimeRange>) -> Assignment {
+        match (reference, other) {
+            (Some(reference), Some(other)) if !reference.overlaps(other) => {
+                Assignment::ApartInTime { reference, other }
+            }
+            _ => Assignment::Assigned,
+        }
+    }
+
     /// Judges a comparison of this experiment's groups: no verdict until both
     /// groups have reached the count declared.
     ///
@@ -497,6 +857,26 @@ impl Experiment {
         }))
     }
 }
+
+/// How the groups of an experiment can be read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Assignment {
+    /// As assigned by the experiment: the groups overlap in time, or a group
+    /// has no unit yet.
+    Assigned,
+    /// The groups do not overlap in time at all: one came after the other,
+    /// and the experiment is read as groups split after the fact, with
+    /// figures and no verdict.
+    ApartInTime {
+        /// The time range of the reference group.
+        reference: TimeRange,
+        /// The time range of the other group.
+        other: TimeRange,
+    },
+}
+
+/// The note of an experiment whose groups do not overlap in time.
+pub const APART_IN_TIME: &str = "the two groups do not overlap in time: one came after the other, so everything else that changed between the two periods is in the difference; the figures are given without a verdict, as for groups split after the fact";
 
 /// The verdict of an experiment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -663,7 +1043,9 @@ mod tests {
             CostUnits {
                 judged: 2,
                 carrying: 5,
-                with_both: 2
+                with_both: 2,
+                left_out: 0,
+                left_out_bad: 0,
             }
         );
         assert_eq!((other.judged, other.carrying, other.with_both), (2, 2, 2));
@@ -695,6 +1077,114 @@ mod tests {
             .with_costs((&rate, &rate), (&cost_series(&[]), &cost_series(&[1.0])));
         assert_eq!((none.cost_ratio(), none.cost_mean_change()), (None, None));
         assert_eq!(comparison.cost_mean_change(), None);
+    }
+
+    #[test]
+    fn the_units_left_out_are_counted_and_every_bad_one_left_out_is_a_problem() {
+        // Ten units judged, the first eight good; only the eight good ones
+        // carry a cost: both bad units are left out.
+        let rate = group(8, 10);
+        let costs = cost_series(&[1.0; 8]);
+        let matched = WithBoth::of(&rate, &costs);
+        let coverage = matched.coverage;
+        assert_eq!(
+            (coverage.left_out(), coverage.left_out_bad(), coverage.bad()),
+            (2, 2, 2)
+        );
+        assert_eq!(
+            LeftOutRule::default().judge(&coverage),
+            Some(LeftOutProblem::EveryBadLeftOut { bad: 2 })
+        );
+        let comparison = Comparison::new(&rate, &rate)
+            .unwrap()
+            .with_costs((&rate, &rate), (&costs, &costs));
+        let (reference, _) = comparison.cost_units().unwrap();
+        assert_eq!((reference.left_out, reference.left_out_bad), (2, 2));
+        let (problem, _) = comparison.cost_problems().unwrap();
+        assert!(matches!(
+            problem,
+            Some(LeftOutProblem::EveryBadLeftOut { bad: 2 })
+        ));
+    }
+
+    #[test]
+    fn units_left_out_evenly_change_nothing_and_a_shift_past_the_margin_is_a_problem() {
+        // 100 units judged, 20 bad; half of them carry the value, and the
+        // half left out holds as many bad units as the half kept (10 each).
+        let coverage = Coverage::new(100, 20, 50, 40, 10).unwrap();
+        // 0.8 over every unit and 0.8 over the units with both.
+        assert_eq!(LeftOutRule::default().judge(&coverage), None);
+        let shifted = Coverage::new(100, 20, 50, 46, 16).unwrap();
+        // 0.8 against 0.92: 0.12 points apart, past 0.05.
+        let Some(LeftOutProblem::RateShifted {
+            judged_rate,
+            with_both_rate,
+            margin,
+        }) = LeftOutRule::default().judge(&shifted)
+        else {
+            panic!("a shift");
+        };
+        assert!((judged_rate - 0.8).abs() < 1e-12 && (with_both_rate - 0.92).abs() < 1e-12);
+        assert_eq!(margin, DEFAULT_LEFT_OUT_MARGIN);
+        // A wider margin lets it pass.
+        assert_eq!(LeftOutRule::new(0.2).unwrap().judge(&shifted), None);
+        assert!(LeftOutRule::new(1.0).is_err());
+        assert!(LeftOutRule::new(-0.1).is_err());
+        // No unit with both: refused elsewhere, not here.
+        let none = Coverage::new(100, 20, 0, 0, 20).unwrap();
+        assert_eq!(LeftOutRule::default().judge(&none), None);
+    }
+
+    #[test]
+    fn a_shift_of_exactly_the_margin_is_not_a_problem() {
+        // 20 units judged, 5 bad: 15/20 = 0.75. 10 with both, 7 good: 0.7
+        // (the 3 bad with both and the 2 left out make the 5). In floating
+        // point 0.75 - 0.7 is 0.05000000000000004, past 0.05; counted it is
+        // exactly the margin, and not more.
+        let coverage = Coverage::new(20, 5, 10, 7, 2).unwrap();
+        assert_eq!(LeftOutRule::default().judge(&coverage), None);
+        // 0.8 against 0.75 is exactly the margin again; 0.9 is past it.
+        let at = Coverage::new(20, 5, 10, 8, 3).unwrap();
+        assert_eq!(LeftOutRule::default().judge(&at), None);
+        let past = Coverage::new(20, 5, 10, 9, 4).unwrap();
+        assert!(matches!(
+            LeftOutRule::default().judge(&past),
+            Some(LeftOutProblem::RateShifted { .. })
+        ));
+    }
+
+    #[test]
+    fn counts_that_do_not_hold_together_are_no_coverage() {
+        // More bad units than units judged: judged - bad would go below 0.
+        assert_eq!(Coverage::new(1, 2, 1, 0, 0), Err(CoverageError));
+        // More bad units left out than bad units.
+        assert_eq!(Coverage::new(10, 2, 5, 5, 3), Err(CoverageError));
+        // More units with both than units judged.
+        assert_eq!(Coverage::new(10, 2, 11, 9, 0), Err(CoverageError));
+        // Units with both that are not their good ones and the bad ones kept.
+        assert_eq!(Coverage::new(10, 2, 5, 5, 0), Err(CoverageError));
+        // More bad units left out than units left out.
+        assert_eq!(Coverage::new(10, 5, 8, 5, 3), Err(CoverageError));
+        assert!(Coverage::new(10, 2, 8, 7, 1).is_ok());
+    }
+
+    #[test]
+    fn groups_that_do_not_overlap_in_time_are_apart_and_overlapping_ones_assigned() {
+        let at = crate::domain::fact::Timestamp::from_millis;
+        let range = |from: i64, to: i64| TimeRange::of([at(from), at(to)]);
+        let declared = experiment(10);
+        assert!(matches!(
+            declared.assignment(range(0, 10), range(11, 20)),
+            Assignment::ApartInTime { .. }
+        ));
+        assert_eq!(
+            declared.assignment(range(0, 10), range(5, 20)),
+            Assignment::Assigned
+        );
+        assert_eq!(
+            declared.assignment(None, range(5, 20)),
+            Assignment::Assigned
+        );
     }
 
     #[test]

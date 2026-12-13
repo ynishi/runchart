@@ -8,11 +8,14 @@
 //! ([`crate::domain::period`], [`Timestamp`]'s `Display`), so they are
 //! written once.
 //!
-//! The command line reads two more forms here: an offset from UTC
-//! ([`parse_offset`]: `Z`, `+hh:mm`, `-hh:mm`) and one end of a period
+//! The command line reads more forms here: an offset from UTC
+//! ([`parse_offset`]: `Z`, `+hh:mm`, `-hh:mm`), one end of a period
 //! ([`parse_bound`]: a moment, or a date `YYYY-MM-DD`, the start of that day
-//! at the offset given).
+//! at the offset given), and a span of time ([`parse_duration`]: `7d`,
+//! `12h`, `30m`). The events file also reads a date and time without an
+//! offset ([`parse_local`]), at the offset given.
 
+use crate::domain::event::Distance;
 use crate::domain::fact::Timestamp;
 use crate::domain::period::{UtcOffset, days_from_civil, days_in};
 
@@ -144,6 +147,30 @@ pub fn parse_bound(text: &str, offset: UtcOffset) -> Option<Timestamp> {
     Some(offset.start_of_day(days_from_civil(year, month, day)))
 }
 
+/// Reads a date and time without an offset (`YYYY-MM-DDThh:mm:ss`, as a
+/// TOML local date and time writes it) at the offset given. `None` when the
+/// text is not one, or already carries an offset.
+#[must_use]
+pub fn parse_local(text: &str, offset: UtcOffset) -> Option<Timestamp> {
+    parse(&format!("{text}{offset}"))
+}
+
+/// Reads a span of time: a whole number and a unit, `d` (days), `h` (hours)
+/// or `m` (minutes), such as `7d` or `12h`. `None` when the text is not one,
+/// or is not positive.
+#[must_use]
+pub fn parse_duration(text: &str) -> Option<Distance> {
+    let unit = text.chars().last()?;
+    let number: i64 = text.get(..text.len() - unit.len_utf8())?.parse().ok()?;
+    let millis = match unit {
+        'd' => number.checked_mul(86_400_000)?,
+        'h' => number.checked_mul(3_600_000)?,
+        'm' => number.checked_mul(60_000)?,
+        _ => return None,
+    };
+    Distance::from_millis(millis).ok()
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -208,6 +235,28 @@ mod tests {
         );
         for text in ["2026-13-01", "2026-02-30", "2026-1-01", "yesterday"] {
             assert_eq!(parse_bound(text, UtcOffset::UTC), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_local_moment_and_a_span_of_time_are_read() {
+        let tokyo = UtcOffset::from_minutes(540).unwrap();
+        assert_eq!(
+            parse_local("2026-12-01T09:00:00", tokyo),
+            parse("2026-12-01T00:00:00Z")
+        );
+        assert_eq!(parse_local("2026-12-01T09:00:00Z", tokyo), None);
+        assert_eq!(
+            parse_duration("7d").map(Distance::millis),
+            Some(604_800_000)
+        );
+        assert_eq!(
+            parse_duration("12h").map(Distance::millis),
+            Some(43_200_000)
+        );
+        assert_eq!(parse_duration("30m").map(Distance::millis), Some(1_800_000));
+        for text in ["", "d", "7", "7w", "0d", "-1d", "1.5h"] {
+            assert_eq!(parse_duration(text), None, "{text}");
         }
     }
 

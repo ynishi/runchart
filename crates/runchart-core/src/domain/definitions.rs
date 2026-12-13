@@ -9,10 +9,13 @@
 //!
 //! - the ids of the metrics are distinct;
 //! - a chart and an experiment name a metric that is defined;
-//! - a chart's method fits its metric (the Bernoulli CUSUM for a rate, XmR
-//!   for a value), and its reference period can hold the points the method
-//!   needs;
+//! - a chart's method fits its metric (the Bernoulli CUSUM or the p chart
+//!   for a rate, XmR for a value), and its reference period can hold the
+//!   points the method needs (a p chart: at least one period);
 //! - an experiment is about a rate, and the cost it names is a value;
+//! - an experiment's condition is not a key derived from the time
+//!   ([`DefinitionsError::PeriodCondition`]): groups that are periods came
+//!   one after the other, and were not assigned;
 //! - an analysis names a target that is defined, its shape fits the target
 //!   (a rate or factor analysis takes a rate metric, a value analysis a value
 //!   metric, a group analysis an experiment; a lens analysis has no target
@@ -29,21 +32,52 @@
 //!                                     ▼
 //!                              Definitions::new ──► target defined? shape fits?
 //! ```
+//!
+//! A chart has two sources and one value, built by one constructor,
+//! [`ChartDefinition::from_keys`]: the definitions file hands it the keys of
+//! a `[[chart]]` table, and `chart --metric` the keys of `--param`
+//! ([`ChartDefinition::for_metric`]), with the baseline of `--baseline-until`,
+//! `--baseline-first`, or [`ChartDefinition::default_reference`]. Which
+//! method the keys make, and which keys exclude which, is decided there and
+//! nowhere else ([`ChartKeysError`]); the keys of each method are read by
+//! the method's own inputs in [`crate::domain::chart`]. The two sources
+//! differ only in what keys that name no method make
+//! ([`NoMethodNamed`]): XmR in the file, which does not look at the metric's
+//! kind, and the default chart of the metric's kind on the command line.
+//! The same keys give the same value, and a chart is drawn and printed from
+//! the value alone, so a chart of the command line and the same chart
+//! written in a file print the same.
+//!
+//! ```text
+//! [[chart]] of the file ──── keys ──┐
+//!                                   ├─► ChartDefinition::from_keys ──► draw ──► Drawn
+//! chart --metric ID --param K=V ────┘     (one value)
+//! ```
+//!
+//! A chart named on the command line without a baseline takes the default
+//! of its method ([`DEFAULT_BASELINE_RATE`] points of a CUSUM,
+//! [`DEFAULT_BASELINE_VALUE`] of XmR, [`DEFAULT_BASELINE_PERIODS`] periods
+//! of a p chart) as [`ReferencePeriod::Default`]: half a series shorter than
+//! twice that, never under what the method needs, and the chart says when
+//! it was shortened ([The default
+//! baseline](crate::domain::chart#the-default-baseline)). A chart of the
+//! definitions file always declares its baseline, and it does not move.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use super::analysis::{self, Analysis, Param, ParamError, Shape};
+use super::analysis::{self, Analysis, Param, ParamError, Params, Shape};
 use super::chart::{
-    Chart, ChartError, CusumSpec, MIN_REFERENCE_VALUE, RateChart, ReferencePeriod, Scale,
-    ValueChart,
+    Chart, ChartError, CusumSpec, MIN_REFERENCE_PERIODS, MIN_REFERENCE_VALUE, NoSideNamed, PChart,
+    PeriodSpec, RateChart, ReferencePeriod, Scale, ValueChart,
 };
 use super::compare::{Experiment, ExperimentName};
 use super::estimate::Baseline;
-use super::fact::{Records, ValueName};
+use super::fact::{ConditionKey, Records, ValueName};
 use super::metric::{
     Counts, Metric, MetricId, MetricKind, MetricSeries, SeriesKey, ValueOf, Version, Which,
 };
+use super::period::{DerivedKey, TimeRange};
 use super::slice::Slice;
 
 /// What an analysis is run on.
@@ -192,11 +226,124 @@ impl PartialEq for AnalysisDefinition {
 /// the chart module and here only.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ChartMethod {
-    /// The Bernoulli CUSUM, for a rate.
+    /// The Bernoulli CUSUM, for a rate, on one side or both.
     BernoulliCusum(CusumSpec),
+    /// The p chart, for a rate grouped by a derived period.
+    PChart(PeriodSpec),
     /// The chart of individual values and moving ranges, for a value, on
     /// its scale.
     Xmr(Scale),
+}
+
+/// The baseline of a chart named on the command line without a declared
+/// window, for a CUSUM of a rate: its first points, this many, or half a
+/// series shorter than twice as many ([`ReferencePeriod::Default`]). From
+/// twice this count on, a fixed count, so the limits do not move as records
+/// are added.
+pub const DEFAULT_BASELINE_RATE: usize = 100;
+/// The baseline of a chart named on the command line without a declared
+/// window, for XmR: its first points, as [`DEFAULT_BASELINE_RATE`] is for a
+/// CUSUM.
+pub const DEFAULT_BASELINE_VALUE: usize = 20;
+/// The baseline of a chart named on the command line without a declared
+/// window, for a p chart: its first periods, as [`DEFAULT_BASELINE_RATE`]
+/// is for a CUSUM.
+pub const DEFAULT_BASELINE_PERIODS: usize = 4;
+
+/// The keys of a chart do not make one method. Each names the rule it
+/// breaks, in the one wording both sources of a chart print; fix the keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChartKeysError {
+    /// `period` (a p chart) with a key of another method.
+    PeriodWithOthers,
+    /// `min_units` without `period`: it is a key of a p chart.
+    MinUnitsWithoutPeriod,
+    /// `scale` (XmR) with a key of the Bernoulli CUSUM.
+    ScaleWithCusum,
+    /// `p1_lower` without `side`: a chart without `side` watches the upper
+    /// side only.
+    LowerWithoutSide,
+    /// `p0` or `arl0` without `p1` or `side`, where keys that name no method
+    /// make XmR (the definitions file).
+    NeedsP1,
+}
+
+impl fmt::Display for ChartKeysError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::PeriodWithOthers => {
+                "a p chart (with \"period\") takes \"min_units\" and none of \"p0\", \"p1\", \"p1_lower\", \"side\", \"arl0\" or \"scale\""
+            }
+            Self::MinUnitsWithoutPeriod => "\"min_units\" is a key of a p chart, with \"period\"",
+            Self::ScaleWithCusum => {
+                "\"scale\" is a key of a chart of a value (XmR), not of one with \"p1\", \"p1_lower\", \"side\", \"p0\" or \"arl0\""
+            }
+            Self::LowerWithoutSide => {
+                "\"p1_lower\" is of the lower side: give \"side\" (\"lower\" or \"both\")"
+            }
+            Self::NeedsP1 => "\"p0\" and \"arl0\" need \"p1\" or \"side\"",
+        })
+    }
+}
+
+impl std::error::Error for ChartKeysError {}
+
+/// What keys of a chart that name no method make: the one difference
+/// between the two sources of a chart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoMethodNamed {
+    /// XmR: the definitions file, which reads the method from the chart's
+    /// own keys and never from its metric. `p0` or `arl0` alone is refused
+    /// ([`ChartKeysError::NeedsP1`]).
+    Xmr,
+    /// The Bernoulli CUSUM of the upper side, with the default shift: the
+    /// default chart of a rate on the command line. `p0` and `arl0` alone
+    /// are of that chart.
+    DefaultCusum,
+}
+
+/// A chart could not be built from its keys: a key is not what the chart
+/// takes, the keys do not make one method, or the chart does not fit its
+/// metric.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ChartParamsError {
+    /// A parameter is missing, of the wrong kind, or not read by the chart.
+    Param(ParamError),
+    /// The keys do not make one method.
+    Keys(ChartKeysError),
+    /// The chart does not fit the metric, or its baseline cannot hold the
+    /// points the method needs.
+    Definition(DefinitionsError),
+}
+
+impl fmt::Display for ChartParamsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Param(error) => error.fmt(f),
+            Self::Keys(error) => error.fmt(f),
+            Self::Definition(error) => error.fmt(f),
+        }
+    }
+}
+
+impl From<ChartKeysError> for ChartParamsError {
+    fn from(error: ChartKeysError) -> Self {
+        Self::Keys(error)
+    }
+}
+
+impl std::error::Error for ChartParamsError {}
+
+impl From<ParamError> for ChartParamsError {
+    fn from(error: ParamError) -> Self {
+        Self::Param(error)
+    }
+}
+
+impl From<DefinitionsError> for ChartParamsError {
+    fn from(error: DefinitionsError) -> Self {
+        Self::Definition(error)
+    }
 }
 
 /// A chart of a metric.
@@ -217,6 +364,9 @@ pub struct Drawn {
     pub key: SeriesKey,
     /// The counts the series rests on.
     pub counts: Counts,
+    /// The span of the moments of the series' points; `None` for none. The
+    /// events in it are the events in the series.
+    pub range: Option<TimeRange>,
     /// The chart, or why it cannot be drawn.
     pub chart: Result<Chart, ChartError>,
 }
@@ -232,19 +382,139 @@ impl ChartDefinition {
             (MetricSeries::Rate(series), ChartMethod::BernoulliCusum(spec)) => {
                 RateChart::of(series, &self.reference, spec).map(Chart::Rate)
             }
+            (MetricSeries::Rate(series), ChartMethod::PChart(spec)) => {
+                let latest = metric.latest_trials(records, slice);
+                PChart::of(series, &latest, slice.offset(), &self.reference, *spec)
+                    .map(Chart::Period)
+            }
             (MetricSeries::Value(series), ChartMethod::Xmr(scale)) => Ok(Chart::Value(
                 ValueChart::of(series, &self.reference, *scale),
             )),
             (MetricSeries::Rate(_), ChartMethod::Xmr(_))
-            | (MetricSeries::Value(_), ChartMethod::BernoulliCusum(_)) => {
+            | (MetricSeries::Value(_), ChartMethod::BernoulliCusum(_) | ChartMethod::PChart(_)) => {
                 Err(ChartError::WrongKind)
             }
+        };
+        let range = match &series {
+            MetricSeries::Rate(series) => TimeRange::of(series.points().iter().map(|p| p.at)),
+            MetricSeries::Value(series) => TimeRange::of(series.points().iter().map(|p| p.at)),
         };
         Drawn {
             key: series.key().clone(),
             counts: series.counts(),
+            range,
             chart,
         }
+    }
+
+    /// The chart its keys make, whatever their source: the one place a
+    /// method is chosen from the keys and the keys that exclude each other
+    /// are refused. The keys that name a method are `period` (the p chart,
+    /// with `min_units` and none of the keys of the other methods), `p1`,
+    /// `p1_lower` and `side` (the Bernoulli CUSUM, with `p0` and `arl0`;
+    /// `p1_lower` only with `side`), and `scale` (XmR). Keys that name no
+    /// method make what `unnamed` says. Each method reads its own keys
+    /// ([`CusumSpec::from_params`], [`PeriodSpec::from_params`],
+    /// [`Scale::from_params`]), and a key left over is refused.
+    ///
+    /// The metric's kind is not looked at here: whether the method fits the
+    /// metric is checked by [`Definitions::new`] for the file and by
+    /// [`ChartDefinition::for_metric`] for the command line.
+    ///
+    /// # Errors
+    ///
+    /// The keys do not make one method ([`ChartKeysError`]), or a key is
+    /// missing, not what its method takes, or read by no method
+    /// ([`ParamError`]).
+    pub fn from_keys(
+        metric: MetricId,
+        reference: ReferencePeriod,
+        mut params: Params,
+        unnamed: NoMethodNamed,
+    ) -> Result<Self, ChartParamsError> {
+        let cusum_named = ["p1", "p1_lower", "side"]
+            .into_iter()
+            .any(|key| params.has(key));
+        let cusum_keys = cusum_named || params.has("p0") || params.has("arl0");
+        let scale = params.has("scale");
+        let by_default = unnamed == NoMethodNamed::DefaultCusum && (cusum_keys || !scale);
+        let cusum = cusum_named || by_default;
+        let method = if params.has("period") {
+            if cusum_keys || scale {
+                return Err(ChartKeysError::PeriodWithOthers.into());
+            }
+            ChartMethod::PChart(PeriodSpec::from_params(&mut params)?)
+        } else if params.has("min_units") {
+            return Err(ChartKeysError::MinUnitsWithoutPeriod.into());
+        } else if cusum {
+            if scale {
+                return Err(ChartKeysError::ScaleWithCusum.into());
+            }
+            if params.has("p1_lower") && !params.has("side") {
+                return Err(ChartKeysError::LowerWithoutSide.into());
+            }
+            ChartMethod::BernoulliCusum(CusumSpec::from_params(
+                &mut params,
+                NoSideNamed::DefaultShift,
+            )?)
+        } else if cusum_keys {
+            return Err(ChartKeysError::NeedsP1.into());
+        } else {
+            ChartMethod::Xmr(Scale::from_params(&mut params)?)
+        };
+        params.finish()?;
+        Ok(Self {
+            metric,
+            reference,
+            method,
+        })
+    }
+
+    /// The chart of a metric named on the command line: the chart its keys
+    /// make ([`ChartDefinition::from_keys`]), where keys that name no method
+    /// make the default chart of the metric's kind (the Bernoulli CUSUM of
+    /// the upper side with the default shift for a rate, as `side =
+    /// "upper"` without `p1` is in the definitions file; XmR for a value).
+    /// That default is all this adds to the keys, so the chart is the same
+    /// value a definitions file gives for the same keys, and it is drawn and
+    /// printed by the same code.
+    ///
+    /// # Errors
+    ///
+    /// As [`ChartDefinition::from_keys`], or the chart does not fit the
+    /// metric or its reference period.
+    pub fn for_metric(
+        metric: &Metric,
+        reference: ReferencePeriod,
+        given: BTreeMap<String, Param>,
+    ) -> Result<Self, ChartParamsError> {
+        let unnamed = match &metric.kind {
+            MetricKind::Rate { .. } => NoMethodNamed::DefaultCusum,
+            MetricKind::Value { .. } => NoMethodNamed::Xmr,
+        };
+        let chart = Self::from_keys(
+            metric.id.clone(),
+            reference,
+            Params::new("chart", given),
+            unnamed,
+        )?;
+        chart.check(metric)?;
+        Ok(chart)
+    }
+
+    /// The reference period of a chart named on the command line without a
+    /// declared window: [`ReferencePeriod::Default`] of
+    /// [`DEFAULT_BASELINE_RATE`] points for a CUSUM,
+    /// [`DEFAULT_BASELINE_VALUE`] for XmR, [`DEFAULT_BASELINE_PERIODS`]
+    /// periods for a p chart, each shortened to half a shorter series.
+    /// Whether `period` is given decides between the two charts of a rate.
+    #[must_use]
+    pub fn default_reference(metric: &Metric, given: &BTreeMap<String, Param>) -> ReferencePeriod {
+        ReferencePeriod::Default(match (&metric.kind, given.contains_key("period")) {
+            (MetricKind::Rate { .. }, true) => DEFAULT_BASELINE_PERIODS,
+            (MetricKind::Rate { .. }, false) => DEFAULT_BASELINE_RATE,
+            (MetricKind::Value { .. }, _) => DEFAULT_BASELINE_VALUE,
+        })
     }
 
     /// Checks the chart against its metric: the method fits, and the
@@ -252,9 +522,12 @@ impl ChartDefinition {
     fn check(&self, metric: &Metric) -> Result<(), DefinitionsError> {
         let need = match (&metric.kind, &self.method) {
             (MetricKind::Rate { .. }, ChartMethod::BernoulliCusum(spec)) => spec.min_reference(),
+            // A p chart takes its centre from at least one whole period.
+            (MetricKind::Rate { .. }, ChartMethod::PChart(_)) => MIN_REFERENCE_PERIODS,
             (MetricKind::Value { .. }, ChartMethod::Xmr(_)) => MIN_REFERENCE_VALUE,
             (MetricKind::Rate { .. }, ChartMethod::Xmr(_))
-            | (MetricKind::Value { .. }, ChartMethod::BernoulliCusum(_)) => {
+            | (MetricKind::Value { .. }, ChartMethod::BernoulliCusum(_) | ChartMethod::PChart(_)) =>
+            {
                 return Err(DefinitionsError::WrongKind {
                     named_by: "a chart".to_owned(),
                     metric: self.metric.clone(),
@@ -327,6 +600,16 @@ pub enum DefinitionsError {
         /// The metric named.
         metric: MetricId,
     },
+    /// An experiment splits its groups by a key derived from the time
+    /// (`@day`, `@week`, `@month`): such groups came one after the other and
+    /// were not assigned. Compare them as groups split after the fact
+    /// (`compare --by @week`), or give the experiment a recorded condition.
+    PeriodCondition {
+        /// The experiment.
+        experiment: ExperimentName,
+        /// The derived key it names.
+        key: ConditionKey,
+    },
 }
 
 impl fmt::Display for DefinitionsError {
@@ -341,7 +624,7 @@ impl fmt::Display for DefinitionsError {
             }
             Self::WrongKind { named_by, metric } => write!(
                 f,
-                "{named_by} names the metric {metric}, whose kind it cannot use: a chart of a rate takes \"p1\", a chart of a value takes no \"p0\", \"p1\" or \"arl0\", an experiment is about a rate and its cost is a value"
+                "{named_by} names the metric {metric}, whose kind it cannot use: a chart of a rate takes \"p1\", \"p1_lower\" or \"side\" (a CUSUM) or \"period\" (a p chart), a chart of a value takes none of those nor \"p0\" or \"arl0\", an experiment is about a rate and its cost is a value"
             ),
             Self::ReferenceTooShort { metric, need } => write!(
                 f,
@@ -365,6 +648,10 @@ impl fmt::Display for DefinitionsError {
             Self::NotAValue { named_by, metric } => write!(
                 f,
                 "{named_by} reads the metric {metric} as a value, and it is a rate: name a value metric"
+            ),
+            Self::PeriodCondition { experiment, key } => write!(
+                f,
+                "the experiment {experiment} splits its groups by {key}, a period of time: groups that came one after the other were not assigned, and everything else that changed between the periods is in the difference; compare them as groups split after the fact (compare --by {key}), or give the experiment a recorded condition"
             ),
         }
     }
@@ -412,6 +699,12 @@ impl Definitions {
             chart.check(find(&chart.metric, &|| "a chart".to_owned())?)?;
         }
         for experiment in &experiments {
+            if DerivedKey::of(experiment.condition()).is_some() {
+                return Err(DefinitionsError::PeriodCondition {
+                    experiment: experiment.name().clone(),
+                    key: experiment.condition().clone(),
+                });
+            }
             let named_by = || format!("the experiment {}", experiment.name());
             let wrong_kind = |metric: &MetricId| DefinitionsError::WrongKind {
                 named_by: named_by(),
@@ -697,6 +990,199 @@ mod tests {
         assert!(matches!(
             define(analysis_of(missing, "newcombe")),
             Err(DefinitionsError::UnknownExperiment { .. })
+        ));
+    }
+
+    #[test]
+    fn an_experiment_on_a_period_of_time_is_refused() {
+        let on = |key: &str| {
+            Experiment::new(
+                ExperimentName::new("weekly").unwrap(),
+                ConditionKey::new(key).unwrap(),
+                "2026-W49",
+                "2026-W50",
+                MetricId::new("pass").unwrap(),
+                10,
+            )
+            .unwrap()
+        };
+        let define = |experiment| {
+            Definitions::new(
+                vec![rate_metric("pass")],
+                Vec::new(),
+                vec![experiment],
+                Vec::new(),
+            )
+        };
+        assert!(matches!(
+            define(on("@week")),
+            Err(DefinitionsError::PeriodCondition { ref key, .. }) if key.as_str() == "@week"
+        ));
+        let error = define(on("@day")).unwrap_err().to_string();
+        assert!(error.contains("compare --by @day"), "{error}");
+        // A recorded condition is read as before.
+        assert!(define(on("group")).is_ok());
+    }
+
+    #[test]
+    fn a_chart_of_the_command_line_is_the_value_a_file_gives() {
+        let given = BTreeMap::from([
+            ("p0".to_owned(), Param::Number(0.2)),
+            ("p1".to_owned(), Param::Number(0.4)),
+        ]);
+        let named =
+            ChartDefinition::for_metric(&rate_metric("pass"), ReferencePeriod::First(0), given)
+                .unwrap();
+        let spec = CusumSpec::from_definition(
+            Some(Rate::new(0.2).unwrap()),
+            Rate::new(0.4).unwrap(),
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            named,
+            chart_of("pass", 0, ChartMethod::BernoulliCusum(spec))
+        );
+        // Without a parameter: the upper side with the default shift, as
+        // `side = "upper"` without `p1`.
+        let plain = ChartDefinition::for_metric(
+            &rate_metric("pass"),
+            ReferencePeriod::First(30),
+            BTreeMap::new(),
+        )
+        .unwrap();
+        let ChartMethod::BernoulliCusum(spec) = plain.method else {
+            panic!("a CUSUM, not {:?}", plain.method);
+        };
+        assert_eq!(
+            spec.shifts(),
+            &crate::domain::chart::Watch::Upper(crate::domain::chart::Shift::Default)
+        );
+        // A value takes XmR; a period makes a p chart of a rate.
+        let value =
+            ChartDefinition::for_metric(&cost_metric(), ReferencePeriod::First(8), BTreeMap::new())
+                .unwrap();
+        assert_eq!(value.method, ChartMethod::Xmr(Scale::Linear));
+        let weekly = BTreeMap::from([("period".to_owned(), Param::Text("@week".to_owned()))]);
+        let p =
+            ChartDefinition::for_metric(&rate_metric("pass"), ReferencePeriod::First(2), weekly)
+                .unwrap();
+        assert!(matches!(p.method, ChartMethod::PChart(spec) if spec.period() == DerivedKey::Week));
+        // A key the chart does not read is refused, and so is a reference
+        // too short for the method.
+        let typo = BTreeMap::from([("p2".to_owned(), Param::Number(0.4))]);
+        assert!(matches!(
+            ChartDefinition::for_metric(&rate_metric("pass"), ReferencePeriod::First(30), typo),
+            Err(ChartParamsError::Param(ParamError::UnknownKey { .. }))
+        ));
+        assert!(matches!(
+            ChartDefinition::for_metric(
+                &rate_metric("pass"),
+                ReferencePeriod::First(5),
+                BTreeMap::new()
+            ),
+            Err(ChartParamsError::Definition(
+                DefinitionsError::ReferenceTooShort { .. }
+            ))
+        ));
+        // The default baselines are counts shortened to half a short series.
+        assert_eq!(
+            ChartDefinition::default_reference(&rate_metric("pass"), &BTreeMap::new()),
+            ReferencePeriod::Default(DEFAULT_BASELINE_RATE)
+        );
+        assert_eq!(
+            ChartDefinition::default_reference(&cost_metric(), &BTreeMap::new()),
+            ReferencePeriod::Default(DEFAULT_BASELINE_VALUE)
+        );
+    }
+
+    #[test]
+    fn the_keys_make_one_method_by_one_rule_whatever_their_source() {
+        let keys = |pairs: &[(&str, Param)]| {
+            pairs
+                .iter()
+                .map(|(key, value)| ((*key).to_owned(), value.clone()))
+                .collect::<BTreeMap<String, Param>>()
+        };
+        let from_file = |pairs: &[(&str, Param)]| {
+            ChartDefinition::from_keys(
+                MetricId::new("pass").unwrap(),
+                ReferencePeriod::First(30),
+                Params::new("chart", keys(pairs)),
+                NoMethodNamed::Xmr,
+            )
+        };
+        let from_command_line = |pairs: &[(&str, Param)]| {
+            ChartDefinition::for_metric(
+                &rate_metric("pass"),
+                ReferencePeriod::First(30),
+                keys(pairs),
+            )
+        };
+        let day = || ("period", Param::Text("@day".to_owned()));
+        for (pairs, refused) in [
+            (
+                vec![day(), ("p1", Param::Number(0.4))],
+                ChartKeysError::PeriodWithOthers,
+            ),
+            (
+                vec![("min_units", Param::Number(5.0))],
+                ChartKeysError::MinUnitsWithoutPeriod,
+            ),
+            (
+                vec![
+                    ("p1", Param::Number(0.4)),
+                    ("scale", Param::Text("log".to_owned())),
+                ],
+                ChartKeysError::ScaleWithCusum,
+            ),
+            (
+                vec![("p1_lower", Param::Number(0.1))],
+                ChartKeysError::LowerWithoutSide,
+            ),
+        ] {
+            // The same rule, in the same words, from both sources.
+            assert_eq!(
+                from_file(&pairs),
+                Err(ChartParamsError::Keys(refused)),
+                "{pairs:?}"
+            );
+            assert_eq!(
+                from_command_line(&pairs),
+                Err(ChartParamsError::Keys(refused)),
+                "{pairs:?}"
+            );
+        }
+        // The one difference: what keys that name no method make. In the
+        // file `p0` alone needs `p1` or `side`; on the command line it is
+        // the default chart of a rate.
+        let p0 = [("p0", Param::Number(0.2))];
+        assert_eq!(
+            from_file(&p0),
+            Err(ChartParamsError::Keys(ChartKeysError::NeedsP1))
+        );
+        assert!(matches!(
+            from_command_line(&p0).unwrap().method,
+            ChartMethod::BernoulliCusum(_)
+        ));
+        assert_eq!(
+            from_file(&[]).unwrap().method,
+            ChartMethod::Xmr(Scale::Linear)
+        );
+        // A period of another name is refused with the key it is under.
+        assert!(matches!(
+            from_file(&[("period", Param::Text("@year".to_owned()))]),
+            Err(ChartParamsError::Param(ParamError::Invalid { ref key, .. })) if key == "period"
+        ));
+    }
+
+    #[test]
+    fn a_p_chart_of_a_value_is_refused() {
+        let spec = PeriodSpec::new(DerivedKey::Day, 20).unwrap();
+        let chart = chart_of("cost", 2, ChartMethod::PChart(spec));
+        assert!(matches!(
+            Definitions::new(vec![cost_metric()], vec![chart], Vec::new(), Vec::new()),
+            Err(DefinitionsError::WrongKind { .. })
         ));
     }
 
