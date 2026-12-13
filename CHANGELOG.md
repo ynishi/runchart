@@ -151,9 +151,44 @@ and this project adheres to
   each reason, a part for each value of each key with the count of its
   units, ordered and folded as in `by-factor`; the parts of a key add up to
   the units of the reason.
+- A trial may name its case (`"case"`, an optional key of the records file,
+  version 1). The method `paired` pairs the units of two groups by the case
+  of their latest trial (of several units of a case in a group, the latest
+  stands, and the rule is printed): the counts of the pairs, the difference
+  of the two rates over the pairs with the Newcombe interval for paired
+  proportions, the exact sign test on the discordant pairs, and with
+  `value_metric` the median of the per-case ratio and its bootstrap
+  interval. For groups assigned by an experiment and from `min_discordant`
+  (10) discordant pairs on, it concludes `better`, `worse` or
+  `no_difference_shown`. A records file without `case` reads as before, and
+  `paired` says that no case is recorded.
+- `runchart agree --lens A --lens B` and the method `agreement`, of a fifth
+  input shape (two lenses over the units both judged): the table of the
+  verdicts and the units one lens only judged, the observed agreement with
+  its Wilson interval, Cohen's kappa with its large-sample interval, the
+  agreement on good and on bad apart, and the rate of each lens. Below
+  `min_units` (20) units judged by both, or with a lens whose verdict does
+  not vary, kappa is missing with the reason.
+- `rounds`, a method for a rate metric: the units by the round of their
+  first good verdict (up to `max`, then later, never, and no judgement; the
+  rows add up to the units), the median round, and the share passed by
+  round `by` with its interval. `distribution`, a method for a value metric:
+  the units at each whole value, folded above `max`, with the cumulative
+  share.
+- A value metric counts the trials of a unit (`of = "@trials"`) or the
+  judgements of a lens on it (`of = "@judgements"` with `lens`); a count is
+  never absent. A trial whose `values` holds `@trials` or `@judgements` is
+  unread: the two names are kept for these counts. Any other name, one
+  starting with `@` too, is a named value as before.
 
 ### Changed
 
+- For library users: `Trial` gained `case`; `Facts.trials` holds each trial
+  with where it was read (`ReadTrial`); `InputSummary` gained
+  `repeated_trials` and `conflicting_trials`; `ValueOf::from_name` takes the
+  lens (`Option<Lens>`) and fails with `ValueOfError`; `ValueOf` gained
+  `Trials` and `Judgements`, `Shape` gained `Lenses` and `Analysis` gained
+  `Lenses`; `RateInput` gained `rounds` and `ComparedGroup` gained `latest`.
 - `by-factor` lists the values of a key by their count, most units first,
   with `not recorded` and the folded part last; the spread of a key is taken
   over the values shown, without those two.
@@ -171,6 +206,17 @@ and this project adheres to
 
 ### Fixed
 
+- A trial id seen twice no longer stops every command. The first trial of
+  an id stands; a later line with the same id is an unread line, reported
+  with its file and line, `the same trial again` when it repeats the first
+  exactly or `another trial with the id of line N` when it does not, and
+  the command exits with 3. It is left out before costs are joined by run
+  key, so it moves no cost. The line `input:` and the count on the error
+  stream add how many of the unread lines are each kind, and the JSON
+  `input` gains `repeated_trials` and `conflicting_trials` (left out when
+  0). The rules of an id are stated once, in the doc of the records file.
+  The library keeps `Records::new`, which refuses a duplicate id outright,
+  beside `Records::keeping_first`.
 - `compare` reads the cost over the units of each group that have both a
   verdict and the cost, as `utility` and `bootstrap-change` do; the same two
   groups now give the same ratio of medians and change of the mean in all
