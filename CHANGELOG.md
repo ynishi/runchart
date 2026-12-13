@@ -102,6 +102,55 @@ and this project adheres to
   mean`.
 - `by-factor` takes `min_units`: the values of a key with fewer units are
   folded into one part `<key>: other (<k> values)`.
+- `report --by <KEY>` gives every metric for each value of a condition, one
+  line a metric and value (JSON: one document with a row for each pair, the
+  key under `by`); the values are listed by their count of units, then the
+  units without the key, then with `--min-units <N>` one row folding the
+  values of fewer units. The heading says the groups were split after the
+  fact. The order and the folding are those of `by-factor`, decided in one
+  place (`domain::group`).
+- `value-by-factor`, a method for a value metric: the summary of the value
+  for each value of each condition, and the highest median over the lowest.
+- `--since` and `--until` (an RFC 3339 moment, or a date: the start of that
+  day) select the units by the time of their latest trial, on every command.
+- The keys `@day`, `@week` (ISO, `YYYY-Www`) and `@month` are derived from
+  the time of a unit's latest trial and can be used wherever a condition key
+  is (`--where`, `--by`, the `keys` of `by-factor`, the condition of a
+  comparison); `--utc-offset +09:00` gives the offset they and the dates are
+  read at (UTC by default). `compare --by @month --reference 2026-11 --other
+  2026-12` compares two periods as two groups split after the fact.
+- The summary of a value gives its sum, its mean and its 90th percentile,
+  and from 10 units the share of the sum carried by the largest tenth of the
+  units: in `report` (after `max` on the line; JSON keys `sum`, `mean`,
+  `p90`, `largest_tenth_share` added to version 1) and in the method
+  `summary`. Nothing counted gives no figure, not 0.
+- `analyse --compact`: a finding's conclusion and figures on one line, and
+  each part on one line with its figures, from the finding alone.
+- `chart --signals` lists every signal of a chart with its point, unit, time
+  and rule (a value chart: every point to look at), and the episodes of
+  signals fewer than `--episode-gap` points apart (20 by default); the JSON
+  rows gain `signal_list` (a value chart: `points_to_look_at`) and
+  `episodes`. `cusum` and `xmr` give the same as parts with `list = true`
+  (and `episode_gap`).
+- `--param` reads its value as a TOML value when it parses as one, so a
+  list (`'keys=["model","@week"]'`) or a table (`'reference={first=100}'`) can
+  be given on the command line, by the same conversion as the definitions
+  file; a value that is not TOML is the text it was. A quoted value loses
+  its quotes (`k="x"` gives the text `x`), a date (`1979-05-27`) is refused,
+  and `nan` and `inf` read as numbers that are not finite, which a method
+  refuses as a number.
+- `--judged <lens>=good|bad` and `--reason <lens>=<reason>`, on every
+  command and repeatable (all must hold), select the units by the standing
+  judgement of a lens, read by the same rule as a rate of the lens with the
+  default `last`; the line `slice:` names them. The units of `--reason`
+  are the units `by-reason` counts under that reason for a rate metric
+  with the default rule. A condition no unit
+  of the slice holds selects nothing without an error, and `report` says so
+  on a line.
+- `by-reason` takes `keys` (derived keys allowed) and `min_units`: under
+  each reason, a part for each value of each key with the count of its
+  units, ordered and folded as in `by-factor`; the parts of a key add up to
+  the units of the reason.
 
 ### Changed
 
@@ -115,9 +164,19 @@ and this project adheres to
   with both. When the value is given and a group has no unit with both,
   `utility` draws no rate: the difference, the utility and the
   probabilities are missing with the reason.
+- A record that holds a condition whose key starts with `@` is unread: the
+  mark is kept for the derived keys.
+- A unit is selected by the period and the group of a slice as a whole, at
+  its latest trial, so it is in exactly one period and one group.
 
 ### Fixed
 
+- `compare` reads the cost over the units of each group that have both a
+  verdict and the cost, as `utility` and `bootstrap-change` do; the same two
+  groups now give the same ratio of medians and change of the mean in all
+  three. A line (and the JSON key `cost_units`) says how many units of each
+  group that is. Before, a unit with a cost and no verdict entered the cost
+  lines of `compare`.
 - A number is printed by its unit alone. Two figures that would print alike
   were printed in full (such as `-2.913828495128412pt`) even when they had
   nothing to do with each other. `value-window-rule` now says in a note when
