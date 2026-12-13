@@ -21,7 +21,7 @@
 //! | `wilson` | none |
 //! | `summary` | none |
 //! | `cusum` | `p1` (required): the rate of failure to detect; `p0`: the reference rate of failure, taken from the reference period when left out; `arl0` (default 370): the average number of observations to a false signal; `reference = { first = N }`: the reference period, required when `p0` is left out (then at least 20 points), `{ first = 0 }` otherwise |
-//! | `xmr` | `reference = { first = N }` (required, at least 8 points) |
+//! | `xmr` | `reference = { first = N }` (required, at least 8 points); `scale` (default `"linear"`): `"log"` draws the chart on the natural logarithm of the values, leaves values of 0 out and counts them, and gives the limits back on the values' own scale |
 //! | `newcombe` | none |
 //!
 //! A reference period up to a moment (`until`) is a form of the charts of the
@@ -36,14 +36,28 @@
 //! - `summary`: `count`, `median`, `max`. Nothing counted: "none yet".
 //! - `cusum`: `reference points`, `points looked at`, `statistic`, and with a
 //!   design `p0`, `p1`, `k`, `k used`, `h`, `arl0 target`, `arl0 reached`;
-//!   `signal at` with a signal. Conclusion `signal` or `in_control`; a series
-//!   too short, or a reference period too short, is too few and concludes
-//!   nothing.
-//! - `xmr`: `reference points`, `points looked at`, and with limits `centre`,
-//!   `mean range`, `lower limit`, `upper limit`, `range limit`; `look at` with
-//!   a point to look at. Conclusion `look_at` or `in_control`. A point to look
-//!   at is a code of its own, not `signal`: a signal on a value is weaker than
-//!   one on a rate ([`chart`](crate::domain::chart)).
+//!   once drawn, `signals` (how many, the statistic set back to 0 after
+//!   each), `latest signal` when there was one, `at the end` (`in control`
+//!   or `in a signal: <rule>`) and `statistic at the end` (the statistic at
+//!   the last point, the restarts included); `signal at` with a signal, the
+//!   first one. Conclusion `signal` or `in_control`, from the first signal; a
+//!   series too short, or a reference period too short, is too few and
+//!   concludes nothing.
+//! - `xmr`: `reference points`, `points looked at`, `scale` (`linear` or
+//!   `log`), `left out at 0` on the log scale, and with limits `centre`,
+//!   `mean range`, `lower limit`, `upper limit`, `range limit` (on the
+//!   values' own scale; on the log scale the mean range and the limit of the
+//!   range are factors between two values that follow each other, named
+//!   `mean range (factor)` and `limit of the range (factor)`); once drawn,
+//!   `signals`, `latest signal` and `at the end` (`in control` or `a point to
+//!   look at: <rule>`, never a signal); `look at` with a point to look at,
+//!   the first one. A lower limit held at 0 carries a note that says so, and
+//!   so does the log scale. Conclusion `look_at` or `in_control`. A point to
+//!   look at is a code of its own, not `signal`: a signal on a value is
+//!   weaker than one on a rate ([`chart`](crate::domain::chart)).
+//!
+//! The words of a rule are those of [`RateRule::words`] and
+//! [`ValueRule::words`], as the views print them.
 //! - `newcombe`: a part for each group (reference first) with `good`, `rate`,
 //!   `interval`; `other minus reference` and `interval`, in points. No
 //!   conclusion; groups split after the fact carry a note that the difference
@@ -57,8 +71,8 @@ use super::{
     ValueInput,
 };
 use crate::domain::chart::{
-    ChartError, CusumSpec, MIN_REFERENCE_RATE, MIN_REFERENCE_VALUE, RateChart, RateRule, RateState,
-    ReferencePeriod, SignalPoint, ValueChart, ValueRule, ValueState,
+    AtEnd, ChartError, CusumSpec, MIN_REFERENCE_RATE, MIN_REFERENCE_VALUE, RateChart, RateRule,
+    RateState, ReferencePeriod, Scale, SignalPoint, Signals, ValueChart, ValueRule, ValueState,
 };
 use crate::domain::compare::Comparison;
 use crate::domain::estimate::{RateEstimate, Standing, ValueSummary};
@@ -148,6 +162,27 @@ fn point(point: &SignalPoint) -> Quantity {
 
 fn count(points: usize) -> Quantity {
     Quantity::Count(points as u64)
+}
+
+/// The figures of the signals of a chart that goes on after each: `signals`,
+/// `latest signal` when there was one, and `at the end`, the end state in
+/// the chart's own words (`in_signal`: `in a signal` for a rate, `a point to
+/// look at` for a value) with the rule's words.
+fn signal_figures<R: Copy>(
+    mut finding: Finding,
+    signals: &Signals<R>,
+    rule_words: fn(R) -> &'static str,
+    in_signal: &str,
+) -> Finding {
+    finding = finding.figure("signals", count(signals.count));
+    if let Some(latest) = &signals.latest {
+        finding = finding.figure("latest signal", point(&latest.point));
+    }
+    let at_end = match &signals.at_end {
+        AtEnd::InControl => "in control".to_owned(),
+        AtEnd::InSignal(raised) => format!("{in_signal}: {}", rule_words(raised.rule)),
+    };
+    finding.figure("at the end", Quantity::Text(at_end))
 }
 
 /// Takes `reference = { first = N }`.
@@ -303,13 +338,21 @@ fn rate_chart_finding(chart: &RateChart) -> Finding {
                 Quantity::scalar(design.arl0_reached, Unit::Number),
             );
     }
+    if let Some(signals) = &chart.signals {
+        finding = signal_figures(finding, signals, RateRule::words, "in a signal");
+    }
+    if let Some(statistic) = chart.end_statistic {
+        finding = finding.figure(
+            "statistic at the end",
+            Quantity::scalar(statistic, Unit::Number),
+        );
+    }
     match &chart.state {
-        RateState::Signal { point: at, rule } => {
-            let words = match rule {
-                RateRule::AboveLimit => "a signal: the CUSUM statistic rose above its limit",
-            };
-            conclude(finding.figure("signal at", point(at)), "signal", words)
-        }
+        RateState::Signal { point: at, rule } => conclude(
+            finding.figure("signal at", point(at)),
+            "signal",
+            format!("a signal: {}", rule.words()),
+        ),
         RateState::InControl => conclude(
             finding,
             "in_control",
@@ -327,6 +370,18 @@ fn rate_chart_finding(chart: &RateChart) -> Finding {
 #[derive(Debug)]
 struct Xmr {
     reference: ReferencePeriod,
+    scale: Scale,
+}
+
+/// Takes `scale`: `"linear"` (the default) or `"log"`, read by
+/// [`Scale::from_name`]; only the error is this function's.
+fn scale(params: &mut Params) -> Result<Scale, ParamError> {
+    match params.text("scale")? {
+        None => Ok(Scale::default()),
+        Some(name) => {
+            Scale::from_name(&name).ok_or_else(|| params.invalid("scale", "\"linear\" or \"log\""))
+        }
+    }
 }
 
 fn build_xmr(params: &mut Params) -> Result<Analysis, ParamError> {
@@ -337,14 +392,19 @@ fn build_xmr(params: &mut Params) -> Result<Analysis, ParamError> {
             format!("a reference period of at least {MIN_REFERENCE_VALUE} points"),
         ));
     }
-    Ok(Analysis::Value(Arc::new(Xmr { reference })))
+    let scale = scale(params)?;
+    Ok(Analysis::Value(Arc::new(Xmr { reference, scale })))
 }
 
 impl ValueAnalysis for Xmr {
     fn analyse(&self, input: &ValueInput<'_>) -> Finding {
-        value_chart_finding(&ValueChart::of(input.series, &self.reference))
+        value_chart_finding(&ValueChart::of(input.series, &self.reference, self.scale))
     }
 }
+
+/// The note of a lower limit held at 0.
+const LOWER_HELD: &str =
+    "the lower limit was computed below 0 and is held at 0: a value cannot be negative";
 
 fn value_chart_finding(chart: &ValueChart) -> Finding {
     let evidence = match &chart.state {
@@ -358,36 +418,45 @@ fn value_chart_finding(chart: &ValueChart) -> Finding {
     };
     let mut finding = Finding::new(XMR.name, evidence)
         .figure("reference points", count(chart.reference_points))
-        .figure("points looked at", count(chart.looked_at));
+        .figure("points looked at", count(chart.looked_at))
+        .figure("scale", Quantity::Text(chart.scale.name().to_owned()));
+    if chart.scale == Scale::Log {
+        finding = finding
+            .figure("left out at 0", count(chart.left_out_at_zero))
+            .note("the chart is drawn on the natural logarithm of the values; its limits are given back on the values' own scale, and values of 0 are left out");
+    }
+    // On the log scale the mean range and the limit of the range are factors
+    // between two values that follow each other, and are named so.
+    let (mean_range, range_limit) = match chart.scale {
+        Scale::Linear => ("mean range", "range limit"),
+        Scale::Log => ("mean range (factor)", "limit of the range (factor)"),
+    };
     if let Some(limits) = &chart.limits {
         finding = finding
             .figure("centre", Quantity::scalar(limits.centre, Unit::Number))
             .figure(
-                "mean range",
+                mean_range,
                 Quantity::scalar(limits.mean_range, Unit::Number),
             )
             .figure("lower limit", Quantity::scalar(limits.lower, Unit::Number))
             .figure("upper limit", Quantity::scalar(limits.upper, Unit::Number))
             .figure(
-                "range limit",
+                range_limit,
                 Quantity::scalar(limits.range_upper, Unit::Number),
             );
+        if limits.lower_held_at_zero {
+            finding = finding.note(LOWER_HELD);
+        }
+    }
+    if let Some(signals) = &chart.signals {
+        finding = signal_figures(finding, signals, ValueRule::words, "a point to look at");
     }
     match &chart.state {
-        ValueState::LookAt { point: at, rule } => {
-            let words = match rule {
-                ValueRule::BeyondLimits => {
-                    "a point to look at, not a call to act: a value outside the limits"
-                }
-                ValueRule::RangeAboveLimit => {
-                    "a point to look at, not a call to act: a move between two values above the limit of the range"
-                }
-                ValueRule::RunOnOneSide => {
-                    "a point to look at, not a call to act: a run of values on one side of the centre line"
-                }
-            };
-            conclude(finding.figure("look at", point(at)), "look_at", words)
-        }
+        ValueState::LookAt { point: at, rule } => conclude(
+            finding.figure("look at", point(at)),
+            "look_at",
+            format!("a point to look at, not a call to act: {}", rule.words()),
+        ),
         ValueState::InControl => conclude(
             finding,
             "in_control",
@@ -576,6 +645,131 @@ mod tests {
             figure(&finding, "look at"),
             Quantity::Point { number: 2, .. }
         ));
+        assert_eq!(figure(&finding, "signals"), &Quantity::Count(1));
+        assert!(matches!(
+            figure(&finding, "latest signal"),
+            Quantity::Point { number: 2, .. }
+        ));
+        assert_eq!(
+            figure(&finding, "at the end"),
+            &Quantity::Text("a point to look at: a value outside the limits".to_owned())
+        );
+        assert_eq!(
+            finding.conclusion().unwrap().words,
+            "a point to look at, not a call to act: a value outside the limits"
+        );
+        assert!(
+            finding
+                .figures()
+                .iter()
+                .all(|figure| figure.label != "statistic at the end")
+        );
+        assert_eq!(
+            figure(&finding, "scale"),
+            &Quantity::Text("linear".to_owned())
+        );
+    }
+
+    fn xmr_of(scale: Option<&str>, values: &[f64]) -> Finding {
+        let mut given = BTreeMap::from([(
+            "reference".to_owned(),
+            Param::Table(BTreeMap::from([("first".to_owned(), Param::Number(8.0))])),
+        )]);
+        if let Some(scale) = scale {
+            given.insert("scale".to_owned(), Param::Text(scale.to_owned()));
+        }
+        let Analysis::Value(analysis) = build("xmr", given).unwrap() else {
+            panic!("a value analysis");
+        };
+        let series = cost_series(values);
+        analysis.analyse(&ValueInput { series: &series })
+    }
+
+    #[test]
+    fn xmr_holds_a_lower_limit_below_0_at_0_and_says_so() {
+        let values = [1.0, 10.0, 1.0, 10.0, 1.0, 10.0, 1.0, 10.0, 5.0];
+        let finding = xmr_of(None, &values);
+        assert_eq!(
+            figure(&finding, "lower limit"),
+            &Quantity::scalar(0.0, Unit::Number)
+        );
+        assert!(finding.notes().iter().any(|note| note == LOWER_HELD));
+    }
+
+    #[test]
+    fn xmr_on_the_log_scale_counts_the_values_left_out_at_0() {
+        let values = [1.0, 2.0, 1.0, 2.0, 1.0, 2.0, 1.0, 2.0, 0.0, 1.5];
+        let finding = xmr_of(Some("log"), &values);
+        assert_eq!(figure(&finding, "scale"), &Quantity::Text("log".to_owned()));
+        assert_eq!(figure(&finding, "left out at 0"), &Quantity::Count(1));
+        let Quantity::Scalar { value: centre, .. } = figure(&finding, "centre") else {
+            panic!("a number");
+        };
+        // The geometric mean of 1 and 2.
+        assert!((centre - 2.0_f64.sqrt()).abs() < 1e-9);
+        // The ranges are factors on the log scale, and named so; every
+        // moving range of the logarithms is ln 2, so the mean range is 2.
+        let Quantity::Scalar { value: factor, .. } = figure(&finding, "mean range (factor)") else {
+            panic!("a number");
+        };
+        assert!((factor - 2.0).abs() < 1e-9);
+        assert!(matches!(
+            figure(&finding, "limit of the range (factor)"),
+            Quantity::Scalar { .. }
+        ));
+        assert!(
+            finding
+                .figures()
+                .iter()
+                .all(|figure| figure.label != "range limit")
+        );
+        assert!(matches!(
+            build(
+                "xmr",
+                BTreeMap::from([
+                    (
+                        "reference".to_owned(),
+                        Param::Table(BTreeMap::from([("first".to_owned(), Param::Number(8.0))])),
+                    ),
+                    ("scale".to_owned(), Param::Text("square".to_owned())),
+                ])
+            ),
+            Err(ParamError::Invalid { ref key, .. }) if key == "scale"
+        ));
+    }
+
+    #[test]
+    fn cusum_counts_the_signals_after_the_first() {
+        let declared = BTreeMap::from([
+            ("p0".to_owned(), Param::Number(0.2)),
+            ("p1".to_owned(), Param::Number(0.4)),
+        ]);
+        let mut verdicts = vec![true; 20];
+        verdicts.extend(vec![false; 40]);
+        verdicts.extend(vec![true; 40]);
+        let finding = rate_finding("cusum", declared, &verdicts);
+        let Quantity::Count(signals) = figure(&finding, "signals") else {
+            panic!("a count");
+        };
+        assert!(*signals >= 2);
+        assert!(matches!(
+            figure(&finding, "latest signal"),
+            Quantity::Point { .. }
+        ));
+        assert_eq!(
+            figure(&finding, "at the end"),
+            &Quantity::Text("in control".to_owned())
+        );
+        // The forty successes at the end bring the statistic back to 0.
+        assert_eq!(
+            figure(&finding, "statistic at the end"),
+            &Quantity::scalar(0.0, Unit::Number)
+        );
+        assert_eq!(finding.conclusion().unwrap().code, "signal");
+        assert_eq!(
+            finding.conclusion().unwrap().words,
+            "a signal: the CUSUM statistic rose above its limit"
+        );
     }
 
     #[test]

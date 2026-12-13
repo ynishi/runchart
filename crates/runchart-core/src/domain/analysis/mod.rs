@@ -79,6 +79,21 @@ pub enum Unit {
     Ratio,
 }
 
+impl Unit {
+    /// The decimals a number of this unit is printed with: the one place
+    /// they are written. A view prints with them, and a method that needs
+    /// to know whether two numbers print alike asks here. A ratio that would
+    /// print as 1 and is not takes more (the view says how).
+    #[must_use]
+    pub const fn decimals(self) -> usize {
+        match self {
+            Self::Proportion | Self::Number | Self::Ratio => 3,
+            Self::Probability => 4,
+            Self::Points | Self::Percent => 1,
+        }
+    }
+}
+
 /// One figure of a finding.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Quantity {

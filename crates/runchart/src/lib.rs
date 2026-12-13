@@ -149,14 +149,23 @@
 //! - `chart` prints each defined chart's state on a line of its own; a chart
 //!   in control says that nothing calls for action, and a chart whose
 //!   reference period holds too few points says that the period in the
-//!   definition has to change.
+//!   definition has to change. A chart goes on after a signal: its state
+//!   names the first signal, and a line `signals: N, latest at point …; at
+//!   the end: …` gives how many there were, the latest one and the state at
+//!   the end of the series, in the chart's own words (a rate chart `in
+//!   control, statistic …` or `in a signal …`, a value chart `in control` or
+//!   `a point to look at …`). The lower limit of
+//!   an XmR chart is never below 0 (it says when it was held there), and a
+//!   chart with `scale = "log"` is drawn on the logarithm of the values,
+//!   with the values of 0 left out and counted.
 //! - `compare` prints the defined experiments (all, or the one named), each
 //!   with its figures and, once both groups reached the declared count, its
 //!   verdict. With `--by` it compares two groups split after the fact on one
 //!   metric, and gives figures and no verdict; `--cost <ID>` (only with
-//!   `--by`) names a value metric whose ratio of medians between the groups
-//!   is shown beside the difference. An experiment names its cost in the
-//!   definitions file instead ([`infra::definitions`]).
+//!   `--by`) names a value metric whose ratio of medians and change of the
+//!   mean between the groups are shown beside the difference, each named. An
+//!   experiment names its cost in the definitions file instead
+//!   ([`infra::definitions`]).
 //! - `analyse` runs the `[[analysis]]` tables of the definitions file, each a
 //!   method with its parameters on a metric or an experiment
 //!   ([`infra::definitions`] has the form, with one example of each input
@@ -216,10 +225,13 @@
 //!   cause; only groups assigned by an experiment do.
 //! - The XmR chart of a cost or a time raises more false signals on skewed
 //!   values than its limits suggest, so its signal is a point to look at
-//!   ([`domain::chart`]).
+//!   ([`domain::chart`]). The log scale makes a skewed value fit better; it
+//!   leaves the values of 0 out.
 //! - The limit of the Bernoulli CUSUM rarely meets its target exactly,
 //!   because the statistic is discrete; the value reached is printed.
-//! - A chart reports its first signal only.
+//! - After a signal a chart goes on with the same limits; the count of
+//!   signals over a long series includes the false signals its limits
+//!   allow.
 //! - An experiment has two groups.
 //! - A breakdown by factor or by reason splits the units after the fact: a
 //!   difference between its rows says nothing about cause.
@@ -235,7 +247,10 @@
 //!   with the method `by-reason`.
 //! - `by-factor` splits each named value at its median. It does not split a
 //!   condition that holds numbers: a condition is read as text, one row a
-//!   value.
+//!   value, listed by their count; `min_units` folds the values with fewer
+//!   units into one row.
+//! - `bootstrap-change` and `utility` read a rate and a value over the units
+//!   that have both, and say how many units of each group were left out.
 //! - `utility` gives no conclusion for groups split after the fact. "Too
 //!   few" and "no value" are states of the evidence, not codes of a
 //!   conclusion.

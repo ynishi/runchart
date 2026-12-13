@@ -30,12 +30,23 @@
 //!   told apart by who builds the comparison: an [`Experiment`] judges its
 //!   own groups, and nothing else gives a verdict. Only groups assigned by an
 //!   experiment support a claim about cause;
-//! - the ratio of the costs belongs to the comparison: it is of the two
-//!   groups' series of one value metric, named by whoever declares the groups.
+//! - the change of a value between the groups belongs to the comparison: it
+//!   is of the two groups' series of one value metric, named by whoever
+//!   declares the groups. It is given two ways, each named, because a skewed
+//!   value can read as cheaper by one and dearer by the other: the ratio of
+//!   the medians and the change of the mean, in percent. Both are computed
+//!   by `ValueChange::of`, internal to the crate, and nowhere else; the
+//!   analyses that show the change of a value call it too.
+//!
+//! ```text
+//! values of the reference group ─┐
+//!                                ├─► ValueChange: median other / median reference
+//! values of the other group ─────┘                (mean other / mean reference - 1) x 100
+//! ```
 
 use std::fmt;
 
-use super::estimate::{RateEstimate, ValueSummary};
+use super::estimate::{RateEstimate, median};
 use super::fact::{Amount, ConditionKey, Verdict, checked_text};
 use super::metric::{MetricId, Series, SeriesKey};
 
@@ -73,6 +84,45 @@ pub struct Difference {
     pub upper: f64,
 }
 
+/// The change of a value from the reference group to the other, given two
+/// ways: a skewed value can read as cheaper by its medians and dearer by its
+/// means, so a reader sees both, each named.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct ValueChange {
+    /// The median of the other group over the median of the reference
+    /// group; `None` while a group has no value, or when the reference
+    /// median is 0.
+    pub(crate) ratio_of_medians: Option<f64>,
+    /// The change of the mean, in percent: the mean of the other group over
+    /// the mean of the reference group, less 1, times 100; `None` while a
+    /// group has no value, or when the reference mean is 0.
+    pub(crate) change_of_mean: Option<f64>,
+}
+
+impl ValueChange {
+    /// The change between the values of the two groups. The one place both
+    /// figures are computed.
+    #[must_use]
+    pub(crate) fn of(reference: &[f64], other: &[f64]) -> Self {
+        let ratio_of_medians = match (median(reference), median(other)) {
+            (Some(below), Some(above)) if below > 0.0 => Some(above / below),
+            _ => None,
+        };
+        let change_of_mean = match (mean(reference), mean(other)) {
+            (Some(below), Some(above)) if below > 0.0 => Some((above / below - 1.0) * 100.0),
+            _ => None,
+        };
+        Self {
+            ratio_of_medians,
+            change_of_mean,
+        }
+    }
+}
+
+fn mean(values: &[f64]) -> Option<f64> {
+    (!values.is_empty()).then(|| values.iter().sum::<f64>() / values.len() as f64)
+}
+
 /// Two groups of one definition, side by side.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Comparison {
@@ -80,7 +130,7 @@ pub struct Comparison {
     reference: RateEstimate,
     other: RateEstimate,
     difference: Option<Difference>,
-    cost_ratio: Option<f64>,
+    cost: Option<ValueChange>,
 }
 
 impl Comparison {
@@ -106,16 +156,18 @@ impl Comparison {
             difference: difference(&reference_estimate, &other_estimate),
             reference: reference_estimate,
             other: other_estimate,
-            cost_ratio: None,
+            cost: None,
         })
     }
 
-    /// This comparison, with the ratio of the two groups' values of one
-    /// value metric: the median of the other group over the median of the
-    /// reference group.
+    /// This comparison, with the change of the two groups' values of one
+    /// value metric: the ratio of the medians ([`Comparison::cost_ratio`])
+    /// and the change of the mean ([`Comparison::cost_mean_change`]). Series
+    /// of different definitions give no change.
     #[must_use]
     pub fn with_costs(mut self, reference: &Series<Amount>, other: &Series<Amount>) -> Self {
-        self.cost_ratio = value_ratio(reference, other);
+        self.cost = (reference.key() == other.key())
+            .then(|| ValueChange::of(&values_of(reference), &values_of(other)));
         self
     }
 
@@ -124,7 +176,15 @@ impl Comparison {
     /// counted, or when the reference median is 0.
     #[must_use]
     pub fn cost_ratio(&self) -> Option<f64> {
-        self.cost_ratio
+        self.cost.and_then(|change| change.ratio_of_medians)
+    }
+
+    /// The change of the mean cost, in percent, from the reference group to
+    /// the other; `None` when no costs were given, while a group has none
+    /// counted, or when the reference mean is 0.
+    #[must_use]
+    pub fn cost_mean_change(&self) -> Option<f64> {
+        self.cost.and_then(|change| change.change_of_mean)
     }
 
     /// What both series are of.
@@ -164,16 +224,13 @@ fn difference(reference: &RateEstimate, other: &RateEstimate) -> Option<Differen
     })
 }
 
-/// The ratio of the median values of two groups, the other group over the
-/// reference group. `None` while a group has nothing counted, when the
-/// reference median is 0, or when the series are of different definitions.
-fn value_ratio(reference: &Series<Amount>, other: &Series<Amount>) -> Option<f64> {
-    if reference.key() != other.key() {
-        return None;
-    }
-    let below = ValueSummary::of(reference).median?;
-    let above = ValueSummary::of(other).median?;
-    (below > 0.0).then(|| above / below)
+/// The values of a series of a value, in its order.
+fn values_of(series: &Series<Amount>) -> Vec<f64> {
+    series
+        .points()
+        .iter()
+        .map(|point| point.value.get())
+        .collect()
 }
 
 checked_text!(
@@ -473,11 +530,39 @@ mod tests {
 
     #[test]
     fn the_ratio_of_two_values_is_of_their_medians() {
-        let ratio = value_ratio(
-            &cost_series(&[1.0, 2.0, 3.0]),
-            &cost_series(&[3.0, 4.0, 5.0]),
-        );
+        let comparison = Comparison::new(&group(1, 2), &group(1, 2)).unwrap();
+        let ratio = comparison
+            .clone()
+            .with_costs(
+                &cost_series(&[1.0, 2.0, 3.0]),
+                &cost_series(&[3.0, 4.0, 5.0]),
+            )
+            .cost_ratio();
         assert_eq!(ratio, Some(2.0));
-        assert_eq!(value_ratio(&cost_series(&[]), &cost_series(&[1.0])), None);
+        let none = comparison
+            .clone()
+            .with_costs(&cost_series(&[]), &cost_series(&[1.0]));
+        assert_eq!((none.cost_ratio(), none.cost_mean_change()), (None, None));
+        assert_eq!(comparison.cost_mean_change(), None);
+    }
+
+    #[test]
+    fn a_change_of_a_value_gives_the_ratio_of_medians_and_the_change_of_the_mean() {
+        // The medians fall (2 to 1.5) while the mean rises (2 to 3.5): the
+        // same two groups read as cheaper by one and dearer by the other.
+        let change = ValueChange::of(&[1.0, 2.0, 3.0], &[1.0, 1.0, 2.0, 10.0]);
+        assert_eq!(change.ratio_of_medians, Some(0.75));
+        let mean = change.change_of_mean.unwrap();
+        assert!((mean - 75.0).abs() < 1e-9, "{mean}");
+        let zero = ValueChange::of(&[0.0, 0.0], &[1.0]);
+        assert_eq!((zero.ratio_of_medians, zero.change_of_mean), (None, None));
+        let comparison = Comparison::new(&group(1, 2), &group(1, 2))
+            .unwrap()
+            .with_costs(
+                &cost_series(&[1.0, 2.0, 3.0]),
+                &cost_series(&[1.0, 1.0, 2.0, 10.0]),
+            );
+        assert_eq!(comparison.cost_ratio(), Some(0.75));
+        assert!((comparison.cost_mean_change().unwrap() - 75.0).abs() < 1e-9);
     }
 }
