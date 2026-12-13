@@ -192,6 +192,16 @@ fn chart_says_in_words_when_nothing_calls_for_action() {
         text.contains("cost v1: in control. Nothing calls for action."),
         "{text}"
     );
+    assert!(
+        text.contains("\n    signals: 0; at the end: in control\n"),
+        "{text}"
+    );
+    // The rate chart adds its statistic at the end: each failure is followed
+    // by four successes, which bring it back to 0.
+    assert!(
+        text.contains("\n    signals: 0; at the end: in control, statistic 0.000\n"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -213,6 +223,41 @@ fn chart_names_the_point_of_a_signal() {
         text.contains("the CUSUM statistic rose above its limit"),
         "{text}"
     );
+    // The chart goes on after its first signal and says what it saw.
+    let line = text
+        .lines()
+        .find(|line| line.starts_with("    signals: "))
+        .unwrap_or_else(|| panic!("no line of the signals: {text}"));
+    assert!(line.contains(", latest at point "), "{line}");
+    assert!(line.contains("; at the end: "), "{line}");
+    let json = runchart(
+        &[
+            "chart",
+            "--json",
+            "--definitions",
+            definitions.to_str().unwrap(),
+        ],
+        &[&file],
+    );
+    let json: serde_json::Value = serde_json::from_str(&stdout(&json)).unwrap();
+    let rate = &json["rows"][0];
+    assert_eq!(rate["metric"], "review-pass", "{json}");
+    // The first signal is kept where version 1 has it.
+    assert_eq!(rate["state"], "signal", "{json}");
+    assert_eq!(rate["rule"], "above_limit", "{json}");
+    let signals = &rate["signals"];
+    assert!(signals["count"].as_u64().unwrap() >= 1, "{json}");
+    assert_eq!(signals["latest"]["rule"], "above_limit", "{json}");
+    // The state at the end is a field of its own, in the words of a rate.
+    let at_end = signals["at_end"]["state"].as_str().unwrap();
+    assert!(matches!(at_end, "signal" | "in_control"), "{json}");
+    assert!(signals["end_statistic"].is_number(), "{json}");
+    // The chart of the value says no signal anywhere: in control here.
+    let value = &json["rows"][1];
+    assert_eq!(value["metric"], "cost", "{json}");
+    assert_eq!(value["state"], "in_control", "{json}");
+    assert_eq!(value["signals"]["at_end"]["state"], "in_control", "{json}");
+    assert!(value["signals"].get("end_statistic").is_none(), "{json}");
 }
 
 #[test]
@@ -297,7 +342,32 @@ fn compare_by_a_condition_gives_figures_and_no_verdict() {
         text.contains("median cost (treatment / control): "),
         "{text}"
     );
+    // The change of the mean is given beside the ratio of the medians.
+    assert!(
+        text.contains("change of the mean cost (treatment against control): "),
+        "{text}"
+    );
     assert!(!text.contains("verdict"), "{text}");
+    let json = runchart(
+        &[
+            "compare",
+            "--json",
+            "--by",
+            "group",
+            "--reference",
+            "control",
+            "--other",
+            "treatment",
+            "--metric",
+            "review",
+            "--cost",
+            "cost",
+        ],
+        &[&file],
+    );
+    let json = stdout(&json);
+    assert!(json.contains("\"cost_ratio\": "), "{json}");
+    assert!(json.contains("\"cost_mean_change\": "), "{json}");
 }
 
 #[test]

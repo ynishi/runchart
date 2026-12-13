@@ -32,6 +32,9 @@
 //! [[chart]]
 //! metric = "cost"
 //! reference = { first = 20 }
+//! scale = "log"                # optional: "linear" (default) or "log", the
+//!                              # natural logarithm of the values; values of 0
+//!                              # are left out and counted
 //!
 //! [[experiment]]
 //! name = "new-prompt"
@@ -85,7 +88,10 @@
 //!
 //! The method of a chart is read from the chart's own keys, and from nothing
 //! else: with `p1` it is the Bernoulli CUSUM, with none of `p0`, `p1` and
-//! `arl0` it is XmR, and `p0` or `arl0` without `p1` is refused. Whether that
+//! `arl0` it is XmR, and `p0` or `arl0` without `p1` is refused. `scale` is a
+//! key of XmR only (`"linear"` or `"log"`, read by
+//! [`Scale::from_name`](crate::domain::chart::Scale::from_name)); with `p1`
+//! it is refused. Whether that
 //! method fits the metric (the Bernoulli CUSUM for a rate, XmR for a value)
 //! is decided by [`Definitions::new`] alone; this adapter does not look at
 //! the metric's kind.
@@ -113,7 +119,7 @@ use serde::Deserialize;
 use super::time;
 use crate::app::ports::{DefinitionSource, SourceError};
 use crate::domain::analysis::Param;
-use crate::domain::chart::{CusumSpec, ReferencePeriod};
+use crate::domain::chart::{CusumSpec, ReferencePeriod, Scale};
 use crate::domain::compare::{Experiment, ExperimentName};
 use crate::domain::definitions::{
     AnalysisDefinition, ChartDefinition, ChartMethod, Definitions, Target,
@@ -194,6 +200,7 @@ struct ChartDto {
     p0: Option<f64>,
     p1: Option<f64>,
     arl0: Option<f64>,
+    scale: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -397,9 +404,14 @@ fn chart(dto: ChartDto) -> Result<ChartDefinition, String> {
     // The method is read from the chart's own keys; whether it fits the
     // metric is decided by `Definitions::new`.
     let method = match (dto.p0, dto.p1, dto.arl0) {
-        (None, None, None) => ChartMethod::Xmr,
+        (None, None, None) => ChartMethod::Xmr(scale(dto.scale.as_deref()).map_err(named)?),
         (_, None, _) => {
             return Err(named("\"p0\" and \"arl0\" need \"p1\"".to_owned()));
+        }
+        (_, Some(_), _) if dto.scale.is_some() => {
+            return Err(named(
+                "\"scale\" is a key of a chart of a value (XmR), not of one with \"p1\"".to_owned(),
+            ));
         }
         (p0, Some(p1), arl0) => {
             let rate = |value: f64| Rate::new(value).map_err(|e| named(e.to_string()));
@@ -414,6 +426,17 @@ fn chart(dto: ChartDto) -> Result<ChartDefinition, String> {
         reference,
         method,
     })
+}
+
+/// The scale of an XmR chart as the file names it: `"linear"` (the default)
+/// or `"log"`, read by [`Scale::from_name`]; only the error is this
+/// adapter's.
+fn scale(name: Option<&str>) -> Result<Scale, String> {
+    match name {
+        None => Ok(Scale::default()),
+        Some(name) => Scale::from_name(name)
+            .ok_or_else(|| format!("\"scale\" is \"linear\" or \"log\", not {name:?}")),
+    }
 }
 
 fn experiment(dto: ExperimentDto) -> Result<Experiment, String> {
@@ -496,7 +519,10 @@ cost = "cost"
         assert_eq!(rate.selection.to_string(), "cell=implement, model=m");
         let charts: Vec<_> = definitions.charts().collect();
         assert!(matches!(charts[0].0.method, ChartMethod::BernoulliCusum(_)));
-        assert!(matches!(charts[1].0.method, ChartMethod::Xmr));
+        assert!(matches!(
+            charts[1].0.method,
+            ChartMethod::Xmr(Scale::Linear)
+        ));
         assert!(matches!(charts[1].0.reference, ReferencePeriod::Until(_)));
         let experiment = &definitions.experiments()[0];
         assert_eq!(experiment.needed(), 50);
@@ -536,10 +562,26 @@ cost = "cost"
                 "v = 1\n[[chart]]\nmetric = \"missing\"\nreference = { first = 5 }",
                 "missing",
             ),
+            (
+                "v = 1\n[[metric]]\nid = \"c\"\nversion = 1\nkind = \"value\"\nof = \"cost\"\n[[chart]]\nmetric = \"c\"\nreference = { first = 8 }\nscale = \"square\"",
+                "\"scale\" is \"linear\" or \"log\", not \"square\"",
+            ),
+            (
+                "v = 1\n[[metric]]\nid = \"a\"\nversion = 1\nkind = \"rate\"\nlens = \"l\"\n[[chart]]\nmetric = \"a\"\nreference = { first = 0 }\np0 = 0.2\np1 = 0.4\nscale = \"log\"",
+                "\"scale\" is a key of a chart of a value",
+            ),
         ] {
             let error = parse(text).unwrap_err();
             assert!(error.contains(part), "{text:?} gave {error:?}");
         }
+    }
+
+    #[test]
+    fn a_chart_of_a_value_takes_the_log_scale() {
+        let text = "v = 1\n[[metric]]\nid = \"c\"\nversion = 1\nkind = \"value\"\nof = \"cost\"\n[[chart]]\nmetric = \"c\"\nreference = { first = 8 }\nscale = \"log\"";
+        let definitions = parse(text).unwrap();
+        let charts: Vec<_> = definitions.charts().collect();
+        assert!(matches!(charts[0].0.method, ChartMethod::Xmr(Scale::Log)));
     }
 
     const ANALYSES: &str = r#"

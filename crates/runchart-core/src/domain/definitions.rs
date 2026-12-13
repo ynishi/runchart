@@ -34,7 +34,8 @@ use std::fmt;
 
 use super::analysis::{self, Analysis, Param, ParamError, Shape};
 use super::chart::{
-    Chart, ChartError, CusumSpec, MIN_REFERENCE_VALUE, RateChart, ReferencePeriod, ValueChart,
+    Chart, ChartError, CusumSpec, MIN_REFERENCE_VALUE, RateChart, ReferencePeriod, Scale,
+    ValueChart,
 };
 use super::compare::{Experiment, ExperimentName};
 use super::estimate::Baseline;
@@ -192,8 +193,9 @@ impl PartialEq for AnalysisDefinition {
 pub enum ChartMethod {
     /// The Bernoulli CUSUM, for a rate.
     BernoulliCusum(CusumSpec),
-    /// The chart of individual values and moving ranges, for a value.
-    Xmr,
+    /// The chart of individual values and moving ranges, for a value, on
+    /// its scale.
+    Xmr(Scale),
 }
 
 /// A chart of a metric.
@@ -229,10 +231,10 @@ impl ChartDefinition {
             (MetricSeries::Rate(series), ChartMethod::BernoulliCusum(spec)) => {
                 RateChart::of(series, &self.reference, spec).map(Chart::Rate)
             }
-            (MetricSeries::Value(series), ChartMethod::Xmr) => {
-                Ok(Chart::Value(ValueChart::of(series, &self.reference)))
-            }
-            (MetricSeries::Rate(_), ChartMethod::Xmr)
+            (MetricSeries::Value(series), ChartMethod::Xmr(scale)) => Ok(Chart::Value(
+                ValueChart::of(series, &self.reference, *scale),
+            )),
+            (MetricSeries::Rate(_), ChartMethod::Xmr(_))
             | (MetricSeries::Value(_), ChartMethod::BernoulliCusum(_)) => {
                 Err(ChartError::WrongKind)
             }
@@ -249,8 +251,8 @@ impl ChartDefinition {
     fn check(&self, metric: &Metric) -> Result<(), DefinitionsError> {
         let need = match (&metric.kind, &self.method) {
             (MetricKind::Rate { .. }, ChartMethod::BernoulliCusum(spec)) => spec.min_reference(),
-            (MetricKind::Value { .. }, ChartMethod::Xmr) => MIN_REFERENCE_VALUE,
-            (MetricKind::Rate { .. }, ChartMethod::Xmr)
+            (MetricKind::Value { .. }, ChartMethod::Xmr(_)) => MIN_REFERENCE_VALUE,
+            (MetricKind::Rate { .. }, ChartMethod::Xmr(_))
             | (MetricKind::Value { .. }, ChartMethod::BernoulliCusum(_)) => {
                 return Err(DefinitionsError::WrongKind {
                     named_by: "a chart".to_owned(),
@@ -564,7 +566,7 @@ mod tests {
 
     #[test]
     fn a_chart_of_an_undefined_metric_is_refused() {
-        let chart = chart_of("missing", 8, ChartMethod::Xmr);
+        let chart = chart_of("missing", 8, ChartMethod::Xmr(Scale::Linear));
         assert!(matches!(
             Definitions::new(vec![cost_metric()], vec![chart], Vec::new(), Vec::new()),
             Err(DefinitionsError::UnknownMetric { .. })
@@ -573,7 +575,7 @@ mod tests {
 
     #[test]
     fn a_method_that_does_not_fit_its_metric_is_refused() {
-        let value_chart_of_a_rate = chart_of("pass", 8, ChartMethod::Xmr);
+        let value_chart_of_a_rate = chart_of("pass", 8, ChartMethod::Xmr(Scale::Linear));
         assert!(matches!(
             Definitions::new(
                 vec![rate_metric("pass")],
@@ -597,7 +599,7 @@ mod tests {
 
     #[test]
     fn a_reference_period_that_can_never_be_long_enough_is_refused() {
-        let short_value = chart_of("cost", 5, ChartMethod::Xmr);
+        let short_value = chart_of("cost", 5, ChartMethod::Xmr(Scale::Linear));
         assert!(matches!(
             Definitions::new(
                 vec![cost_metric()],
@@ -622,7 +624,7 @@ mod tests {
     #[test]
     fn a_chart_is_drawn_through_its_definition() {
         let records = records_of(&[true; 30]);
-        let chart = chart_of("cost", 8, ChartMethod::Xmr);
+        let chart = chart_of("cost", 8, ChartMethod::Xmr(Scale::Linear));
         let drawn = chart.draw(&cost_metric(), &records, &Slice::whole());
         assert_eq!(drawn.counts.counted, 30);
         assert!(matches!(drawn.chart, Ok(Chart::Value(_))));

@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797133696516,
+  "expires": null,
+  "frame": [
+    {
+      "address": "379efa0b590238b7caf83af0adb1ec23bb472099",
+      "hash": "sha256:1c8c0f519858aa3c5d317fcc23ff99d317b7220e6ce11013f2cb37f6755ee4c9",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "4"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a26c13-bb29-75c0-85fe-05b89db18087"
+    }
+  ],
+  "id": "01a26d83-fe3b-728d-8c94-2662583a6d05",
+  "kind": "decision",
+  "reason": "DEC-4 and DEC-9 each had one sentence brought in line with DEC-11 (a chart goes on after its first signal; the utility counts the units with both). The files the verifications name changed for the fixes of fix/real-run; their tests pass on that tree.",
+  "revision": "dc58029dbd7473abc3ef2f1e68e621c256016bad",
+  "seen": "sha256:1b06f182b4ab158bc555dc94341f524f9a5aea388fb5e90037a576a76f62bee9",
+  "seen_address": "67d1bcee8e36d62fe1d6e90a8acb947593569876",
+  "subject": "01a26c13-bb29-75c0-85fe-05b987e22838",
+  "v": 1,
+  "verb": "approve"
+}

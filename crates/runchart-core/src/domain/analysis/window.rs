@@ -50,7 +50,10 @@
 //!   with `count` and `median`; `latest over before`, the ratio of the
 //!   medians, once both windows are full. No conclusion.
 //! - `value-window-rule`: `median`, `limit`; `beyond` when the median of the
-//!   latest N is above the limit, `within` otherwise.
+//!   latest N is above the limit, `within` otherwise. When the median and the
+//!   limit differ and would print alike at the decimals a view gives a
+//!   number ([`Unit::decimals`]), a note gives both with the fewest decimals that tell them apart,
+//!   so the conclusion is never read against two numbers that look equal.
 //!
 //! With too few points every window method gives `units` (the points there
 //! are) and no conclusion.
@@ -330,6 +333,35 @@ impl ValueAnalysis for ValueWindowCompare {
 
 // --------------------------------------------------------- value-window-rule
 
+/// The decimals a view prints a number with: those of [`Unit::Number`].
+const NUMBER_DECIMALS: usize = Unit::Number.decimals();
+
+/// The most decimals the note of [`told_apart`] gives a number with.
+const MAX_DECIMALS: usize = 17;
+
+/// The note that tells the median from the limit, when the two would print
+/// alike at [`NUMBER_DECIMALS`] and are not equal: both with the fewest
+/// decimals that tell them apart (as they are past [`MAX_DECIMALS`]).
+/// `None` when they print apart, or are equal.
+fn told_apart(median: f64, limit: f64) -> Option<String> {
+    let alike = |decimals: usize| format!("{median:.decimals$}") == format!("{limit:.decimals$}");
+    if median == limit || !alike(NUMBER_DECIMALS) {
+        return None;
+    }
+    let (median_text, limit_text) =
+        match (NUMBER_DECIMALS + 1..=MAX_DECIMALS).find(|decimals| !alike(*decimals)) {
+            Some(decimals) => (
+                format!("{median:.decimals$}"),
+                format!("{limit:.decimals$}"),
+            ),
+            None => (format!("{median}"), format!("{limit}")),
+        };
+    let side = if median > limit { "above" } else { "below" };
+    Some(format!(
+        "the median is {median_text}, {side} the limit {limit_text}: the two print alike at {NUMBER_DECIMALS} decimals"
+    ))
+}
+
 #[derive(Debug)]
 struct ValueWindowRule {
     n: usize,
@@ -354,9 +386,12 @@ impl ValueAnalysis for ValueWindowRule {
         let Some(median) = median(latest) else {
             return too_few(VALUE_WINDOW_RULE.name, all.len(), self.n);
         };
-        let finding = Finding::new(VALUE_WINDOW_RULE.name, Evidence::Enough)
+        let mut finding = Finding::new(VALUE_WINDOW_RULE.name, Evidence::Enough)
             .figure("median", Quantity::scalar(median, Unit::Number))
             .figure("limit", Quantity::scalar(self.limit, Unit::Number));
+        if let Some(note) = told_apart(median, self.limit) {
+            finding = finding.note(note);
+        }
         if median > self.limit {
             conclude(
                 finding,
@@ -491,6 +526,34 @@ mod tests {
             build("value-window-rule", BTreeMap::new()),
             Err(ParamError::Missing { ref key, .. }) if key == "limit"
         ));
+    }
+
+    #[test]
+    fn a_median_that_prints_as_its_limit_is_told_apart_in_a_note() {
+        let params = [("n", Param::Number(1.0)), ("limit", Param::Number(2.5))];
+        let close = on_value("value-window-rule", &params, &[2.5004]);
+        assert_eq!(code(&close), Some("beyond"));
+        assert_eq!(
+            close.notes(),
+            ["the median is 2.5004, above the limit 2.5000: the two print alike at 3 decimals"]
+        );
+        // Apart at 3 decimals, or equal: no note.
+        assert!(
+            on_value("value-window-rule", &params, &[2.6])
+                .notes()
+                .is_empty()
+        );
+        assert!(
+            on_value("value-window-rule", &params, &[2.5])
+                .notes()
+                .is_empty()
+        );
+        assert_eq!(
+            told_apart(2.49996, 2.5).as_deref(),
+            Some(
+                "the median is 2.49996, below the limit 2.50000: the two print alike at 3 decimals"
+            )
+        );
     }
 
     #[test]

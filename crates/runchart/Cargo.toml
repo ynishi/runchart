@@ -35,3 +35,7 @@ doc = false
 runchart-core.workspace = true
 anyhow = { workspace = true, optional = true }
 clap = { workspace = true, optional = true }
+
+[dev-dependencies]
+# The tests of the command read its JSON output as JSON.
+serde_json.workspace = true

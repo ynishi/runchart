@@ -656,6 +656,7 @@ dependencies = [
  "anyhow",
  "clap",
  "runchart-core",
+ "serde_json",
 ]
 
 [[package]]

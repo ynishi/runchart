@@ -17,7 +17,8 @@
 //!
 //! - the rows of one key (or of one split value) add up to the units: a unit
 //!   without the key, or without the value, is a row of its own and never
-//!   merged into another;
+//!   merged into another, and the values folded by `min_units` are one row
+//!   that says how many values it holds;
 //! - the rows of `by-reason` add up to the bad units; a unit with no reason
 //!   is in its own row;
 //! - nothing in a breakdown reads as a cause: the groups were split after the
@@ -27,15 +28,19 @@
 //!
 //! | method | keys |
 //! |---|---|
-//! | `by-factor` | `keys`: a list of condition keys (default: every key a unit has); `split`: a list of value names, each split at its median |
+//! | `by-factor` | `keys`: a list of condition keys (default: every key a unit has); `split`: a list of value names, each split at its median; `min_units` (a whole number of at least 1, default 1: nothing folded): the values of a key with fewer units are folded into one part |
 //! | `by-reason` | `latest`: only the latest N units (default: every unit) |
 //!
 //! # Labels
 //!
-//! - `by-factor`: `units`; a part `<key> = <value>` for each value and
-//!   `<key>: not recorded` with `good`, `rate`, `interval`; per key
-//!   `<key>: highest minus lowest` in points, missing for fewer than two
-//!   values. Per split value: `<value> median`, the parts
+//! - `by-factor`: `units`; a part `<key> = <value>` for each value with at
+//!   least `min_units` units, most units first (a tie in the order of the
+//!   values), then `<key>: not recorded`, then `<key>: other (<k> values)`
+//!   (`(1 value)` for one) holding the units of the values folded; each part
+//!   with `good`, `rate`, `interval`. Per key `<key>: highest minus lowest`
+//!   in points, over the parts `<key> = <value>` only (not `not recorded`,
+//!   not the folded part, which mixes values), missing for fewer than two.
+//!   Per split value: `<value> median`, the parts
 //!   `<value> at or below the median`, `<value> above the median` and
 //!   `<value>: not recorded`, and `<value>: highest minus lowest`.
 //! - `by-reason`: `bad` (bad out of the units looked at); a part a reason,
@@ -106,17 +111,24 @@ impl Tally {
 }
 
 /// The parts of one way of grouping the units, and the spread of their
-/// rates: the highest minus the lowest, in points.
+/// rates: the highest minus the lowest, in points, over the groups shown,
+/// without `not recorded` and without the folded part (which mixes values).
 fn grouped(
     mut finding: Finding,
     name: &str,
     groups: Vec<(String, Tally)>,
     not_recorded: Tally,
+    folded: Option<(String, Tally)>,
 ) -> Finding {
     let rates: Vec<f64> = groups
         .iter()
         .filter_map(|(_, tally)| tally.estimate().rate)
         .collect();
+    let none_shown = if folded.is_some() {
+        "no value has as many units as min_units"
+    } else {
+        "no value recorded"
+    };
     for (heading, tally) in groups {
         finding = finding.part(Part {
             heading,
@@ -129,10 +141,16 @@ fn grouped(
             figures: rate_figures(&not_recorded.estimate()),
         });
     }
+    if let Some((heading, tally)) = folded {
+        finding = finding.part(Part {
+            heading,
+            figures: rate_figures(&tally.estimate()),
+        });
+    }
     let highest = rates.iter().copied().reduce(f64::max);
     let lowest = rates.iter().copied().reduce(f64::min);
     let spread = match (rates.len(), highest, lowest) {
-        (0, _, _) => Quantity::Missing("no value recorded".to_owned()),
+        (0, _, _) => Quantity::Missing(none_shown.to_owned()),
         (1, _, _) => Quantity::Missing("one value only".to_owned()),
         (_, Some(highest), Some(lowest)) => {
             Quantity::scalar((highest - lowest) * 100.0, Unit::Points)
@@ -148,6 +166,7 @@ fn grouped(
 struct ByFactor {
     keys: Option<Vec<ConditionKey>>,
     split: Vec<ValueName>,
+    min_units: u64,
 }
 
 fn build_by_factor(params: &mut Params) -> Result<Analysis, ParamError> {
@@ -169,11 +188,16 @@ fn build_by_factor(params: &mut Params) -> Result<Analysis, ParamError> {
             ValueName::new(name).map_err(|_| params.invalid("split", "a list of value names"))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(Analysis::Factors(Arc::new(ByFactor { keys, split })))
+    let min_units = params.whole_or("min_units", 1, 1)?;
+    Ok(Analysis::Factors(Arc::new(ByFactor {
+        keys,
+        split,
+        min_units,
+    })))
 }
 
 impl ByFactor {
-    fn by_key(finding: Finding, units: &[FactorUnit], key: &ConditionKey) -> Finding {
+    fn by_key(&self, finding: Finding, units: &[FactorUnit], key: &ConditionKey) -> Finding {
         let mut groups: BTreeMap<&str, Tally> = BTreeMap::new();
         let mut not_recorded = Tally::default();
         for unit in units {
@@ -182,11 +206,30 @@ impl ByFactor {
                 None => not_recorded.add(unit.verdict),
             }
         }
-        let groups = groups
+        // A value with fewer units than `min_units` goes into the folded part.
+        type Tallied<'a> = Vec<(&'a str, Tally)>;
+        let (mut shown, few): (Tallied<'_>, Tallied<'_>) = groups
+            .into_iter()
+            .partition(|(_, tally)| tally.total >= self.min_units);
+        // Most units first; a tie in the order of the values.
+        shown.sort_by(|a, b| b.1.total.cmp(&a.1.total).then_with(|| a.0.cmp(b.0)));
+        let folded = (!few.is_empty()).then(|| {
+            let mut tally = Tally::default();
+            for (_, one) in &few {
+                tally.good += one.good;
+                tally.total += one.total;
+            }
+            let values = match few.len() {
+                1 => "1 value".to_owned(),
+                count => format!("{count} values"),
+            };
+            (format!("{key}: other ({values})"), tally)
+        });
+        let shown = shown
             .into_iter()
             .map(|(value, tally)| (format!("{key} = {value}"), tally))
             .collect();
-        grouped(finding, key.as_str(), groups, not_recorded)
+        grouped(finding, key.as_str(), shown, not_recorded, folded)
     }
 
     fn by_split(finding: Finding, units: &[FactorUnit], name: &ValueName) -> Finding {
@@ -220,7 +263,7 @@ impl ByFactor {
         .into_iter()
         .filter(|(_, tally)| tally.total > 0)
         .collect();
-        grouped(finding, name.as_str(), groups, not_recorded)
+        grouped(finding, name.as_str(), groups, not_recorded, None)
     }
 }
 
@@ -243,7 +286,7 @@ impl FactorAnalysis for ByFactor {
         let mut finding = Finding::new(BY_FACTOR.name, Evidence::Enough)
             .figure("units", Quantity::Count(units.len() as u64));
         for key in &keys {
-            finding = Self::by_key(finding, units, key);
+            finding = self.by_key(finding, units, key);
         }
         for name in &self.split {
             finding = Self::by_split(finding, units, name);
@@ -401,6 +444,83 @@ mod tests {
         assert_eq!(spread.quantity, Quantity::scalar(50.0, Unit::Points));
         assert_eq!(finding.notes(), [AFTER_THE_FACT.to_owned()]);
         assert!(finding.conclusion().is_none());
+    }
+
+    fn models() -> Vec<FactorUnit> {
+        vec![
+            unit(0, true, Some("a"), None),
+            unit(1, true, Some("b"), None),
+            unit(2, true, Some("b"), None),
+            unit(3, false, Some("b"), None),
+            unit(4, false, Some("c"), None),
+            unit(5, true, Some("d"), None),
+            unit(6, true, Some("d"), None),
+            unit(7, true, None, None),
+        ]
+    }
+
+    fn headings(finding: &Finding) -> Vec<&str> {
+        finding.parts().iter().map(|p| p.heading.as_str()).collect()
+    }
+
+    fn spread(finding: &Finding) -> Quantity {
+        finding
+            .figures()
+            .iter()
+            .find(|figure| figure.label == "model: highest minus lowest")
+            .unwrap()
+            .quantity
+            .clone()
+    }
+
+    #[test]
+    fn the_values_of_a_key_are_listed_by_their_count() {
+        let finding = run("by-factor", BTreeMap::new(), &models());
+        assert_eq!(
+            headings(&finding),
+            [
+                "model = b",
+                "model = d",
+                "model = a",
+                "model = c",
+                "model: not recorded"
+            ]
+        );
+        // From c (0 of 1) to a and d (all good).
+        assert_eq!(spread(&finding), Quantity::scalar(100.0, Unit::Points));
+    }
+
+    #[test]
+    fn the_values_with_fewer_units_than_min_units_are_folded_into_one_part() {
+        let given = BTreeMap::from([("min_units".to_owned(), Param::Number(2.0))]);
+        let finding = run("by-factor", given, &models());
+        assert_eq!(
+            headings(&finding),
+            [
+                "model = b",
+                "model = d",
+                "model: not recorded",
+                "model: other (2 values)"
+            ]
+        );
+        let folded = finding.parts().last().unwrap();
+        assert_eq!(
+            folded.figures[0].quantity,
+            Quantity::Fraction { part: 1, whole: 2 }
+        );
+        let total: u64 = finding
+            .parts()
+            .iter()
+            .map(|p| whole(&p.figures, "good"))
+            .sum();
+        assert_eq!(total, 8);
+        // Over b (2 of 3) and d (2 of 2) only: the folded part is left out.
+        let Quantity::Scalar { value, .. } = spread(&finding) else {
+            panic!("a number");
+        };
+        assert!((value - 100.0 / 3.0).abs() < 1e-9, "{value}");
+        let refused = BTreeMap::from([("min_units".to_owned(), Param::Number(0.0))]);
+        assert!(build("by-factor", refused).is_err());
     }
 
     #[test]

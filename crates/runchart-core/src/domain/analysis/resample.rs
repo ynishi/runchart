@@ -38,9 +38,19 @@
 //! | `draws` | 10000 | the number of draws, from 100 to 1000000 |
 //! | `seed` | 0 | the seed of the generator, a whole number |
 //!
-//! Figures: `value`, `observed change`, `median change` and `change
-//! interval` (percent), `draws`, `draws used`, `seed`. Parts, one for each
-//! group: `units carrying the value`, `mean`.
+//! Figures: `value`, `observed change` (the change of the mean, percent),
+//! `ratio of medians`, `change of the mean` (percent; the same number as
+//! `observed change`, named as `compare` and `utility` name it), `median
+//! change` and `change interval` (percent), `draws`, `draws used`, `seed`.
+//! Parts, one for each group: `units judged`, `units carrying the value`,
+//! `units with both`, `mean`.
+//!
+//! The value is read over the units of each group that have both a verdict
+//! of the rate and the value, the points of the two series matched by their
+//! unit: every figure of the change (the means, the medians, the draws)
+//! rests on the units with both, and the three counts of a part say how many
+//! units of the group were left out. `posterior-difference` reads no value
+//! and counts every unit judged.
 //!
 //! Invariants:
 //!
@@ -50,14 +60,16 @@
 //!   of the summary and counted by `draws used`;
 //! - neither method concludes: they estimate.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use super::random::Generator;
 use super::{
-    AFTER_THE_FACT, Analysis, Evidence, Finding, Group, GroupAnalysis, GroupInput, Method,
-    ParamError, Params, Part, Quantity, Shape, Unit, labelled,
+    AFTER_THE_FACT, Analysis, Evidence, Finding, Group, GroupAnalysis, GroupInput, Labelled,
+    Method, ParamError, Params, Part, Quantity, Shape, Unit, labelled,
 };
-use crate::domain::fact::{Amount, Verdict};
+use crate::domain::compare::ValueChange;
+use crate::domain::fact::{Amount, UnitId, Verdict};
 use crate::domain::metric::{MetricId, Series};
 
 /// The number of draws when the definitions give none.
@@ -200,14 +212,124 @@ pub(super) fn change_draws(
     Some(changes)
 }
 
-/// The values of a series of a value, in the order of the series.
-#[must_use]
-pub(super) fn values_of(series: &Series<Amount>) -> Vec<f64> {
-    series
+/// A group read over the units that have both a verdict and a value: the
+/// two halves of a figure that sets a rate beside a value rest on the same
+/// units. The units left out are told by the three counts.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Both {
+    /// Units judged.
+    pub(super) judged: u64,
+    /// Units carrying the value.
+    pub(super) carrying: u64,
+    /// The verdicts of the units with both.
+    pub(super) rate: RateCount,
+    /// The values of the units with both, in the order of the value's series.
+    pub(super) values: Vec<f64>,
+}
+
+/// Reads a group over the units with both its verdict and the value of a
+/// metric, the points of the two series matched by their unit. Why not when
+/// the value was not given for the group.
+///
+/// Matching by the id of the unit is exact: a [`Series`] holds one point a
+/// unit by construction. Its points are private and are made only by the
+/// metric that computes it, from a map keyed by the unit, with at most one
+/// point for each key ([`Metric::series`](crate::domain::metric::Metric::series)).
+/// So no unit is counted twice on either side, and a verdict and a value
+/// that share a unit id are of the same unit.
+pub(super) fn both(group: &Group<'_>, metric: &MetricId) -> Result<Both, String> {
+    let series: &Series<Amount> = group.values.get(metric).ok_or_else(|| {
+        format!(
+            "the value {metric} was not given for the group {}",
+            group.name
+        )
+    })?;
+    let verdicts: BTreeMap<&UnitId, Verdict> = group
+        .rate
         .points()
         .iter()
-        .map(|point| point.value.get())
-        .collect()
+        .map(|point| (&point.unit, point.value))
+        .collect();
+    let mut rate = RateCount { good: 0, total: 0 };
+    let mut values = Vec::new();
+    for point in series.points() {
+        if let Some(verdict) = verdicts.get(&point.unit) {
+            rate.total += 1;
+            if *verdict == Verdict::Good {
+                rate.good += 1;
+            }
+            values.push(point.value.get());
+        }
+    }
+    Ok(Both {
+        judged: group.rate.points().len() as u64,
+        carrying: series.points().len() as u64,
+        rate,
+        values,
+    })
+}
+
+/// The values of the units with both, or why there are none.
+pub(super) fn usable<'a>(
+    group: &Group<'_>,
+    metric: &MetricId,
+    read: &'a Result<Both, String>,
+) -> Result<&'a [f64], String> {
+    let both = read.as_ref().map_err(Clone::clone)?;
+    if both.carrying == 0 {
+        Err(format!(
+            "no unit of the group {} carries the value {metric}",
+            group.name
+        ))
+    } else if both.values.is_empty() {
+        Err(format!(
+            "no unit of the group {} is both judged and carries the value {metric}",
+            group.name
+        ))
+    } else {
+        Ok(&both.values)
+    }
+}
+
+/// The figures of the units of a group with both: `units judged`, `units
+/// carrying the value`, `units with both`; 0 for a value not given.
+pub(super) fn unit_counts(read: &Result<Both, String>, group: &Group<'_>) -> [Labelled; 3] {
+    let (judged, carrying, with_both) = match read {
+        Ok(both) => (both.judged, both.carrying, both.rate.total),
+        Err(_) => (group.rate.points().len() as u64, 0, 0),
+    };
+    [
+        labelled("units judged", Quantity::Count(judged)),
+        labelled("units carrying the value", Quantity::Count(carrying)),
+        labelled("units with both", Quantity::Count(with_both)),
+    ]
+}
+
+/// The figures of the change of a value between two groups, each named:
+/// `ratio of medians` and `change of the mean` (percent), from
+/// `ValueChange::of`, or missing with the reason.
+pub(super) fn change_figures(
+    reference: &Result<&[f64], String>,
+    other: &Result<&[f64], String>,
+) -> [Labelled; 2] {
+    let (ratio, mean_change) = match (reference, other) {
+        (Ok(reference), Ok(other)) => {
+            let change = ValueChange::of(reference, other);
+            let zero = "the reference group's figure is 0";
+            (
+                scalar_or(change.ratio_of_medians, Unit::Ratio, zero),
+                scalar_or(change.change_of_mean, Unit::Percent, zero),
+            )
+        }
+        (Err(reason), _) | (_, Err(reason)) => (
+            Quantity::Missing(reason.clone()),
+            Quantity::Missing(reason.clone()),
+        ),
+    };
+    [
+        labelled("ratio of medians", ratio),
+        labelled("change of the mean", mean_change),
+    ]
 }
 
 /// The median and the 95% interval of draws.
@@ -290,27 +412,6 @@ pub(super) fn metric_param(params: &mut Params, key: &str) -> Result<MetricId, P
     MetricId::new(text).map_err(|_| params.invalid(key, "a metric id"))
 }
 
-/// The values of a value metric in a group, or why there are none.
-pub(super) fn group_values(group: &Group<'_>, metric: &MetricId) -> Result<Vec<f64>, String> {
-    match group.values.get(metric) {
-        None => Err(format!(
-            "the value {metric} was not given for the group {}",
-            group.name
-        )),
-        Some(series) => {
-            let values = values_of(series);
-            if values.is_empty() {
-                Err(format!(
-                    "no unit of the group {} carries the value {metric}",
-                    group.name
-                ))
-            } else {
-                Ok(values)
-            }
-        }
-    }
-}
-
 /// The heading of the part of a group: its role and its name.
 pub(super) fn heading(role: &str, group: &Group<'_>) -> String {
     format!("{role}: {}", group.name)
@@ -363,21 +464,23 @@ fn rate_part(role: &str, group: &Group<'_>, count: RateCount) -> Part {
     }
 }
 
-/// The part of a group's values.
-fn value_part(role: &str, group: &Group<'_>, values: &Result<Vec<f64>, String>) -> Part {
-    let (count, mean) = match values {
-        Ok(values) => (
-            values.len() as u64,
-            scalar_or(mean(values), Unit::Number, "no value"),
-        ),
-        Err(reason) => (0, Quantity::Missing(reason.clone())),
+/// The part of a group's values: its units and the mean over the units with
+/// both.
+fn value_part(
+    role: &str,
+    group: &Group<'_>,
+    read: &Result<Both, String>,
+    values: &Result<&[f64], String>,
+) -> Part {
+    let mean = match values {
+        Ok(values) => scalar_or(mean(values), Unit::Number, "no value"),
+        Err(reason) => Quantity::Missing(reason.clone()),
     };
+    let mut figures = unit_counts(read, group).to_vec();
+    figures.push(labelled("mean", mean));
     Part {
         heading: heading(role, group),
-        figures: vec![
-            labelled("units carrying the value", Quantity::Count(count)),
-            labelled("mean", mean),
-        ],
+        figures,
     }
 }
 
@@ -472,24 +575,22 @@ impl GroupAnalysis for BootstrapChange {
 
     fn analyse(&self, input: &GroupInput<'_>) -> Finding {
         let name = BOOTSTRAP_CHANGE.name;
-        let reference = group_values(&input.reference, &self.value);
-        let other = group_values(&input.other, &self.value);
+        let reference_read = both(&input.reference, &self.value);
+        let other_read = both(&input.other, &self.value);
+        let reference = usable(&input.reference, &self.value, &reference_read);
+        let other = usable(&input.other, &self.value, &other_read);
         let parts = [
-            value_part("reference", &input.reference, &reference),
-            value_part("other", &input.other, &other),
+            value_part("reference", &input.reference, &reference_read, &reference),
+            value_part("other", &input.other, &other_read, &other),
         ];
+        let [ratio_of_medians, change_of_mean] = change_figures(&reference, &other);
         let (evidence, observed, summary, used, reason) = match (&reference, &other) {
             (Ok(reference), Ok(other)) => {
                 let mut generator = Generator::new(self.seed);
                 let draws =
                     change_draws(&mut generator, reference, other, self.draws).unwrap_or_default();
                 let summary = summarise(&draws);
-                let observed = match (mean(reference), mean(other)) {
-                    (Some(reference), Some(other)) if reference > 0.0 => {
-                        Some((other / reference - 1.0) * 100.0)
-                    }
-                    _ => None,
-                };
+                let observed = ValueChange::of(reference, other).change_of_mean;
                 let used = summary.map_or(0, |summary| summary.used);
                 let reason = "the mean of the reference group is 0".to_owned();
                 (Evidence::Enough, observed, summary, used, reason)
@@ -513,6 +614,8 @@ impl GroupAnalysis for BootstrapChange {
                 "observed change",
                 scalar_or(observed, Unit::Percent, &reason),
             )
+            .figure(ratio_of_medians.label, ratio_of_medians.quantity)
+            .figure(change_of_mean.label, change_of_mean.quantity)
             .figure("median change", median)
             .figure("change interval", interval)
             .figure("draws", Quantity::Count(self.draws as u64))
@@ -737,6 +840,95 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    fn part_figure<'a>(part: &'a Part, label: &str) -> &'a Quantity {
+        &part
+            .figures
+            .iter()
+            .find(|f| f.label == label)
+            .unwrap()
+            .quantity
+    }
+
+    #[test]
+    fn the_change_is_read_over_the_units_with_both_a_verdict_and_the_value() {
+        let analysis = group_analysis("bootstrap-change", change_params(200.0));
+        let id = MetricId::new("cost").unwrap();
+        // Five units judged in each group. The reference group's units u5 to
+        // u7 carry a cost and no verdict: they are left out.
+        let rate = rate_series(&verdicts(3, 5));
+        let mut costs = vec![10.0; 5];
+        costs.extend([100.0; 3]);
+        let reference_cost = cost_series(&costs);
+        // The other group: the first three of its units judged carry a cost.
+        let other_cost = cost_series(&[5.0, 5.0, 20.0]);
+        let input = GroupInput {
+            reference: Group {
+                name: "a",
+                rate: &rate,
+                values: BTreeMap::from([(&id, &reference_cost)]),
+            },
+            other: Group {
+                name: "b",
+                rate: &rate,
+                values: BTreeMap::from([(&id, &other_cost)]),
+            },
+            assigned: true,
+        };
+        let finding = analysis.analyse(&input);
+        let reference = &finding.parts()[0];
+        assert_eq!(part_figure(reference, "units judged"), &Quantity::Count(5));
+        assert_eq!(
+            part_figure(reference, "units carrying the value"),
+            &Quantity::Count(8)
+        );
+        assert_eq!(
+            part_figure(reference, "units with both"),
+            &Quantity::Count(5)
+        );
+        assert_eq!(
+            part_figure(reference, "mean"),
+            &Quantity::scalar(10.0, Unit::Number)
+        );
+        let other = &finding.parts()[1];
+        assert_eq!(part_figure(other, "units with both"), &Quantity::Count(3));
+        // Means 10 and 10: no change of the mean; medians 10 and 5: half.
+        let observed = value(figure(&finding, "observed change"));
+        assert!(observed.abs() < 1e-9, "{observed}");
+        assert_eq!(
+            figure(&finding, "ratio of medians"),
+            &Quantity::scalar(0.5, Unit::Ratio)
+        );
+        let mean_change = value(figure(&finding, "change of the mean"));
+        assert!(mean_change.abs() < 1e-9, "{mean_change}");
+    }
+
+    #[test]
+    fn a_group_whose_units_judged_carry_no_value_gives_no_change() {
+        let analysis = group_analysis("bootstrap-change", change_params(100.0));
+        let id = MetricId::new("cost").unwrap();
+        let rate = rate_series(&verdicts(3, 5));
+        let none_judged = rate_series(&[]);
+        let cost = cost_series(&[10.0, 12.0]);
+        let input = GroupInput {
+            reference: Group {
+                name: "a",
+                rate: &rate,
+                values: BTreeMap::from([(&id, &cost)]),
+            },
+            other: Group {
+                name: "b",
+                rate: &none_judged,
+                values: BTreeMap::from([(&id, &cost)]),
+            },
+            assigned: true,
+        };
+        let finding = analysis.analyse(&input);
+        assert!(matches!(
+            finding.evidence(),
+            Evidence::Unavailable(reason) if reason.contains("both judged and carries")
+        ));
     }
 
     #[test]

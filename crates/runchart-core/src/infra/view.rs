@@ -20,6 +20,30 @@
 //! and nowhere else. The types of the domain carry no `serde` derive, so a
 //! change inside the domain changes the JSON only through a mapper here.
 //!
+//! Added to version 1, each as keys and lines added to what was there:
+//!
+//! - a chart that was drawn prints, after its lines as before, one line
+//!   `signals: N, latest at point …; at the end: …` and its JSON row gains
+//!   `signals` (`count`, `latest`, `at_end`); the state and its first signal
+//!   are as before. The end state uses the words of the chart's own state: a
+//!   rate chart is `in control, statistic 0.250` or `in a signal at point
+//!   …: <rule>` at the end (JSON `at_end.state` `in_control` or `signal`, and
+//!   `signals.end_statistic`, the CUSUM statistic at the last point), a value
+//!   chart `in control` or `a point to look at at point …: <rule>` (JSON
+//!   `in_control` or `look_at`; a value chart never says `signal`);
+//! - an XmR chart prints `(held at 0: a value cannot be negative)` after a
+//!   lower limit held at 0 and names the log scale with the values of 0 left
+//!   out; on the log scale it prints the limit of the range as the factor it
+//!   is (`limit of the range ×3.000`). Its JSON row gains `scale`,
+//!   `left_out_at_zero`, `limits.lower_held_at_zero` and
+//!   `limits.lower_computed`. The one change to a key of version 1: `lower`
+//!   is now held at 0 when it was computed below it, and `lower_computed`
+//!   carries the value `lower` had before;
+//! - a comparison with costs prints, after the line of the ratio of the
+//!   median costs, a line `change of the mean cost (<other> against
+//!   <reference>): +x.x%`, and its JSON row gains `cost_mean_change` (in
+//!   percent).
+//!
 //! Wording kept on purpose:
 //!
 //! - a chart in control says so, and that nothing calls for action;
@@ -34,14 +58,18 @@
 //!
 //! | unit | printed |
 //! |---|---|
-//! | proportion, ratio, number | 3 decimals |
+//! | proportion, number | 3 decimals |
+//! | ratio | 3 decimals; a ratio that is not 1 and would print `1.000` takes the fewest decimals, up to 12, that show which side of 1 it is on |
 //! | probability | 4 decimals |
 //! | points | signed, 1 decimal, `pt` |
 //! | percent | signed, 1 decimal, `%` |
 //!
-//! and an interval as `95% [a, b]`. Two numbers of one unit in one list of
-//! figures that would print the same and are not equal are printed exactly,
-//! so a median is never shown as its limit when it is not.
+//! The decimals of each unit are [`Unit::decimals`], the one place they are
+//! written. An interval is printed as `95% [a, b]`, each end by the same
+//! rule. A number is
+//! printed by its unit and by nothing else: no figure changes how another is
+//! printed. Where a method needs a figure told from the line it is read
+//! against, the method says so in a note.
 //!
 //! In the JSON of `analyse`, a figure of the kind `point` holds the id of its
 //! unit of work under `unit_id`; the key `unit` of a figure always means the
@@ -63,8 +91,8 @@ use crate::app::usecase::{
 };
 use crate::domain::analysis::{Evidence, Finding, Labelled, Method, Quantity, Unit};
 use crate::domain::chart::{
-    Chart, CusumDesign, RateChart, RateRule, RateState, SignalPoint, ValueChart, ValueRule,
-    ValueState, XmrLimits,
+    AtEnd, Chart, CusumDesign, Raised, RateChart, RateRule, RateState, Scale, SignalPoint, Signals,
+    ValueChart, ValueRule, ValueState, XmrLimits,
 };
 use crate::domain::compare::{Difference, ExperimentState, Outcome};
 use crate::domain::definitions::{Drawn, Target};
@@ -194,20 +222,6 @@ fn point_text(point: &SignalPoint) -> String {
     )
 }
 
-fn rate_rule_text(rule: RateRule) -> &'static str {
-    match rule {
-        RateRule::AboveLimit => "the CUSUM statistic rose above its limit",
-    }
-}
-
-fn value_rule_text(rule: ValueRule) -> &'static str {
-    match rule {
-        ValueRule::BeyondLimits => "a value outside the limits",
-        ValueRule::RangeAboveLimit => "a move between two values above the limit of the range",
-        ValueRule::RunOnOneSide => "a run of values on one side of the centre line",
-    }
-}
-
 fn too_short_text(have: usize, need: usize) -> String {
     format!("too short to chart: it has {have} points and needs {need}")
 }
@@ -231,10 +245,67 @@ fn design_text(design: &CusumDesign) -> String {
     )
 }
 
-fn limits_text(limits: &XmrLimits) -> String {
+/// The limits of an XmR chart. On the log scale the limit of the range is a
+/// factor between two values that follow each other, and is printed as one
+/// (`×3.000`); on the linear scale it is an amount of the value.
+fn limits_text(limits: &XmrLimits, scale: Scale) -> String {
+    let held = if limits.lower_held_at_zero {
+        " (held at 0: a value cannot be negative)"
+    } else {
+        ""
+    };
+    let factor = match scale {
+        Scale::Linear => "",
+        Scale::Log => "×",
+    };
     format!(
-        "centre {:.3}, limits {:.3} to {:.3}, limit of the range {:.3}",
+        "centre {:.3}, limits {:.3}{held} to {:.3}, limit of the range {factor}{:.3}",
         limits.centre, limits.lower, limits.upper, limits.range_upper
+    )
+}
+
+/// The scale of an XmR chart in words, with what was left out.
+fn scale_text(chart: &ValueChart) -> String {
+    match chart.scale {
+        Scale::Linear => String::new(),
+        Scale::Log => format!(
+            " on the log scale (limits given back on the values' own scale; {} values of 0 left out)",
+            chart.left_out_at_zero
+        ),
+    }
+}
+
+/// How a rate chart names its end state in a signal.
+const RATE_AT_END: &str = "in a signal";
+/// How a value chart names its end state in a signal, in its own words: a
+/// point to look at, never a signal.
+const VALUE_AT_END: &str = "a point to look at";
+
+/// The line of the signals of a chart that goes on after each: how many,
+/// the latest, and the state at the end in the chart's own words
+/// (`in_signal`, with `rule_text` for the rule); a rate chart in control at
+/// the end adds its statistic there (`end_statistic`).
+fn signals_text<R: Copy>(
+    signals: &Signals<R>,
+    rule_text: fn(R) -> &'static str,
+    in_signal: &str,
+    end_statistic: Option<f64>,
+) -> String {
+    let latest = signals.latest.as_ref().map_or_else(String::new, |raised| {
+        format!(", latest at {}", point_text(&raised.point))
+    });
+    let at_end = match (&signals.at_end, end_statistic) {
+        (AtEnd::InControl, None) => "in control".to_owned(),
+        (AtEnd::InControl, Some(statistic)) => format!("in control, statistic {statistic:.3}"),
+        (AtEnd::InSignal(raised), _) => format!(
+            "{in_signal} at {}: {}",
+            point_text(&raised.point),
+            rule_text(raised.rule)
+        ),
+    };
+    format!(
+        "\n    signals: {}{latest}; at the end: {at_end}",
+        signals.count
     )
 }
 
@@ -245,18 +316,25 @@ fn rate_chart_text(chart: &RateChart) -> String {
             chart.looked_at, chart.reference_points
         ),
         RateState::Signal { point, rule } => {
-            format!("SIGNAL at {}: {}", point_text(point), rate_rule_text(*rule))
+            format!("SIGNAL at {}: {}", point_text(point), rule.words())
         }
         RateState::TooShort { have, need } => too_short_text(*have, *need),
         RateState::ReferenceTooShort { have, need } => reference_too_short_text(*have, *need),
     };
-    match &chart.design {
+    let text = match &chart.design {
         Some(design) => format!(
             "{state}\n    Bernoulli CUSUM of the rate of failure: {}; statistic {:.3}",
             design_text(design),
             chart.statistic
         ),
         None => state,
+    };
+    match &chart.signals {
+        Some(signals) => format!(
+            "{text}{}",
+            signals_text(signals, RateRule::words, RATE_AT_END, chart.end_statistic)
+        ),
+        None => text,
     }
 }
 
@@ -269,14 +347,25 @@ fn value_chart_text(chart: &ValueChart) -> String {
         ValueState::LookAt { point, rule } => format!(
             "a point to look at, not a call to act: {}: {}",
             point_text(point),
-            value_rule_text(*rule)
+            rule.words()
         ),
         ValueState::TooShort { have, need } => too_short_text(*have, *need),
         ValueState::ReferenceTooShort { have, need } => reference_too_short_text(*have, *need),
     };
-    match &chart.limits {
-        Some(limits) => format!("{state}\n    XmR: {}", limits_text(limits)),
+    let text = match &chart.limits {
+        Some(limits) => format!(
+            "{state}\n    XmR{}: {}",
+            scale_text(chart),
+            limits_text(limits, chart.scale)
+        ),
         None => state,
+    };
+    match &chart.signals {
+        Some(signals) => format!(
+            "{text}{}",
+            signals_text(signals, ValueRule::words, VALUE_AT_END, None)
+        ),
+        None => text,
     }
 }
 
@@ -366,6 +455,14 @@ fn compare_row_text(row: &CompareRow) -> String {
             row.split.other, row.split.reference
         ));
     }
+    if let Some(change) = row.comparison.cost_mean_change() {
+        text.push_str(&format!(
+            "    change of the mean cost ({} against {}): {}\n",
+            row.split.other,
+            row.split.reference,
+            scalar_text(change, Unit::Percent)
+        ));
+    }
     match &row.kind {
         CompareKind::Experiment {
             state:
@@ -402,21 +499,33 @@ pub fn compare_text(report: &CompareReport) -> String {
     text
 }
 
-fn scalar_text(value: f64, unit: Unit) -> String {
-    match unit {
-        Unit::Proportion | Unit::Ratio | Unit::Number => format!("{value:.3}"),
-        Unit::Probability => format!("{value:.4}"),
-        Unit::Points => format!("{value:+.1}pt"),
-        Unit::Percent => format!("{value:+.1}%"),
+/// The most decimals a ratio near 1 is printed with.
+const MAX_RATIO_DECIMALS: usize = 12;
+
+/// A ratio: the decimals of [`Unit::Ratio`], unless that prints it as 1 for
+/// a ratio that is not exactly 1; then the fewest decimals, up to
+/// [`MAX_RATIO_DECIMALS`], that show which side of 1 it is on, and the
+/// number as it is when even those do not.
+fn ratio_text(value: f64) -> String {
+    let decimals = Unit::Ratio.decimals();
+    let plain = format!("{value:.decimals$}");
+    if plain.trim_end_matches('0') != "1." || value == 1.0 {
+        return plain;
     }
+    (decimals + 1..=MAX_RATIO_DECIMALS)
+        .map(|decimals| format!("{value:.decimals$}"))
+        .find(|text| text.trim_end_matches('0') != "1.")
+        .unwrap_or_else(|| format!("{value}"))
 }
 
-/// A number as it is, for one that would print as another number it is not.
-fn exact_text(value: f64, unit: Unit) -> String {
+/// A number by its unit, with the decimals of [`Unit::decimals`].
+fn scalar_text(value: f64, unit: Unit) -> String {
+    let decimals = unit.decimals();
     match unit {
-        Unit::Proportion | Unit::Ratio | Unit::Number | Unit::Probability => format!("{value}"),
-        Unit::Points => format!("{value:+}pt"),
-        Unit::Percent => format!("{value:+}%"),
+        Unit::Ratio => ratio_text(value),
+        Unit::Proportion | Unit::Number | Unit::Probability => format!("{value:.decimals$}"),
+        Unit::Points => format!("{value:+.decimals$}pt"),
+        Unit::Percent => format!("{value:+.decimals$}%"),
     }
 }
 
@@ -429,38 +538,10 @@ fn level_text(level: f64) -> String {
     }
 }
 
-/// For each figure of a list, whether it is printed exactly: a number that
-/// would print as another number of the same unit in the list and is not
-/// equal to it.
-fn printed_exactly(figures: &[Labelled]) -> Vec<bool> {
-    let shown: Vec<Option<(Unit, String, f64)>> = figures
-        .iter()
-        .map(|figure| match figure.quantity {
-            Quantity::Scalar { value, unit } => Some((unit, scalar_text(value, unit), value)),
-            _ => None,
-        })
-        .collect();
-    shown
-        .iter()
-        .map(|one| match one {
-            Some((unit, text, value)) => {
-                shown
-                    .iter()
-                    .flatten()
-                    .any(|(other_unit, other_text, other)| {
-                        other_unit == unit && other_text == text && other != value
-                    })
-            }
-            None => false,
-        })
-        .collect()
-}
-
-fn quantity_text(quantity: &Quantity, exactly: bool) -> String {
+fn quantity_text(quantity: &Quantity) -> String {
     match quantity {
         Quantity::Count(count) => count.to_string(),
         Quantity::Fraction { part, whole } => format!("{part}/{whole}"),
-        Quantity::Scalar { value, unit } if exactly => exact_text(*value, *unit),
         Quantity::Scalar { value, unit } => scalar_text(*value, *unit),
         Quantity::Interval {
             lower,
@@ -484,11 +565,11 @@ fn quantity_text(quantity: &Quantity, exactly: bool) -> String {
 
 fn figures_text(figures: &[Labelled], indent: &str) -> String {
     let mut text = String::new();
-    for (figure, exactly) in figures.iter().zip(printed_exactly(figures)) {
+    for figure in figures {
         text.push_str(&format!(
             "{indent}{}: {}\n",
             figure.label,
-            quantity_text(&figure.quantity, exactly)
+            quantity_text(&figure.quantity)
         ));
     }
     text
@@ -679,7 +760,7 @@ struct ChartRowDto<'a> {
 #[derive(Serialize)]
 #[serde(untagged)]
 enum DrawnDto {
-    Chart(ChartDto),
+    Chart(Box<ChartDto>),
     Cannot(CannotChartDto),
 }
 
@@ -712,6 +793,48 @@ struct RateChartDto {
     looked_at: usize,
     statistic: f64,
     design: Option<DesignDto>,
+    signals: Option<SignalsDto<RateRuleDto, RateAtEndDto>>,
+}
+
+/// The signals of a chart that goes on after each; added to version 1. The
+/// end state `E` is the chart's own: [`RateAtEndDto`] or [`ValueAtEndDto`].
+#[derive(Serialize)]
+struct SignalsDto<R, E> {
+    count: usize,
+    latest: Option<RaisedDto<R>>,
+    at_end: E,
+    /// The CUSUM statistic at the last point; rate charts only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    end_statistic: Option<f64>,
+}
+
+#[derive(Serialize)]
+struct RaisedDto<R> {
+    point: PointDto,
+    rule: R,
+}
+
+/// The end state of a rate chart.
+#[derive(Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+enum RateAtEndDto {
+    InControl,
+    Signal { point: PointDto, rule: RateRuleDto },
+}
+
+/// The end state of a value chart: a point to look at, never a signal.
+#[derive(Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+enum ValueAtEndDto {
+    InControl,
+    LookAt { point: PointDto, rule: ValueRuleDto },
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+enum ScaleDto {
+    Linear,
+    Log,
 }
 
 #[derive(Serialize)]
@@ -748,6 +871,9 @@ struct ValueChartDto {
     reference_points: usize,
     looked_at: usize,
     limits: Option<LimitsDto>,
+    scale: ScaleDto,
+    left_out_at_zero: usize,
+    signals: Option<SignalsDto<ValueRuleDto, ValueAtEndDto>>,
 }
 
 #[derive(Serialize)]
@@ -772,8 +898,11 @@ struct LimitsDto {
     centre: f64,
     mean_range: f64,
     lower: f64,
+    /// The lower limit as computed, which may be below 0; added to version 1.
+    lower_computed: f64,
     upper: f64,
     range_upper: f64,
+    lower_held_at_zero: bool,
 }
 
 #[derive(Serialize)]
@@ -794,6 +923,8 @@ struct CompareRowDto<'a> {
     other: GroupDto<'a>,
     difference: Option<DifferenceDto>,
     cost_ratio: Option<f64>,
+    /// The change of the mean cost in percent; added to version 1.
+    cost_mean_change: Option<f64>,
     #[serde(flatten)]
     state: CompareStateDto,
 }
@@ -989,8 +1120,54 @@ fn limits_dto(limits: &XmrLimits) -> LimitsDto {
         centre: limits.centre,
         mean_range: limits.mean_range,
         lower: limits.lower,
+        lower_computed: limits.lower_computed,
         upper: limits.upper,
         range_upper: limits.range_upper,
+        lower_held_at_zero: limits.lower_held_at_zero,
+    }
+}
+
+/// The signals of a chart: `rule_dto` names a rule, `at_end` makes the
+/// chart's own end state from the signal it is in (`None`: in control).
+fn signals_dto<R: Copy, D, E>(
+    signals: &Signals<R>,
+    rule_dto: fn(R) -> D,
+    at_end: fn(Option<RaisedDto<D>>) -> E,
+    end_statistic: Option<f64>,
+) -> SignalsDto<D, E> {
+    let raised_dto = |raised: &Raised<R>| RaisedDto {
+        point: point_dto(&raised.point),
+        rule: rule_dto(raised.rule),
+    };
+    SignalsDto {
+        count: signals.count,
+        latest: signals.latest.as_ref().map(raised_dto),
+        at_end: at_end(match &signals.at_end {
+            AtEnd::InControl => None,
+            AtEnd::InSignal(raised) => Some(raised_dto(raised)),
+        }),
+        end_statistic,
+    }
+}
+
+fn rate_at_end_dto(raised: Option<RaisedDto<RateRuleDto>>) -> RateAtEndDto {
+    match raised {
+        None => RateAtEndDto::InControl,
+        Some(RaisedDto { point, rule }) => RateAtEndDto::Signal { point, rule },
+    }
+}
+
+fn value_at_end_dto(raised: Option<RaisedDto<ValueRuleDto>>) -> ValueAtEndDto {
+    match raised {
+        None => ValueAtEndDto::InControl,
+        Some(RaisedDto { point, rule }) => ValueAtEndDto::LookAt { point, rule },
+    }
+}
+
+fn scale_dto(scale: Scale) -> ScaleDto {
+    match scale {
+        Scale::Linear => ScaleDto::Linear,
+        Scale::Log => ScaleDto::Log,
     }
 }
 
@@ -1017,7 +1194,14 @@ fn rate_chart_dto(chart: &RateChart) -> RateChartDto {
         looked_at: chart.looked_at,
         statistic: chart.statistic,
         design: chart.design.as_ref().map(design_dto),
+        signals: rate_signals_dto(chart),
     }
+}
+
+/// The signals of a rate chart, with its statistic at the end.
+fn rate_signals_dto(chart: &RateChart) -> Option<SignalsDto<RateRuleDto, RateAtEndDto>> {
+    let (signals, end) = (chart.signals.as_ref()?, chart.end_statistic);
+    Some(signals_dto(signals, rate_rule_dto, rate_at_end_dto, end))
 }
 
 fn value_chart_dto(chart: &ValueChart) -> ValueChartDto {
@@ -1042,13 +1226,21 @@ fn value_chart_dto(chart: &ValueChart) -> ValueChartDto {
         reference_points: chart.reference_points,
         looked_at: chart.looked_at,
         limits: chart.limits.as_ref().map(limits_dto),
+        scale: scale_dto(chart.scale),
+        left_out_at_zero: chart.left_out_at_zero,
+        signals: chart
+            .signals
+            .as_ref()
+            .map(|signals| signals_dto(signals, value_rule_dto, value_at_end_dto, None)),
     }
 }
 
 fn chart_row_dto(row: &Drawn) -> ChartRowDto<'_> {
     let chart = match &row.chart {
-        Ok(Chart::Rate(chart)) => DrawnDto::Chart(ChartDto::Rate(rate_chart_dto(chart))),
-        Ok(Chart::Value(chart)) => DrawnDto::Chart(ChartDto::Value(value_chart_dto(chart))),
+        Ok(Chart::Rate(chart)) => DrawnDto::Chart(Box::new(ChartDto::Rate(rate_chart_dto(chart)))),
+        Ok(Chart::Value(chart)) => {
+            DrawnDto::Chart(Box::new(ChartDto::Value(value_chart_dto(chart))))
+        }
         Err(error) => DrawnDto::Cannot(CannotChartDto::CannotChart {
             reason: error.to_string(),
         }),
@@ -1127,6 +1319,7 @@ fn compare_row_dto(row: &CompareRow) -> CompareRowDto<'_> {
         },
         difference: row.comparison.difference().map(difference_dto),
         cost_ratio: row.comparison.cost_ratio(),
+        cost_mean_change: row.comparison.cost_mean_change(),
         state,
     }
 }
@@ -1465,7 +1658,9 @@ mod tests {
     }
 
     #[test]
-    fn numbers_that_would_print_alike_and_differ_are_printed_exactly() {
+    fn a_number_is_printed_by_its_unit_alone() {
+        // Two figures that would print alike are printed by their unit all the
+        // same, whatever else is in the list.
         let figures = [
             Labelled {
                 label: "median".to_owned(),
@@ -1479,13 +1674,41 @@ mod tests {
                 label: "change".to_owned(),
                 quantity: Quantity::scalar(2.04, Unit::Points),
             },
+            Labelled {
+                label: "other change".to_owned(),
+                quantity: Quantity::scalar(2.0400000001, Unit::Points),
+            },
         ];
         let text = figures_text(&figures, "");
-        assert_eq!(text, "median: 2.5004\nlimit: 2.5\nchange: +2.0pt\n");
         assert_eq!(
-            quantity_text(&Quantity::interval95(-1.24, 3.0, Unit::Percent), false),
+            text,
+            "median: 2.500\nlimit: 2.500\nchange: +2.0pt\nother change: +2.0pt\n"
+        );
+        assert_eq!(
+            quantity_text(&Quantity::interval95(-1.24, 3.0, Unit::Percent)),
             "95% [-1.2%, +3.0%]"
         );
+    }
+
+    #[test]
+    fn a_ratio_near_1_shows_which_side_of_1_it_is_on() {
+        assert_eq!(scalar_text(1.0, Unit::Ratio), "1.000");
+        assert_eq!(scalar_text(0.937, Unit::Ratio), "0.937");
+        assert_eq!(scalar_text(1.0004, Unit::Ratio), "1.0004");
+        assert_eq!(scalar_text(0.99996, Unit::Ratio), "0.99996");
+        assert_eq!(scalar_text(1.000_000_3, Unit::Ratio), "1.0000003");
+        assert_eq!(
+            quantity_text(&Quantity::interval95(0.999_98, 1.000_02, Unit::Ratio)),
+            "95% [0.99998, 1.00002]"
+        );
+        // Beyond 12 decimals the number is printed as it is.
+        assert_eq!(
+            scalar_text(1.0 + 1e-14, Unit::Ratio),
+            format!("{}", 1.0 + 1e-14)
+        );
+        // A proportion or a number near 1 keeps its 3 decimals.
+        assert_eq!(scalar_text(0.9999, Unit::Proportion), "1.000");
+        assert_eq!(scalar_text(1.0004, Unit::Number), "1.000");
     }
 
     #[test]
@@ -1504,6 +1727,108 @@ mod tests {
         );
         let json: Value = serde_json::from_str(&report_json(&report).unwrap()).unwrap();
         assert_eq!(json["input"]["unpriced_runs"][0]["run"], "r2");
+    }
+
+    /// Every value of a key `state`, at any depth of a JSON value.
+    fn states(value: &Value, found: &mut Vec<String>) {
+        match value {
+            Value::Object(map) => {
+                for (key, inner) in map {
+                    if let Some(text) = inner.as_str().filter(|_| key == "state") {
+                        found.push(text.to_owned());
+                    }
+                    states(inner, found);
+                }
+            }
+            Value::Array(items) => {
+                for item in items {
+                    states(item, found);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    const REFERENCE: [f64; 8] = [10.0, 12.0, 11.0, 13.0, 12.0, 11.0, 10.0, 12.0];
+
+    fn xmr(after: &[f64], scale: Scale) -> ValueChart {
+        let mut values = REFERENCE.to_vec();
+        values.extend_from_slice(after);
+        ValueChart::of(
+            &crate::domain::metric::tests::cost_series(&values),
+            &crate::domain::chart::ReferencePeriod::First(8),
+            scale,
+        )
+    }
+
+    #[test]
+    fn the_json_of_an_xmr_chart_never_says_signal() {
+        // 30 is beyond the limits: the first point to look at, the latest and
+        // the state at the end.
+        let chart = xmr(&[11.0, 30.0], Scale::Linear);
+        let json = serde_json::to_value(value_chart_dto(&chart)).unwrap();
+        assert_eq!(json["state"], "look_at");
+        assert_eq!(json["signals"]["at_end"]["state"], "look_at");
+        assert_eq!(json["signals"]["at_end"]["rule"], "beyond_limits");
+        assert!(json["signals"].get("end_statistic").is_none());
+        let mut found = Vec::new();
+        states(&json, &mut found);
+        assert_eq!(found.len(), 2, "{json}");
+        assert!(found.iter().all(|state| state != "signal"), "{json}");
+        let text = value_chart_text(&chart);
+        assert!(
+            text.contains("; at the end: a point to look at at point 2 looked at"),
+            "{text}"
+        );
+        assert!(!text.contains("signal at"), "{text}");
+    }
+
+    #[test]
+    fn a_rate_chart_gives_its_statistic_at_the_end() {
+        use crate::domain::chart::{CusumSpec, ReferencePeriod, ReferenceRate};
+        use crate::domain::fact::Rate;
+        // One failure in five: each climb of the statistic falls back to 0.
+        let verdicts: Vec<bool> = (0..60).map(|i| i % 5 != 0).collect();
+        let spec = CusumSpec::new(
+            ReferenceRate::Declared(Rate::new(0.2).unwrap()),
+            Rate::new(0.4).unwrap(),
+            370.0,
+        )
+        .unwrap();
+        let chart = RateChart::of(
+            &crate::domain::metric::tests::rate_series(&verdicts),
+            &ReferencePeriod::First(0),
+            &spec,
+        )
+        .unwrap();
+        let text = rate_chart_text(&chart);
+        assert!(
+            text.ends_with("\n    signals: 0; at the end: in control, statistic 0.000"),
+            "{text}"
+        );
+        let json = serde_json::to_value(rate_chart_dto(&chart)).unwrap();
+        assert_eq!(json["signals"]["at_end"]["state"], "in_control");
+        assert_eq!(json["signals"]["end_statistic"], 0.0);
+    }
+
+    #[test]
+    fn the_limits_of_an_xmr_chart_carry_the_lower_limit_as_computed() {
+        let chart = xmr(&[11.0], Scale::Linear);
+        let json = serde_json::to_value(value_chart_dto(&chart)).unwrap();
+        // Mean 11.375, mean moving range 10/7: 11.375 - 2.66 x 10/7.
+        let computed = json["limits"]["lower_computed"].as_f64().unwrap();
+        assert!((computed - 7.575).abs() < 1e-9, "{json}");
+        assert_eq!(json["limits"]["lower"], json["limits"]["lower_computed"]);
+    }
+
+    #[test]
+    fn the_limit_of_the_range_is_a_factor_on_the_log_scale() {
+        // Linear: 3.267 x 10/7 = 4.667, an amount of the value.
+        let linear = value_chart_text(&xmr(&[11.0], Scale::Linear));
+        assert!(linear.contains(", limit of the range 4.667\n"), "{linear}");
+        assert!(!linear.contains('×'), "{linear}");
+        let log = value_chart_text(&xmr(&[11.0], Scale::Log));
+        assert!(log.contains(", limit of the range ×"), "{log}");
     }
 
     #[test]

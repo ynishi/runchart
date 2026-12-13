@@ -15,7 +15,46 @@
 //!   absence of a signal is said, not left out;
 //! - a signal on a rate ([`RateState::Signal`]) and a signal on a value
 //!   ([`ValueState::LookAt`]) are different variants, so no reader can treat
-//!   them as equally strong.
+//!   them as equally strong;
+//! - a chart goes on after a signal. The state of a chart names its first
+//!   signal, and its [`Signals`] give how many signals there were over all
+//!   the points looked at, the latest one, and the state at the end of the
+//!   series.
+//!
+//! # Going on after a signal
+//!
+//! ```text
+//! points looked at ──► signal? ──yes──► counted; CUSUM: statistic back to 0
+//!        │                │                      XmR: a run counts once
+//!        │                no
+//!        ▼                ▼
+//!   first signal     latest signal, count     state at the end: the last point
+//! ```
+//!
+//! For the Bernoulli CUSUM the statistic is set back to 0 after each signal
+//! and the chart continues. A CUSUM restarted in a sustained shift keeps
+//! signalling: the shift is still there, so the statistic climbs past the
+//! limit again, and each climb is counted. "In control at the end" means the
+//! statistic at the last point is not above the limit `h`; that statistic,
+//! the restarts included, is reported on its own
+//! ([`RateChart::end_statistic`]).
+//!
+//! For XmR every point a rule flags is a signal, with two exceptions:
+//!
+//! - a run on one side counts once: at the point that makes it
+//!   [`RUN_LENGTH`], and not again while the same run goes on. It can count
+//!   again only after the run is broken (a point on the other side or on the
+//!   centre line) and a new run reaches [`RUN_LENGTH`];
+//! - a move above the limit of the range whose range includes a point that
+//!   was itself beyond the limits (the point before it, the last reference
+//!   point included) is the same event as that spike: it is not counted and
+//!   is not the state at the end. A move above the limit of the range with
+//!   no such neighbour counts.
+//!
+//! At the end of the series a chart is in a signal when its last point
+//! raised one, or, for XmR, when the last point is part of a run of
+//! [`RUN_LENGTH`] or more on one side of the centre line. The end state of a
+//! value chart is, as its state, a point to look at, not a signal.
 //!
 //! # A rate: the Bernoulli CUSUM
 //!
@@ -51,6 +90,26 @@
 //! distribution or a nonparametric chart is recommended instead
 //! (Khakifirooz, Tercero-Gómez and Woodall 2021, Quality Engineering 33(3)).
 //! So a signal on a value is a point to look at, not a call to act.
+//!
+//! A value cannot be negative ([`Amount`]), so the lower limit of a value is
+//! never below 0: a lower limit computed below 0 is held at 0, and the limits
+//! record that it was ([`XmrLimits::lower_held_at_zero`]) and the limit as
+//! computed ([`XmrLimits::lower_computed`]).
+//!
+//! A skewed value can be charted on the logarithmic scale ([`Scale::Log`]):
+//! the chart is drawn on the natural logarithm of the values, a value of 0
+//! (which has no logarithm) is left out and counted
+//! ([`ValueChart::left_out_at_zero`]), and the limits are reported back on
+//! the original scale, each as `exp` of the limit on the log scale: the
+//! centre line is then the geometric mean, and the mean moving range and the
+//! limit of the range are factors between two values that follow each other,
+//! not amounts of the value; a view prints them as factors.
+//!
+//! ```text
+//! linear:  x        ──► limits ──► lower below 0? held at 0
+//! log:     x > 0 ──► ln x ──► limits ──► exp ──► reported limits
+//!          x = 0 ──► left out, counted
+//! ```
 
 use std::fmt;
 
@@ -345,6 +404,16 @@ pub enum RateRule {
     AboveLimit,
 }
 
+impl RateRule {
+    /// The rule in words: the one wording every view and analysis prints.
+    #[must_use]
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::AboveLimit => "the CUSUM statistic rose above its limit",
+        }
+    }
+}
+
 /// The rule that raised a signal on a value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ValueRule {
@@ -354,6 +423,18 @@ pub enum ValueRule {
     RangeAboveLimit,
     /// [`RUN_LENGTH`] values in a row on one side of the centre line.
     RunOnOneSide,
+}
+
+impl ValueRule {
+    /// The rule in words: the one wording every view and analysis prints.
+    #[must_use]
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::BeyondLimits => "a value outside the limits",
+            Self::RangeAboveLimit => "a move between two values above the limit of the range",
+            Self::RunOnOneSide => "a run of values on one side of the centre line",
+        }
+    }
 }
 
 /// The point a signal rose at.
@@ -374,6 +455,81 @@ impl SignalPoint {
             unit: point.unit.clone(),
             at: point.at,
         }
+    }
+}
+
+/// One signal: where it rose and by which rule.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Raised<R> {
+    /// Where it rose.
+    pub point: SignalPoint,
+    /// By which rule.
+    pub rule: R,
+}
+
+/// The state of a chart at the end of its series: whether its last point
+/// leaves it in a signal. "In control" is said, as for the state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AtEnd<R> {
+    /// The last point raised no signal.
+    InControl,
+    /// The last point raised a signal, or ends a run that is still going on.
+    InSignal(Raised<R>),
+}
+
+/// What a chart saw over every point looked at, going on after each signal.
+/// The first signal stays in the chart's state; these are the rest a reader
+/// needs to read a long series.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Signals<R> {
+    /// How many signals there were.
+    pub count: usize,
+    /// The latest signal; `None` when there was none.
+    pub latest: Option<Raised<R>>,
+    /// The state at the end of the series.
+    pub at_end: AtEnd<R>,
+}
+
+/// Counts the signals of a chart point by point, keeping the first.
+struct Tally<R> {
+    first: Option<Raised<R>>,
+    count: usize,
+    latest: Option<Raised<R>>,
+    at_end: AtEnd<R>,
+}
+
+impl<R: Clone> Tally<R> {
+    fn new() -> Self {
+        Self {
+            first: None,
+            count: 0,
+            latest: None,
+            at_end: AtEnd::InControl,
+        }
+    }
+
+    /// One point: the signal it raised, if any, and the state it leaves the
+    /// chart in.
+    fn point(&mut self, raised: Option<Raised<R>>, at_end: AtEnd<R>) {
+        self.at_end = at_end;
+        if let Some(raised) = raised {
+            if self.first.is_none() {
+                self.first = Some(raised.clone());
+            }
+            self.count += 1;
+            self.latest = Some(raised);
+        }
+    }
+
+    fn signals(self) -> (Option<Raised<R>>, Signals<R>) {
+        (
+            self.first,
+            Signals {
+                count: self.count,
+                latest: self.latest,
+                at_end: self.at_end,
+            },
+        )
     }
 }
 
@@ -415,10 +571,18 @@ pub struct RateChart {
     pub reference_points: usize,
     /// Points looked at after it.
     pub looked_at: usize,
-    /// The statistic after the last point looked at, or at the signal.
+    /// The statistic after the last point looked at, or at the first signal.
     pub statistic: f64,
-    /// The state.
+    /// The state: in control, or the first signal.
     pub state: RateState,
+    /// The signals over every point looked at, the statistic set back to 0
+    /// after each; `None` when the chart was not drawn (too short).
+    pub signals: Option<Signals<RateRule>>,
+    /// The statistic at the last point looked at, the restarts after each
+    /// signal included: above `h` when the last point raised a signal (as it
+    /// stood before going back to 0), at or below `h` when the chart is in
+    /// control at the end. `None` when the chart was not drawn (too short).
+    pub end_statistic: Option<f64>,
 }
 
 impl RateChart {
@@ -440,6 +604,8 @@ impl RateChart {
             looked_at: 0,
             statistic: 0.0,
             state: RateState::TooShort { have, need },
+            signals: None,
+            end_statistic: None,
         };
         let Some((before, after)) = reference.split(series.points()) else {
             return Ok(too_short(
@@ -469,58 +635,173 @@ impl RateChart {
             return Ok(chart);
         }
         let mut steps = 0_usize;
-        let mut state = RateState::InControl;
+        // The statistic at the first signal: version 1 reports that one.
+        let mut at_first: Option<usize> = None;
+        // The statistic at the last point, before a restart at 0.
+        let mut at_last = 0_usize;
+        let mut tally = Tally::new();
         for (index, point) in after.iter().enumerate() {
             steps = match point.value {
                 Verdict::Bad => steps + design.grid - 1,
                 Verdict::Good => steps.saturating_sub(1),
             };
+            at_last = steps;
             if steps > design.limit_steps {
-                state = RateState::Signal {
+                let raised = Raised {
                     point: SignalPoint::of(index, point),
                     rule: RateRule::AboveLimit,
                 };
-                break;
+                if at_first.is_none() {
+                    at_first = Some(steps);
+                }
+                tally.point(Some(raised.clone()), AtEnd::InSignal(raised));
+                // The chart goes on: the statistic starts again at 0.
+                steps = 0;
+            } else {
+                tally.point(None, AtEnd::InControl);
             }
         }
+        let (first, signals) = tally.signals();
+        let state = match first {
+            Some(Raised { point, rule }) => RateState::Signal { point, rule },
+            None => RateState::InControl,
+        };
         Ok(Self {
             design: Some(design),
             reference_points: before.len(),
             looked_at: after.len(),
-            statistic: steps as f64 / design.grid as f64,
+            statistic: at_first.unwrap_or(steps) as f64 / design.grid as f64,
             state,
+            signals: Some(signals),
+            end_statistic: Some(at_last as f64 / design.grid as f64),
         })
     }
 }
 
-/// The limits of an XmR chart.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct XmrLimits {
-    /// The centre line: the mean of the reference values.
-    pub centre: f64,
-    /// The mean moving range of the reference values.
-    pub mean_range: f64,
-    /// The lower limit of a value. It may be below 0, where no cost or time
-    /// can go; it is shown as computed.
-    pub lower: f64,
-    /// The upper limit of a value.
-    pub upper: f64,
-    /// The upper limit of a moving range.
-    pub range_upper: f64,
+/// The scale an XmR chart is drawn on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Scale {
+    /// The values as they are.
+    #[default]
+    Linear,
+    /// The natural logarithm of the values; a value of 0 is left out and
+    /// counted, and the limits are reported back on the original scale.
+    Log,
 }
 
-impl XmrLimits {
-    fn of(reference: &[Point<Amount>]) -> Self {
-        let values: Vec<f64> = reference.iter().map(|p| p.value.get()).collect();
+impl Scale {
+    /// The scale of a name: `"linear"` or `"log"`; `None` for any other
+    /// name. The one place a scale is read from its name: the definitions
+    /// file and the parameters of an analysis both call it.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "linear" => Some(Self::Linear),
+            "log" => Some(Self::Log),
+            _ => None,
+        }
+    }
+
+    /// The name of the scale, as [`Scale::from_name`] reads it.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Linear => "linear",
+            Self::Log => "log",
+        }
+    }
+
+    /// A value on this scale; `None` for a value the scale cannot hold (0
+    /// on the log scale).
+    fn of(self, value: f64) -> Option<f64> {
+        match self {
+            Self::Linear => Some(value),
+            Self::Log => (value > 0.0).then(|| value.ln()),
+        }
+    }
+
+    /// A number of this scale back on the original scale.
+    fn back(self, value: f64) -> f64 {
+        match self {
+            Self::Linear => value,
+            Self::Log => value.exp(),
+        }
+    }
+}
+
+/// The limits of an XmR chart, on the original scale of the values.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct XmrLimits {
+    /// The centre line: the mean of the reference values (on the log scale,
+    /// their geometric mean).
+    pub centre: f64,
+    /// The mean moving range of the reference values (on the log scale, the
+    /// factor `exp` of the mean moving range of the logarithms).
+    pub mean_range: f64,
+    /// The lower limit of a value. Never below 0, where no value can go: see
+    /// [`XmrLimits::lower_held_at_zero`].
+    pub lower: f64,
+    /// The lower limit as computed, before it is held at 0: below 0 when
+    /// [`XmrLimits::lower_held_at_zero`], equal to [`XmrLimits::lower`]
+    /// otherwise.
+    pub lower_computed: f64,
+    /// The upper limit of a value.
+    pub upper: f64,
+    /// The upper limit of a moving range (on the log scale, the largest
+    /// factor between two values that follow each other).
+    pub range_upper: f64,
+    /// Whether the lower limit was computed below 0 and held at 0.
+    pub lower_held_at_zero: bool,
+}
+
+/// The lines of an XmR chart on the scale it is drawn on: what each point is
+/// compared with.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Lines {
+    centre: f64,
+    mean_range: f64,
+    lower: f64,
+    lower_computed: f64,
+    upper: f64,
+    range_upper: f64,
+    lower_held_at_zero: bool,
+}
+
+impl Lines {
+    /// The lines from the reference values, already on the scale. On the
+    /// linear scale a lower limit below 0 is held at 0.
+    fn of(values: &[f64], scale: Scale) -> Self {
         let centre = values.iter().sum::<f64>() / values.len().max(1) as f64;
         let ranges: Vec<f64> = values.windows(2).map(range_of).collect();
         let mean_range = ranges.iter().sum::<f64>() / ranges.len().max(1) as f64;
+        let computed = centre - XMR_LIMIT * mean_range;
+        let held = scale == Scale::Linear && computed < 0.0;
         Self {
             centre,
             mean_range,
-            lower: centre - XMR_LIMIT * mean_range,
+            lower: if held { 0.0 } else { computed },
+            lower_computed: computed,
             upper: centre + XMR_LIMIT * mean_range,
             range_upper: XMR_RANGE_LIMIT * mean_range,
+            lower_held_at_zero: held,
+        }
+    }
+
+    /// Whether a value on the scale of the lines is outside the limits.
+    fn beyond(&self, value: f64) -> bool {
+        value > self.upper || value < self.lower
+    }
+
+    /// The limits as reported: each line back on the original scale.
+    fn reported(&self, scale: Scale) -> XmrLimits {
+        XmrLimits {
+            centre: scale.back(self.centre),
+            mean_range: scale.back(self.mean_range),
+            lower: scale.back(self.lower),
+            lower_computed: scale.back(self.lower_computed),
+            upper: scale.back(self.upper),
+            range_upper: scale.back(self.range_upper),
+            lower_held_at_zero: self.lower_held_at_zero,
         }
     }
 }
@@ -569,22 +850,35 @@ pub struct ValueChart {
     pub limits: Option<XmrLimits>,
     /// Points of the reference period.
     pub reference_points: usize,
-    /// Points looked at after it.
+    /// Points looked at after it, values of 0 left out on the log scale
+    /// included.
     pub looked_at: usize,
-    /// The state.
+    /// The state: in control, or the first point to look at.
     pub state: ValueState,
+    /// The scale the chart is drawn on.
+    pub scale: Scale,
+    /// Values of 0 left out, of the reference period and of the points
+    /// looked at: on the log scale, where 0 has no logarithm; always 0 on
+    /// the linear scale.
+    pub left_out_at_zero: usize,
+    /// The points to look at over every point looked at; `None` when the
+    /// chart was not drawn (too short).
+    pub signals: Option<Signals<ValueRule>>,
 }
 
 impl ValueChart {
-    /// Draws the XmR chart of a series of a value.
+    /// Draws the XmR chart of a series of a value on a scale.
     #[must_use]
-    pub fn of(series: &Series<Amount>, reference: &ReferencePeriod) -> Self {
+    pub fn of(series: &Series<Amount>, reference: &ReferencePeriod, scale: Scale) -> Self {
         let have = series.points().len();
         let too_short = |reference_points: usize, need: usize| Self {
             limits: None,
             reference_points,
             looked_at: 0,
             state: ValueState::TooShort { have, need },
+            scale,
+            left_out_at_zero: 0,
+            signals: None,
         };
         let Some((before, after)) = reference.split(series.points()) else {
             return too_short(have, reference.declared().max(MIN_REFERENCE_VALUE) + 1);
@@ -597,57 +891,121 @@ impl ValueChart {
             };
             return chart;
         }
-        let limits = XmrLimits::of(before);
+        let reference_values: Vec<f64> = before
+            .iter()
+            .filter_map(|point| scale.of(point.value.get()))
+            .collect();
+        // Each point looked at keeps its number among the points looked at.
+        let looked: Vec<(usize, &Point<Amount>, f64)> = after
+            .iter()
+            .enumerate()
+            .filter_map(|(index, point)| {
+                scale
+                    .of(point.value.get())
+                    .map(|value| (index, point, value))
+            })
+            .collect();
+        let left_out = (before.len() - reference_values.len()) + (after.len() - looked.len());
+        if reference_values.len() < MIN_REFERENCE_VALUE {
+            let mut chart = too_short(before.len(), MIN_REFERENCE_VALUE);
+            chart.state = ValueState::ReferenceTooShort {
+                have: reference_values.len(),
+                need: MIN_REFERENCE_VALUE,
+            };
+            chart.left_out_at_zero = left_out;
+            return chart;
+        }
+        let lines = Lines::of(&reference_values, scale);
+        let limits = lines.reported(scale);
         if after.is_empty() {
             let mut chart = too_short(before.len(), before.len() + 1);
             chart.limits = Some(limits);
+            chart.left_out_at_zero = left_out;
             return chart;
         }
+        let (first, signals) = value_signals(&lines, reference_values.last().copied(), &looked);
+        let state = match first {
+            Some(Raised { point, rule }) => ValueState::LookAt { point, rule },
+            None => ValueState::InControl,
+        };
         Self {
             limits: Some(limits),
             reference_points: before.len(),
             looked_at: after.len(),
-            state: value_state(&limits, before, after),
+            state,
+            scale,
+            left_out_at_zero: left_out,
+            signals: Some(signals),
         }
     }
 }
 
-fn value_state(
-    limits: &XmrLimits,
-    before: &[Point<Amount>],
-    after: &[Point<Amount>],
-) -> ValueState {
-    let mut previous = before.last().map(|point| point.value.get());
-    // Positive while the run is above the centre line, negative below.
-    let mut run = 0_isize;
-    for (index, point) in after.iter().enumerate() {
-        let value = point.value.get();
+/// A run on one side of the centre line after one more value: positive while
+/// the run is above the line, negative below, 0 on it.
+fn run_after(run: isize, value: f64, centre: f64) -> isize {
+    if value > centre {
+        run.max(0) + 1
+    } else if value < centre {
+        run.min(0) - 1
+    } else {
+        0
+    }
+}
+
+/// The points to look at among the points looked at, each with its number
+/// and its value on the scale of the lines; the first is the state of the
+/// chart.
+///
+/// A run on one side counts at the point that makes it [`RUN_LENGTH`] and
+/// at no other: the run grows by one a point, so it is exactly
+/// [`RUN_LENGTH`] once, and it is only broken by a point on the other side
+/// or on the centre line. A move above the limit of the range from a point
+/// beyond the limits is that spike again, and is neither counted nor the
+/// state at the end.
+fn value_signals(
+    lines: &Lines,
+    last_reference: Option<f64>,
+    looked: &[(usize, &Point<Amount>, f64)],
+) -> (Option<Raised<ValueRule>>, Signals<ValueRule>) {
+    let mut previous = last_reference;
+    let mut previous_beyond = last_reference.is_some_and(|value| lines.beyond(value));
+    // The run on one side as it is: positive above the centre line.
+    let mut side = 0_isize;
+    let mut tally = Tally::new();
+    for (index, point, value) in looked {
+        let value = *value;
         let moved = previous.map_or(0.0, |earlier| (value - earlier).abs());
+        let beyond = lines.beyond(value);
+        // The range from a spike is the spike, already counted.
+        let range = moved > lines.range_upper && !previous_beyond;
         previous = Some(value);
-        run = if value > limits.centre {
-            run.max(0) + 1
-        } else if value < limits.centre {
-            run.min(0) - 1
-        } else {
-            0
-        };
-        let rule = if value > limits.upper || value < limits.lower {
+        previous_beyond = beyond;
+        side = run_after(side, value, lines.centre);
+        let rule = if beyond {
             Some(ValueRule::BeyondLimits)
-        } else if moved > limits.range_upper {
+        } else if range {
             Some(ValueRule::RangeAboveLimit)
-        } else if run.unsigned_abs() >= RUN_LENGTH {
+        } else if side.unsigned_abs() == RUN_LENGTH {
             Some(ValueRule::RunOnOneSide)
         } else {
             None
         };
-        if let Some(rule) = rule {
-            return ValueState::LookAt {
-                point: SignalPoint::of(index, point),
+        let raised = rule.map(|rule| Raised {
+            point: SignalPoint::of(*index, *point),
+            rule,
+        });
+        let still =
+            rule.or_else(|| (side.unsigned_abs() >= RUN_LENGTH).then_some(ValueRule::RunOnOneSide));
+        let at_end = match still {
+            Some(rule) => AtEnd::InSignal(Raised {
+                point: SignalPoint::of(*index, *point),
                 rule,
-            };
-        }
+            }),
+            None => AtEnd::InControl,
+        };
+        tally.point(raised, at_end);
     }
-    ValueState::InControl
+    tally.signals()
 }
 
 /// A chart of either kind.
@@ -767,7 +1125,11 @@ mod tests {
         let reference = [10.0, 12.0, 11.0, 13.0, 12.0, 11.0, 10.0, 12.0];
         let mut values = reference.to_vec();
         values.push(11.0);
-        let chart = ValueChart::of(&cost_series(&values), &ReferencePeriod::First(8));
+        let chart = ValueChart::of(
+            &cost_series(&values),
+            &ReferencePeriod::First(8),
+            Scale::Linear,
+        );
         let limits = chart.limits.unwrap();
         // Mean 11.375; moving ranges 2 1 2 1 1 1 2, mean 10/7.
         assert!((limits.centre - 11.375).abs() < 1e-9);
@@ -782,7 +1144,11 @@ mod tests {
     fn a_value_beyond_the_limits_is_a_point_to_look_at() {
         let mut values = vec![10.0, 12.0, 11.0, 13.0, 12.0, 11.0, 10.0, 12.0];
         values.extend([11.0, 30.0]);
-        let chart = ValueChart::of(&cost_series(&values), &ReferencePeriod::First(8));
+        let chart = ValueChart::of(
+            &cost_series(&values),
+            &ReferencePeriod::First(8),
+            Scale::Linear,
+        );
         let ValueState::LookAt { point, rule } = chart.state else {
             panic!("a point to look at, not {:?}", chart.state);
         };
@@ -793,7 +1159,11 @@ mod tests {
     fn eight_values_on_one_side_are_a_point_to_look_at() {
         let mut values = vec![10.0, 12.0, 11.0, 13.0, 12.0, 11.0, 10.0, 12.0];
         values.extend([12.0; 8]);
-        let chart = ValueChart::of(&cost_series(&values), &ReferencePeriod::First(8));
+        let chart = ValueChart::of(
+            &cost_series(&values),
+            &ReferencePeriod::First(8),
+            Scale::Linear,
+        );
         let ValueState::LookAt { point, rule } = chart.state else {
             panic!("a point to look at, not {:?}", chart.state);
         };
@@ -802,7 +1172,11 @@ mod tests {
 
     #[test]
     fn a_value_series_shorter_than_its_reference_is_too_short() {
-        let chart = ValueChart::of(&cost_series(&[1.0, 2.0]), &ReferencePeriod::First(8));
+        let chart = ValueChart::of(
+            &cost_series(&[1.0, 2.0]),
+            &ReferencePeriod::First(8),
+            Scale::Linear,
+        );
         assert_eq!(chart.state, ValueState::TooShort { have: 2, need: 9 });
     }
 
@@ -830,12 +1204,234 @@ mod tests {
         let chart = ValueChart::of(
             &cost_series(&[1.0; 20]),
             &ReferencePeriod::Until(Timestamp::from_millis(4000)),
+            Scale::Linear,
         );
         assert_eq!(
             chart.state,
             ValueState::ReferenceTooShort { have: 5, need: 8 }
         );
         assert!(chart.limits.is_none());
+    }
+
+    const REFERENCE: [f64; 8] = [10.0, 12.0, 11.0, 13.0, 12.0, 11.0, 10.0, 12.0];
+
+    fn value_chart(after: &[f64]) -> ValueChart {
+        let mut values = REFERENCE.to_vec();
+        values.extend_from_slice(after);
+        ValueChart::of(
+            &cost_series(&values),
+            &ReferencePeriod::First(8),
+            Scale::Linear,
+        )
+    }
+
+    #[test]
+    fn a_lower_limit_below_0_is_held_at_0_and_says_so() {
+        // Mean 5.5, every moving range 9: computed lower limit 5.5 - 23.94.
+        let values = [1.0, 10.0, 1.0, 10.0, 1.0, 10.0, 1.0, 10.0, 0.0, 5.0];
+        let chart = ValueChart::of(
+            &cost_series(&values),
+            &ReferencePeriod::First(8),
+            Scale::Linear,
+        );
+        let limits = chart.limits.unwrap();
+        assert_eq!(limits.lower, 0.0);
+        assert!(limits.lower_held_at_zero);
+        assert!((limits.lower_computed - (5.5 - 2.66 * 9.0)).abs() < 1e-9);
+        assert!((limits.upper - (5.5 + 2.66 * 9.0)).abs() < 1e-9);
+        // A value of 0 is at the limit, not beyond it.
+        assert_eq!(chart.state, ValueState::InControl);
+        let kept = value_chart(&[11.0]).limits.unwrap();
+        assert!(!kept.lower_held_at_zero);
+        assert_eq!(kept.lower_computed, kept.lower);
+    }
+
+    #[test]
+    fn a_log_chart_leaves_out_and_counts_0_and_reports_its_limits_back() {
+        let e = std::f64::consts::E;
+        // Logarithms 0, 1, 0, 1, ...: mean 0.5, mean moving range 1; the
+        // reference of 9 holds one 0, left out.
+        let mut values = vec![1.0, e, 1.0, e, 0.0, 1.0, e, 1.0, e];
+        values.extend([0.0, 2.0]);
+        let chart = ValueChart::of(
+            &cost_series(&values),
+            &ReferencePeriod::First(9),
+            Scale::Log,
+        );
+        assert_eq!(chart.scale, Scale::Log);
+        assert_eq!(chart.left_out_at_zero, 2);
+        assert_eq!((chart.reference_points, chart.looked_at), (9, 2));
+        let limits = chart.limits.unwrap();
+        assert!((limits.centre - 0.5_f64.exp()).abs() < 1e-9);
+        assert!((limits.upper - (0.5 + 2.66_f64).exp()).abs() < 1e-9);
+        assert!((limits.lower - (0.5 - 2.66_f64).exp()).abs() < 1e-9);
+        assert!((limits.range_upper - 3.267_f64.exp()).abs() < 1e-9);
+        assert!(!limits.lower_held_at_zero);
+        assert_eq!(chart.state, ValueState::InControl);
+        // A value far above, on the log scale, is beyond the limits and keeps
+        // its number among the points looked at.
+        values.push(1000.0);
+        let chart = ValueChart::of(
+            &cost_series(&values),
+            &ReferencePeriod::First(9),
+            Scale::Log,
+        );
+        let ValueState::LookAt { point, rule } = chart.state else {
+            panic!("a point to look at, not {:?}", chart.state);
+        };
+        assert_eq!((point.number, rule), (3, ValueRule::BeyondLimits));
+    }
+
+    #[test]
+    fn a_log_chart_whose_reference_is_mostly_0_is_too_short() {
+        let mut values = vec![0.0; 4];
+        values.extend([1.0; 6]);
+        let chart = ValueChart::of(
+            &cost_series(&values),
+            &ReferencePeriod::First(8),
+            Scale::Log,
+        );
+        assert_eq!(
+            chart.state,
+            ValueState::ReferenceTooShort { have: 4, need: 8 }
+        );
+        assert_eq!(chart.left_out_at_zero, 4);
+    }
+
+    #[test]
+    fn a_rate_chart_goes_on_after_a_signal_from_0() {
+        // A signal comes within 20 failures from 0 (the test above), so forty
+        // failures in a row give at least two once the statistic starts again.
+        let mut verdicts = vec![true; 20];
+        verdicts.extend(vec![false; 40]);
+        verdicts.extend(vec![true; 40]);
+        let chart = RateChart::of(
+            &rate_series(&verdicts),
+            &ReferencePeriod::First(0),
+            &declared(0.2, 0.4, 370.0),
+        )
+        .unwrap();
+        let RateState::Signal { point: first, .. } = &chart.state else {
+            panic!("a signal, not {:?}", chart.state);
+        };
+        let signals = chart.signals.clone().unwrap();
+        assert!(signals.count >= 2, "{signals:?}");
+        let latest = signals.latest.unwrap();
+        assert!(latest.point.number > first.number && latest.point.number <= 60);
+        assert_eq!(signals.at_end, AtEnd::InControl);
+        // The forty successes at the end bring the statistic back to 0.
+        assert_eq!(chart.end_statistic, Some(0.0));
+        // The first signal is the one a chart that stopped would report.
+        let mut stopped = vec![true; 20];
+        stopped.extend(vec![false; 20]);
+        let alone = RateChart::of(
+            &rate_series(&stopped),
+            &ReferencePeriod::First(0),
+            &declared(0.2, 0.4, 370.0),
+        )
+        .unwrap();
+        assert_eq!(alone.state, chart.state);
+        assert_eq!(alone.statistic, chart.statistic);
+    }
+
+    #[test]
+    fn a_rate_chart_in_control_counts_no_signal() {
+        let verdicts: Vec<bool> = (0..60).map(|i| i % 5 != 0).collect();
+        let chart = RateChart::of(
+            &rate_series(&verdicts),
+            &ReferencePeriod::First(0),
+            &declared(0.2, 0.4, 370.0),
+        )
+        .unwrap();
+        let signals = chart.signals.unwrap();
+        assert_eq!((signals.count, signals.latest), (0, None));
+        assert_eq!(signals.at_end, AtEnd::InControl);
+        // Each failure moves the statistic up 2 steps and the four successes
+        // after it bring it back to 0, where the series ends.
+        assert_eq!(chart.end_statistic, Some(0.0));
+    }
+
+    #[test]
+    fn a_value_chart_counts_each_spike_once_and_not_its_ranges() {
+        // Limits 7.575 to 15.175, limit of the range 3.267 x 10/7 = 4.667.
+        // Each 30 is beyond the limits; each move back to 11 is above the
+        // limit of the range but comes from that spike: the same event, not
+        // counted. The last 11 moves nothing.
+        let chart = value_chart(&[30.0, 11.0, 30.0, 11.0, 11.0]);
+        let signals = chart.signals.unwrap();
+        assert_eq!(signals.count, 2);
+        assert_eq!(
+            signals
+                .latest
+                .map(|raised| (raised.point.number, raised.rule)),
+            Some((3, ValueRule::BeyondLimits))
+        );
+        assert_eq!(signals.at_end, AtEnd::InControl);
+        let ValueState::LookAt { point, .. } = chart.state else {
+            panic!("a point to look at, not {:?}", chart.state);
+        };
+        assert_eq!(point.number, 1);
+        // The range from a spike is not the state at the end either.
+        let after_spike = value_chart(&[30.0, 11.0]).signals.unwrap();
+        assert_eq!(after_spike.count, 1);
+        assert_eq!(after_spike.at_end, AtEnd::InControl);
+    }
+
+    #[test]
+    fn a_move_above_the_limit_of_the_range_with_no_spike_beside_it_counts() {
+        // 8 is within the limits and 4 from the last reference value 12; 14
+        // is within them and 6 from 8, above the limit of the range 4.667.
+        let signals = value_chart(&[8.0, 14.0]).signals.unwrap();
+        assert_eq!(signals.count, 1);
+        let AtEnd::InSignal(raised) = signals.at_end else {
+            panic!("in a signal at the end");
+        };
+        assert_eq!(
+            (raised.point.number, raised.rule),
+            (2, ValueRule::RangeAboveLimit)
+        );
+    }
+
+    #[test]
+    fn a_run_counts_once_while_it_goes_on_and_a_run_going_on_is_the_end_state() {
+        let chart = value_chart(&[12.0; 17]);
+        let signals = chart.signals.unwrap();
+        // At point 8 only; points 9 to 17 go on with the same run.
+        assert_eq!(signals.count, 1);
+        assert_eq!(
+            signals
+                .latest
+                .map(|raised| (raised.point.number, raised.rule)),
+            Some((8, ValueRule::RunOnOneSide))
+        );
+        let AtEnd::InSignal(raised) = signals.at_end else {
+            panic!("in a signal at the end");
+        };
+        assert_eq!(
+            (raised.point.number, raised.rule),
+            (17, ValueRule::RunOnOneSide)
+        );
+        // A point below the centre line breaks the run; a new run of 8 counts
+        // again, at point 17.
+        let mut broken = vec![12.0; 8];
+        broken.push(10.0);
+        broken.extend([12.0; 8]);
+        let signals = value_chart(&broken).signals.unwrap();
+        assert_eq!(signals.count, 2);
+        assert_eq!(
+            signals
+                .latest
+                .map(|raised| (raised.point.number, raised.rule)),
+            Some((17, ValueRule::RunOnOneSide))
+        );
+    }
+
+    #[test]
+    fn a_scale_is_read_from_its_name_and_gives_it_back() {
+        for scale in [Scale::Linear, Scale::Log] {
+            assert_eq!(Scale::from_name(scale.name()), Some(scale));
+        }
+        assert_eq!(Scale::from_name("square"), None);
     }
 
     #[test]
