@@ -185,8 +185,112 @@ and this project adheres to
   never absent. A trial whose `values` holds `@trials` or `@judgements` is
   unread: the two names are kept for these counts. Any other name, one
   starting with `@` too, is a named value as before.
+- A CUSUM of a rate watches the upper side, the lower side or both
+  (`side = "upper" | "lower" | "both"`, with `p1` and `p1_lower`), each side
+  with its own statistic, signals and restart; a rate to detect left out
+  with `side` is the odds of failure doubled (upper) or halved (lower).
+  Beside its count of signals a CUSUM gives the count of false signals
+  expected at the in-control average run length of each side (computed by
+  the Markov chain of the statistic) and whether the count is within the
+  99% Poisson quantile of it (`false signals expected`, `false signals at
+  most`, `signals against chance`; JSON `false_signals`, `sides`).
+- The p chart, for a rate grouped by `@day`, `@week` or `@month`
+  (`period = "@week"` in a `[[chart]]`): the centre is the pooled rate of
+  the reference periods, each period has its own three-sigma limits from
+  its own count, clipped to 0 and 1, and a period with fewer units than
+  `min_units` (20) is shown and not judged. A baseline whose units were all
+  judged good (or all bad) has no variation and is refused (`cannot be
+  charted: the baseline has no variation …`, `ChartError::NoVariation`):
+  its limits would be the centre itself, and one unit off it would signal.
+- `chart --metric <ID>`: the default chart of one metric without a
+  definitions file (the CUSUM of the upper side for a rate, XmR for a
+  value), with `--param` for what a definition would set and the baseline
+  of `--baseline-until` or `--baseline-first`. By default the baseline is
+  the first 100 points of a CUSUM, 20 of XmR or 4 periods of a p chart, or
+  half the series when it holds fewer than twice as many, never under what
+  the method needs (20 points for a CUSUM that takes `p0` from it, 8 for
+  XmR, one period for a p chart); a shortened baseline says so on the line
+  `baseline:` (`shortened from 100 to 37: the series has 74 points; fix it
+  with --baseline-first`, JSON `baseline.shortened_from`), and a series too
+  short for it says how to give one. The same chart in a definitions file
+  prints the same: both are built by one constructor
+  (`ChartDefinition::from_keys`), and the keys that exclude each other are
+  refused in the same words from both.
+- Every chart states its baseline: the points (or periods) of its
+  reference, their first and last moment, and the centre they gave (JSON
+  `baseline`).
+- The reference value of a CUSUM side may be `a/m` (`k used` above 0.5 is
+  possible): when `1/round(1/k)` does not lie strictly between the two
+  rates of the side (a lower side at a `p0` above about 0.6, or two rates
+  close together on one side of 0.5), the smallest grid `m` up to 1000 with
+  an `a/m` between them is taken, and a side for which none exists is
+  refused (`ChartError::NoReferenceValue`) instead of being designed so that
+  it can never detect its shift.
+- Dated events: an events file (TOML, version 1: `name`, `at`, an optional
+  `note` and an optional `scope` of one condition) given with `--events`.
+  `chart` lists the events in each chart's series and those within
+  `--event-window` (7 days) before its first signal, and with `--signals`
+  before each signal and episode. `compare --around <NAME>` reads the units
+  before an event against the units from it on, and `compare --split-at
+  <MOMENT|DATE>` the same at a moment given as it is: one reading a
+  moment, with the units and the time of each side, figures and no verdict,
+  said to be records split after the fact. The split is the one `--until`
+  and `--since` make, so both give the figures of the same split by dates.
+- `utility` and `bootstrap-change` give, for each group, `units left out
+  for the value` and `bad among them`, and take `left_out_margin` (0.05);
+  `compare` gives the same counts in its cost lines (JSON
+  `cost_units.*.left_out`, `left_out_bad`, `cost_problems`). Each value of
+  `beside` of `utility` gives the same counts in its part (`units left out,
+  reference`, `bad among them, reference`, and the same for `other`), and a
+  problem the rule finds there adds to that part the figure `not
+  representative`; the conclusion rests on `value_metric` alone.
 
 ### Changed
+
+- The output of every existing chart: its text gains a line `baseline: N
+  points, from <first> to <last>; centre <c>` (of a p chart, periods), and
+  every CUSUM gains the line `false signals expected by chance at the
+  average run length reached: …` before its line of signals. Its JSON row
+  gains `baseline` (`points`, `first`, `last`, `centre`, and
+  `shortened_from` for a shortened default) and, for a CUSUM, `sides` (one
+  entry a side) and `false_signals`; the finding of the `cusum` analysis
+  gains the figure `sides` and the figures `false signals expected`, `false
+  signals at most` and `signals against chance`. A reader that matches
+  whole lines or whole documents of `chart` has to allow for them.
+- A baseline until a moment (`reference = { until = … }`,
+  `--baseline-until`) is the units strictly before the moment, as `--until`
+  reads it, for every chart: a unit at the moment is looked at (it was in
+  the baseline of a CUSUM and of XmR), and a p chart takes the periods that
+  end at or before the moment.
+- The error texts of a chart's keys are those of `chart --metric --param`
+  in the definitions file too: a period, side or scale of another name
+  reads `the method chart takes … under "<key>"`, and `"p0" and "arl0"
+  need "p1" or "side"`.
+- For library users: `Coverage` has private fields with accessors and a
+  checked `Coverage::new`; `FalseSignals`, `RateChart` and `PeriodLimits`
+  have private fields with accessors of the same names; `PChart::of`
+  returns a `Result`; `ReferencePeriod` gained `Default`, `ValueChart` and
+  `PChart` gained `default_baseline`; `ChartError` gained `NoReferenceValue`
+  and `NoVariation`; `ChartParamsError` gained `Keys`; `CusumSpec`,
+  `PeriodSpec` and `Scale` gained `from_params`, and `DerivedKey` gained
+  `from_name`; `Params` gained `has`.
+
+- For library users: `RateChart` holds its sides
+  (`sides: Option<Watch<Box<SideChart>>>`, each with its design, statistic,
+  signals, statistic at the end and `FalseSignals`), with `design()` and `side()` in place of the fields
+  `design`, `statistic` and `end_statistic`; `CusumSpec` holds a
+  `Watch<Shift>` (`CusumSpec::new` and `from_definition` still build the
+  upper side); `CusumDesign` gained `side`; `RateRule` gained
+  `LowerAboveLimit`, `PeriodAbove` and `PeriodBelow`; `Chart` gained
+  `Period(PChart)` and `ChartMethod` gained `PChart`; `ValueChart` and
+  `RateChart` gained `reference_range`; `Drawn` gained `range`;
+  `ChartReport` gained `events`; `Evidence` gained `Unrepresentative`;
+  `CostUnits` gained `left_out` and `left_out_bad`; `CompareKind` gained
+  `ApartInTime`; `DefinitionsError` gained `PeriodCondition`;
+  `UseCaseError` gained `Chart`, `UnknownEvent` and `SplitOutside`.
+- `compare --metric` and `--cost` no longer need `--by` at parse time:
+  they name what `--by`, `--around` or `--split-at` compare, and are refused
+  with a message without one of them.
 
 - For library users: `Trial` gained `case`; `Facts.trials` holds each trial
   with where it was read (`ReadTrial`); `InputSummary` gained
@@ -211,6 +315,23 @@ and this project adheres to
 
 ### Fixed
 
+- `utility` no longer concludes over a reading that left out every bad unit
+  of a group for want of the value: when the units judged that carry no
+  value are every bad unit of a group, or move a group's rate by more than
+  `left_out_margin`, the evidence is `unrepresentative` (text `not
+  representative: <reason>; no conclusion`), the figures are given, and
+  there is no conclusion. `bootstrap-change` and the cost lines of
+  `compare` apply the same rule (`LeftOutRule`, one place). A value missing
+  evenly over good and bad units changes nothing. "More than the margin"
+  is decided on the counts in whole numbers, the margin read to a
+  millionth, so a shift of exactly the margin (0.75 against 0.7 at 0.05) is
+  not a problem.
+- An experiment whose condition is a key derived from the time (`@day`,
+  `@week`, `@month`) is refused at reading the definitions, with the reason
+  and the way to compare the periods (`compare --by @week`). An experiment
+  whose two groups do not overlap in time at all is reported with the time
+  of each group, a note, and no verdict (JSON assignment `apart_in_time`),
+  and an analysis of it reads its groups as not assigned.
 - A trial id seen twice no longer stops every command. The first trial of
   an id stands; a later line with the same id is an unread line, reported
   with its file and line, `the same trial again` when it repeats the first
