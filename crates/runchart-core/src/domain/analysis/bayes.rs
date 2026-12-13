@@ -206,6 +206,7 @@ mod tests {
         analysis.analyse(&RateInput {
             series: &series,
             baseline: Baseline::default(),
+            rounds: &BTreeMap::new(),
         })
     }
 

@@ -1,4 +1,4 @@
-//! The use cases: `report`, `chart`, `compare` and `analyse`.
+//! The use cases: `report`, `chart`, `compare`, `analyse` and `agree`.
 //!
 //! Each takes the input, the definitions and a slice, and gives a result
 //! value that a view prints. The slice is an argument of every use case: the
@@ -33,12 +33,24 @@
 //! ```
 //!
 //! `analyse_one` runs one method by name on a metric, or on two groups split
-//! by hand (not assigned), without a definitions file.
+//! by hand (not assigned), without a definitions file. A rate analysis gets
+//! the series with each unit's rounds to its first good verdict, a group
+//! analysis each group with the latest trial of each of its units (where a
+//! unit's case is read); every method of the shape gets the same input.
+//!
+//! `agree` runs one lens method on two lenses over the units of the slice:
+//!
+//! ```text
+//! slice ──judged_by_both(lens A, lens B)──► LensInput ──► Finding ──┐
+//!                     └──────────────────► counts ──────────────────┴─► AgreementReport
+//! ```
 //!
 //! Errors ([`UseCaseError`]):
 //!
 //! - `Source`: an input could not be used; see [`SourceError`];
-//! - `Records`: two trials of the input have one id; give each its own;
+//! - `Records`: two trials of the records have one id; give each its own.
+//!   `load` does not fail on it: it keeps the first trial of an id and
+//!   reports the later ones as unread lines;
 //! - `UnknownExperiment`, `UnknownMetric`, `NotARate`, `NotAValue`: the
 //!   command named something the definitions do not hold, or of the wrong
 //!   kind; name one they do;
@@ -51,14 +63,19 @@
 //! - `WrongShape`: the method reads another kind of metric than the one
 //!   named; name one of the kind it reads;
 //! - `NeedsGroups`, `NotGroups`: a method that compares two groups was given
-//!   none, or another method was given two; give or leave out the split.
+//!   none, or another method was given two; give or leave out the split;
+//! - `NeedsLenses`, `NotLenses`: a method that reads two lenses was given a
+//!   metric, or `agree` was given a method of another shape; run a lens
+//!   method with `agree`, and the others with `analyse`.
 
 use std::collections::BTreeMap;
 
-use super::ports::{CostSource, DefinitionSource, FactSource, SourceError, Unpriced, Unread};
+use super::ports::{
+    CostSource, DefinitionSource, FactSource, Origin, SourceError, Unpriced, Unread,
+};
 use crate::domain::analysis::{
-    self, Analysis, FactorInput, Finding, GroupAnalysis, GroupInput, Param, ParamError, RateInput,
-    Shape, ValueInput,
+    self, Analysis, FactorInput, Finding, GroupAnalysis, GroupInput, LensInput, Param, ParamError,
+    RateInput, Shape, ValueInput,
 };
 use crate::domain::chart::{Chart, Episode, RateRule, ValueRule, episodes};
 use crate::domain::compare::{
@@ -66,10 +83,11 @@ use crate::domain::compare::{
 };
 use crate::domain::definitions::{AnalysisDefinition, Definitions, Drawn, Target};
 use crate::domain::fact::{
-    AbsentReason, Amount, ConditionKey, DuplicateTrial, Measure, Records, RunKey, Trial, TrialId,
+    AbsentReason, Amount, ConditionKey, DuplicateTrial, Lens, Measure, Records, RejectedTrial,
+    RunKey, SeenAgain, Trial, TrialId,
 };
 use crate::domain::group::{Group, grouping};
-use crate::domain::metric::{Counts, Measurement, MetricId, SeriesKey};
+use crate::domain::metric::{Counts, Measurement, MetricId, SeriesKey, judged_by_both};
 use crate::domain::slice::{Judged, Slice};
 
 /// Why a use case could not give a result.
@@ -78,7 +96,9 @@ pub enum UseCaseError {
     /// An input could not be used.
     #[error(transparent)]
     Source(#[from] SourceError),
-    /// Two trials of the input have one id.
+    /// Two trials of the records have one id. [`load`] keeps the first trial
+    /// of an id and reports the others as unread lines, so only records put
+    /// together another way get here.
     #[error(transparent)]
     Records(#[from] DuplicateTrial),
     /// No experiment of that name is defined.
@@ -124,6 +144,16 @@ pub enum UseCaseError {
     /// The method does not compare two groups, and two were given.
     #[error("the method {0} does not compare two groups: leave out the condition that splits them")]
     NotGroups(String),
+    /// The method reads two lenses, and a metric was given.
+    #[error(
+        "the method {0} reads two lenses over the units both judged: give the two lenses (the command agree) instead of a metric"
+    )]
+    NeedsLenses(String),
+    /// Two lenses were given to a method that does not read them.
+    #[error(
+        "the method {0} does not read two lenses: name a method of that shape (`runchart methods` lists them)"
+    )]
+    NotLenses(String),
 }
 
 /// A cost that reached no trial.
@@ -140,8 +170,14 @@ pub struct UnattributedCost {
 pub struct InputSummary {
     /// Lines read into a trial, a judgement or a cost.
     pub lines_read: usize,
-    /// Lines that were not read.
+    /// Lines that were not read, a second trial of an id among them.
     pub unread: Vec<Unread>,
+    /// Of the lines not read, those that repeat an earlier trial exactly:
+    /// harmless, no figure changes.
+    pub repeated_trials: usize,
+    /// Of the lines not read, those that carry another trial under the id of
+    /// an earlier one: what they held is in no figure.
+    pub conflicting_trials: usize,
     /// Costs that reached no trial.
     pub unattributed: Vec<UnattributedCost>,
     /// Runs the source of costs could give no cost for, each with why.
@@ -160,6 +196,15 @@ pub struct Input {
 /// Reads the facts and, when a source of costs is given, joins each cost to
 /// the trials with its run key.
 ///
+/// The first trial of an id stands. A later trial of the same id is left out
+/// by [`Records::keeping_first`] before any cost is joined, so it takes no
+/// cost and moves none, and it becomes an unread line at its file and line:
+/// `the same trial again` when it repeats the first exactly, `another trial
+/// with the id of line N` otherwise (with the file of the first when it is
+/// another). The summary counts the two apart
+/// ([`InputSummary::repeated_trials`], [`InputSummary::conflicting_trials`]);
+/// the rules of an id are stated in the doc of the records file adapter.
+///
 /// The cost of a run is counted once: the earliest trial of the run takes it,
 /// and the run's other trials are marked as carried by that trial. When a
 /// trial of the run already has a cost of its own in the records, the records
@@ -170,16 +215,30 @@ pub struct Input {
 ///
 /// # Errors
 ///
-/// A source could not be used, or two trials have one id.
+/// A source could not be used.
 pub fn load(facts: &dyn FactSource, costs: Option<&dyn CostSource>) -> Result<Input, UseCaseError> {
     let facts = facts.facts()?;
+    // Each trial goes in with where it was read, and a trial left out comes
+    // back with its own origin and that of the first trial of its id.
+    let trials = facts
+        .trials
+        .into_iter()
+        .map(|read| (read.trial, read.origin))
+        .collect();
+    let (kept, rejected) = Records::keeping_first(trials, facts.judgements);
     let mut summary = InputSummary {
-        lines_read: facts.lines_read,
+        lines_read: facts.lines_read.saturating_sub(rejected.len()),
         unread: facts.unread,
-        unattributed: Vec::new(),
-        unpriced: Vec::new(),
+        ..InputSummary::default()
     };
-    let mut trials = facts.trials;
+    for one in &rejected {
+        match one.seen {
+            SeenAgain::SameTrial => summary.repeated_trials += 1,
+            SeenAgain::OtherTrial => summary.conflicting_trials += 1,
+        }
+        summary.unread.push(rejected_line(one));
+    }
+    let (mut trials, judgements) = kept.into_parts();
     if let Some(costs) = costs {
         let costs = costs.costs()?;
         summary.lines_read += costs.lines_read;
@@ -189,9 +248,35 @@ pub fn load(facts: &dyn FactSource, costs: Option<&dyn CostSource>) -> Result<In
         summary.unpriced = costs.unpriced;
     }
     Ok(Input {
-        records: Records::new(trials, facts.judgements)?,
+        records: Records::new(trials, judgements)?,
         summary,
     })
+}
+
+/// The unread line of a trial left out for its id: where it was read, and
+/// why, naming where the first trial of the id was read.
+fn rejected_line(rejected: &RejectedTrial<Origin>) -> Unread {
+    let (at, first) = (&rejected.at, &rejected.first);
+    let of_first = if first.source == at.source {
+        format!("line {}", first.line)
+    } else {
+        format!("line {} of {}", first.line, first.source)
+    };
+    let reason = match rejected.seen {
+        SeenAgain::SameTrial => format!(
+            "the same trial again (the trial {} of {of_first}); it is ignored",
+            rejected.id
+        ),
+        SeenAgain::OtherTrial => format!(
+            "another trial with the id of {of_first} ({id}); the trial of {of_first} stands and this one is not read, and judgements naming {id} count for the trial that stands: give each trial its own id",
+            id = rejected.id
+        ),
+    };
+    Unread {
+        source: at.source.clone(),
+        line: at.line,
+        reason,
+    }
 }
 
 /// A trial of a run without a cost, whose own cost is absent, is absent for
@@ -736,6 +821,62 @@ pub fn analyse_one(
     })
 }
 
+/// The result of `agree`: one lens analysis of two lenses over the slice.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AgreementReport {
+    /// The slice the lenses are compared over.
+    pub slice: Slice,
+    /// What was read and what was not.
+    pub input: InputSummary,
+    /// The first lens.
+    pub first: Lens,
+    /// The second lens.
+    pub second: Lens,
+    /// The units of the slice (selected), those both lenses judged
+    /// (counted) and the others (no judgement).
+    pub counts: Counts,
+    /// What the method found.
+    pub finding: Finding,
+}
+
+/// One lens method, by name and with its parameters, on two lenses over the
+/// units of the slice: the verdict of the standing judgement of each lens
+/// for each unit, read with the default rule (the last judgement of each
+/// lens stands, as `--judged` and `--reason` read it, whatever rule a metric
+/// of the lens gives) by [`judged_by_both`]. The finding and the counts of
+/// the report come from that one reading.
+///
+/// # Errors
+///
+/// The method does not exist, its parameters are not what it takes, or it
+/// does not read two lenses.
+pub fn agree(
+    input: &Input,
+    slice: &Slice,
+    method: &str,
+    given: BTreeMap<String, Param>,
+    first: &Lens,
+    second: &Lens,
+) -> Result<AgreementReport, UseCaseError> {
+    let Analysis::Lenses(analysis) = analysis::build(method, given)? else {
+        return Err(UseCaseError::NotLenses(method.to_owned()));
+    };
+    let judged = judged_by_both(&input.records, slice, first, second);
+    let finding = analysis.analyse(&LensInput {
+        first,
+        second,
+        judged: &judged,
+    });
+    Ok(AgreementReport {
+        slice: slice.clone(),
+        input: input.summary.clone(),
+        first: first.clone(),
+        second: second.clone(),
+        counts: judged.counts(),
+        finding,
+    })
+}
+
 fn run_defined(
     context: &Context<'_>,
     definition: &AnalysisDefinition,
@@ -793,6 +934,7 @@ fn run_on_metric(
     if !shape.fits(&metric.kind) {
         return Err(match analysis {
             Analysis::Groups(_) => UseCaseError::NeedsGroups(method.to_owned()),
+            Analysis::Lenses(_) => UseCaseError::NeedsLenses(method.to_owned()),
             Analysis::Rate(_) | Analysis::Value(_) | Analysis::Factors(_) => wrong(),
         });
     }
@@ -802,9 +944,11 @@ fn run_on_metric(
         Analysis::Rate(analysis) => {
             let series = metric.rate_series(records, slice).ok_or_else(wrong)?;
             let baseline = metric.baseline().ok_or_else(wrong)?;
+            let rounds = metric.rate_rounds(records, slice).ok_or_else(wrong)?;
             let finding = analysis.analyse(&RateInput {
                 series: &series,
                 baseline,
+                rounds: &rounds,
             });
             (series.key().clone(), series.counts(), finding)
         }
@@ -828,6 +972,7 @@ fn run_on_metric(
             (metric.key(), counts, finding)
         }
         Analysis::Groups(_) => return Err(UseCaseError::NeedsGroups(method.to_owned())),
+        Analysis::Lenses(_) => return Err(UseCaseError::NeedsLenses(method.to_owned())),
     };
     Ok(AnalysisRow {
         target: Target::Metric(id.clone()),
@@ -892,11 +1037,13 @@ fn run_on_groups(
             name: &split.reference,
             rate: &reference_rate,
             values: values.iter().map(|(id, series, _)| (*id, series)).collect(),
+            latest: rate.latest_trials(records, &reference),
         },
         other: analysis::ComparedGroup {
             name: &split.other,
             rate: &other_rate,
             values: values.iter().map(|(id, _, series)| (*id, series)).collect(),
+            latest: rate.latest_trials(records, &other),
         },
         assigned: groups.assigned,
     });
@@ -923,7 +1070,7 @@ fn plus(one: Counts, other: Counts) -> Counts {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::app::ports::{Costs, Facts};
+    use crate::app::ports::{Costs, Facts, ReadTrial};
     use crate::domain::estimate::Standing;
     use crate::domain::fact::tests::{judgement, trial};
     use crate::domain::fact::{AbsentReason, Timestamp};
@@ -953,11 +1100,31 @@ mod tests {
             let at = facts.trials.len() as i64;
             let mut one = trial(&format!("t-{unit}"), &unit, "implement", at);
             one.conditions.insert(key.clone(), group.to_owned());
-            facts.trials.push(one);
+            add_trial(facts, one);
             facts
                 .judgements
                 .push(judgement("review", &unit, index < good, at));
         }
+    }
+
+    /// A trial with where it was read.
+    fn read_at(trial: Trial, origin: Origin) -> ReadTrial {
+        ReadTrial { trial, origin }
+    }
+
+    /// Hands a trial over as read on the next line of `records.jsonl`.
+    fn add_trial(facts: &mut Facts, trial: Trial) {
+        let line = facts.trials.len() + 1;
+        facts.trials.push(read_at(trial, at("records.jsonl", line)));
+    }
+
+    /// Trials as read on the lines of `records.jsonl`, one a line from 1.
+    fn read_in_order(trials: Vec<Trial>) -> Vec<ReadTrial> {
+        let mut facts = Facts::default();
+        for trial in trials {
+            add_trial(&mut facts, trial);
+        }
+        facts.trials
     }
 
     fn input_of_two_groups() -> Input {
@@ -982,7 +1149,7 @@ mod tests {
 
     fn joined(trials: Vec<Trial>, costs: &[(&str, f64)]) -> Input {
         let facts = Facts {
-            trials,
+            trials: read_in_order(trials),
             ..Facts::default()
         };
         let costs = Costs {
@@ -1191,7 +1358,7 @@ mod tests {
     #[test]
     fn a_run_without_a_price_is_listed_and_its_trials_say_why() {
         let facts = Facts {
-            trials: vec![of_run("t1", "u1", 1, "r1", absent())],
+            trials: read_in_order(vec![of_run("t1", "u1", 1, "r1", absent())]),
             ..Facts::default()
         };
         let costs = Costs {
@@ -1328,7 +1495,7 @@ mod tests {
             let at = facts.trials.len() as i64;
             let mut one = trial(&format!("t-{unit}"), &unit, "implement", at);
             one.cost = Measure::Present(Amount::new(2.0).unwrap());
-            facts.trials.push(one);
+            add_trial(&mut facts, one);
             facts.judgements.push(judgement("review", &unit, true, at));
         }
         load(&Given(facts), None).unwrap()
@@ -1412,9 +1579,8 @@ mod tests {
         .enumerate()
         {
             let unit = format!("u{index}");
-            facts
-                .trials
-                .push(trial(&format!("t{index}"), &unit, "implement", at));
+            let one = trial(&format!("t{index}"), &unit, "implement", at);
+            add_trial(&mut facts, one);
             facts.judgements.push(judgement("review", &unit, good, at));
         }
         let input = load(&Given(facts), None).unwrap();
@@ -1465,7 +1631,7 @@ mod tests {
                 let mut one = trial(&format!("t-{unit}"), &unit, "implement", at);
                 one.conditions.insert(key.clone(), group.to_owned());
                 one.cost = Measure::Present(Amount::new(*cost).unwrap());
-                facts.trials.push(one);
+                add_trial(&mut facts, one);
                 if index < judged {
                     facts.judgements.push(judgement("review", &unit, true, at));
                 }
@@ -1568,15 +1734,220 @@ mod tests {
         );
     }
 
+    fn at(source: &str, line: usize) -> Origin {
+        Origin {
+            source: source.to_owned(),
+            line,
+        }
+    }
+
     #[test]
-    fn two_trials_of_one_id_fail_the_load() {
+    fn a_second_trial_of_an_id_is_an_unread_line_and_the_first_stands() {
+        let mut conflict = trial("t1", "u2", "c", 2);
+        conflict.cost = Measure::Present(Amount::new(9.0).unwrap());
         let facts = Facts {
-            trials: vec![trial("t1", "u1", "c", 1), trial("t1", "u2", "c", 2)],
+            trials: vec![
+                read_at(trial("t1", "u1", "c", 1), at("a.jsonl", 1)),
+                read_at(trial("t2", "u3", "c", 3), at("a.jsonl", 2)),
+                read_at(trial("t1", "u1", "c", 1), at("a.jsonl", 5)),
+                read_at(conflict, at("b.jsonl", 1)),
+            ],
+            judgements: vec![judgement("review", "u1", true, 4)],
+            lines_read: 5,
+            unread: Vec::new(),
+        };
+        let input = load(&Given(facts), None).unwrap();
+        let ids: Vec<&str> = input
+            .records
+            .trials()
+            .iter()
+            .map(|t| t.id.as_str())
+            .collect();
+        assert_eq!(ids, ["t1", "t2"]);
+        assert_eq!(input.records.trials()[0].unit.as_str(), "u1");
+        let summary = &input.summary;
+        assert_eq!((summary.lines_read, summary.unread.len()), (3, 2));
+        assert_eq!(
+            (summary.repeated_trials, summary.conflicting_trials),
+            (1, 1)
+        );
+        assert_eq!(
+            (summary.unread[0].source.as_str(), summary.unread[0].line),
+            ("a.jsonl", 5)
+        );
+        assert!(
+            summary.unread[0]
+                .reason
+                .starts_with("the same trial again (the trial t1 of line 1)"),
+            "{}",
+            summary.unread[0].reason
+        );
+        assert_eq!(
+            (summary.unread[1].source.as_str(), summary.unread[1].line),
+            ("b.jsonl", 1)
+        );
+        assert!(
+            summary.unread[1]
+                .reason
+                .starts_with("another trial with the id of line 1 of a.jsonl (t1)"),
+            "{}",
+            summary.unread[1].reason
+        );
+        // A judgement naming t1 counts for the trial that stands.
+        assert!(
+            summary.unread[1]
+                .reason
+                .contains("judgements naming t1 count for the trial that stands"),
+            "{}",
+            summary.unread[1].reason
+        );
+    }
+
+    #[test]
+    fn a_trial_left_out_for_its_id_takes_no_cost_of_its_run() {
+        // A repeat of t1, then another trial under t1 of the same run that is
+        // earlier than the first: were it read, it would take the cost of the
+        // run and the first would be carried by it.
+        let first = of_run("t1", "u1", 5, "r1", absent());
+        let again = first.clone();
+        let earlier = of_run("t1", "u9", 1, "r1", absent());
+        let facts = Facts {
+            trials: read_in_order(vec![first, again, earlier]),
             ..Facts::default()
         };
+        let costs = Costs {
+            by_run: BTreeMap::from([(RunKey::new("r1").unwrap(), Amount::new(4.0).unwrap())]),
+            ..Costs::default()
+        };
+        let input = load(&Given(facts), Some(&GivenCosts(costs))).unwrap();
+        let trials = input.records.trials();
+        assert_eq!(trials.len(), 1);
+        assert_eq!(trials[0].cost, Measure::Present(Amount::new(4.0).unwrap()));
+        assert!(input.summary.unattributed.is_empty());
+        // The trial left out is reported at its own line.
+        assert_eq!(input.summary.unread[1].source, "records.jsonl");
+        assert_eq!(input.summary.unread[1].line, 3);
+    }
+
+    #[test]
+    fn agree_compares_two_lenses_over_the_units_of_the_slice() {
+        let mut facts = Facts::default();
+        // Four units: review and tests agree on u0 and u1, differ on u2; u3
+        // is judged by review only.
+        for (index, (review, tests)) in [
+            (true, Some(true)),
+            (false, Some(false)),
+            (true, Some(false)),
+            (true, None),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let unit = format!("u{index}");
+            let at = index as i64 * 10;
+            let one = trial(&format!("t{index}"), &unit, "implement", at);
+            add_trial(&mut facts, one);
+            facts
+                .judgements
+                .push(judgement("review", &unit, review, at));
+            if let Some(tests) = tests {
+                facts.judgements.push(judgement("tests", &unit, tests, at));
+            }
+        }
+        let input = load(&Given(facts), None).unwrap();
+        let (review, tests) = (Lens::new("review").unwrap(), Lens::new("tests").unwrap());
+        let given = BTreeMap::from([("min_units".to_owned(), Param::Number(1.0))]);
+        let report = agree(&input, &Slice::whole(), "agreement", given, &review, &tests).unwrap();
+        assert_eq!(report.finding.method(), "agreement");
+        assert_eq!(
+            (
+                report.counts.selected,
+                report.counts.counted,
+                report.counts.no_judgement
+            ),
+            (4, 3, 1)
+        );
+        assert_eq!(report.first, review);
         assert!(matches!(
-            load(&Given(facts), None),
-            Err(UseCaseError::Records(_))
+            agree(
+                &input,
+                &Slice::whole(),
+                "wilson",
+                BTreeMap::new(),
+                &review,
+                &tests
+            ),
+            Err(UseCaseError::NotLenses(_))
         ));
+        let definitions = definitions(None, &input.records).unwrap();
+        assert!(matches!(
+            analyse_one(
+                &input,
+                &definitions,
+                &Slice::whole(),
+                "agreement",
+                BTreeMap::new(),
+                &MetricId::new("review").unwrap(),
+                None,
+            ),
+            Err(UseCaseError::NeedsLenses(_))
+        ));
+    }
+
+    #[test]
+    fn a_group_analysis_reads_the_case_of_each_unit_and_a_rate_analysis_its_rounds() {
+        let key = ConditionKey::new("group").unwrap();
+        let mut facts = Facts::default();
+        // Twelve cases in both groups: control bad and treatment good in
+        // every one of them.
+        for index in 0..12 {
+            for (group, good) in [("control", false), ("treatment", true)] {
+                let unit = format!("{group}-{index}");
+                let at = facts.trials.len() as i64;
+                let mut one = trial(&format!("t-{unit}"), &unit, "implement", at);
+                one.conditions.insert(key.clone(), group.to_owned());
+                one.case = Some(crate::domain::fact::CaseId::new(format!("c{index}")).unwrap());
+                add_trial(&mut facts, one);
+                facts.judgements.push(judgement("review", &unit, good, at));
+            }
+        }
+        let input = load(&Given(facts), None).unwrap();
+        let definitions = definitions(None, &input.records).unwrap();
+        let review = MetricId::new("review").unwrap();
+        let report = analyse_one(
+            &input,
+            &definitions,
+            &Slice::whole(),
+            "paired",
+            BTreeMap::new(),
+            &review,
+            Some(&split(None)),
+        )
+        .unwrap();
+        let finding = &report.rows[0].finding;
+        let pairs = finding
+            .figures()
+            .iter()
+            .find(|f| f.label == "pairs")
+            .unwrap();
+        assert_eq!(pairs.quantity, crate::domain::analysis::Quantity::Count(12));
+        // Split by hand: no conclusion.
+        assert!(finding.conclusion().is_none());
+        let rounds = analyse_one(
+            &input,
+            &definitions,
+            &Slice::whole(),
+            "rounds",
+            BTreeMap::new(),
+            &review,
+            None,
+        )
+        .unwrap();
+        let round_1 = &rounds.rows[0].finding.parts()[0];
+        assert_eq!(round_1.heading, "round 1");
+        assert_eq!(
+            round_1.figures[0].quantity,
+            crate::domain::analysis::Quantity::Count(12)
+        );
     }
 }

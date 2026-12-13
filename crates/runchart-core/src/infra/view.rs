@@ -57,7 +57,20 @@
 //!   a line and its episodes, and its JSON row gains `signal_list` and
 //!   `episodes` (`gap`, `items` of `first`, `last`, `count`); a value chart
 //!   says `point to look at` and its row gains `points_to_look_at` instead,
-//!   never a key or a word `signal`.
+//!   never a key or a word `signal`;
+//! - when a trial was left out for its id (a second trial of an id is an
+//!   unread line), the line `input:` and the count of unread lines on the
+//!   error stream add `(of them r the same trial again, c another trial
+//!   under a used id)`, and `input` gains `repeated_trials` and
+//!   `conflicting_trials`; both keys are left out when 0, so an input
+//!   without such lines prints as before.
+//!
+//! `agree` prints in the envelope of the other commands (`command`
+//! `agree`) one row: the two lenses under `lenses` (`first`, `second`),
+//! `counts`, and its finding with the keys of the finding of an `analyse`
+//! row (`method`, `evidence`, `figures`, `parts`, `conclusion`, `notes`).
+//! Its text is the title `lenses <first> and <second> <method>` and the
+//! finding as `analyse` prints one.
 //!
 //! `report --by` is a document of its own form in the same envelope: under
 //! `by` the condition, `min_units`, the assignment (`after_the_fact`) and
@@ -119,8 +132,8 @@ use serde::Serialize;
 
 use super::time;
 use crate::app::usecase::{
-    AnalysisReport, AnalysisRow, ByReport, ChartReport, CompareKind, CompareReport, CompareRow,
-    Episodes, InputSummary, Report,
+    AgreementReport, AnalysisReport, AnalysisRow, ByReport, ChartReport, CompareKind,
+    CompareReport, CompareRow, Episodes, InputSummary, Report,
 };
 use crate::domain::analysis::{Evidence, Finding, Labelled, Method, Quantity, Unit};
 use crate::domain::chart::{
@@ -163,11 +176,25 @@ fn standing_text(standing: Standing) -> &'static str {
     }
 }
 
+/// The trials left out for their id among the unread lines, in words:
+/// ` (of them 1 the same trial again, 1 another trial under a used id)`, or
+/// nothing when there is none.
+fn seen_again_text(input: &InputSummary) -> String {
+    if input.repeated_trials == 0 && input.conflicting_trials == 0 {
+        return String::new();
+    }
+    format!(
+        " (of them {} the same trial again, {} another trial under a used id)",
+        input.repeated_trials, input.conflicting_trials
+    )
+}
+
 fn header(slice: &impl std::fmt::Display, input: &InputSummary) -> String {
     let mut text = format!(
-        "slice: {slice}\ninput: {} lines read, {} unread",
+        "slice: {slice}\ninput: {} lines read, {} unread{}",
         input.lines_read,
-        input.unread.len()
+        input.unread.len(),
+        seen_again_text(input)
     );
     if !input.unattributed.is_empty() {
         let total: f64 = input
@@ -202,7 +229,11 @@ pub fn unread_text(input: &InputSummary) -> String {
         ));
     }
     if !input.unread.is_empty() {
-        text.push_str(&format!("{} lines were not read\n", input.unread.len()));
+        text.push_str(&format!(
+            "{} lines were not read{}\n",
+            input.unread.len(),
+            seen_again_text(input)
+        ));
     }
     text
 }
@@ -761,9 +792,9 @@ fn finding_state_text(finding: &Finding) -> Option<String> {
     }
 }
 
-fn analysis_row_text(row: &AnalysisRow) -> String {
-    let finding = &row.finding;
-    let title = analysis_title(row);
+/// A finding under its title: the title with the conclusion or why there
+/// is none, the figures, the parts, the notes and the counts.
+fn finding_text(title: &str, finding: &Finding, counts: Counts) -> String {
     let mut text = match finding_state_text(finding) {
         Some(state) => format!("{title}: {state}\n"),
         None => format!("{title}\n"),
@@ -776,7 +807,35 @@ fn analysis_row_text(row: &AnalysisRow) -> String {
     for note in finding.notes() {
         text.push_str(&format!("    note: {note}\n"));
     }
-    text.push_str(&format!("    ({})\n", counts_text(row.counts)));
+    text.push_str(&format!("    ({})\n", counts_text(counts)));
+    text
+}
+
+fn analysis_row_text(row: &AnalysisRow) -> String {
+    finding_text(&analysis_title(row), &row.finding, row.counts)
+}
+
+/// The title of an agreement: its two lenses and its method.
+fn agreement_title(report: &AgreementReport) -> String {
+    format!(
+        "lenses {} and {} {}",
+        report.first,
+        report.second,
+        report.finding.method()
+    )
+}
+
+/// An agreement report as text: the title with the state, the figures, the
+/// parts (one a lens), the notes, and the counts (the units of the slice,
+/// those both lenses judged as counted).
+#[must_use]
+pub fn agreement_text(report: &AgreementReport) -> String {
+    let mut text = header(&report.slice, &report.input);
+    text.push_str(&finding_text(
+        &agreement_title(report),
+        &report.finding,
+        report.counts,
+    ));
     text
 }
 
@@ -912,6 +971,14 @@ struct DocumentDto<'a, R> {
 struct InputDto<'a> {
     lines_read: usize,
     unread: Vec<UnreadDto<'a>>,
+    /// Of the unread lines, the trials repeated exactly; added to version 1,
+    /// left out when 0.
+    #[serde(skip_serializing_if = "is_zero")]
+    repeated_trials: usize,
+    /// Of the unread lines, the other trials under a used id; added to
+    /// version 1, left out when 0.
+    #[serde(skip_serializing_if = "is_zero")]
+    conflicting_trials: usize,
     unattributed_costs: Vec<UnattributedDto<'a>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     unpriced_runs: Vec<UnpricedDto<'a>>,
@@ -1327,9 +1394,16 @@ fn document<R: Serialize>(
     Ok(text)
 }
 
+/// Whether a count is 0, for a key left out when it is.
+fn is_zero(count: &usize) -> bool {
+    *count == 0
+}
+
 fn input_dto(input: &InputSummary) -> InputDto<'_> {
     InputDto {
         lines_read: input.lines_read,
+        repeated_trials: input.repeated_trials,
+        conflicting_trials: input.conflicting_trials,
         unread: input
             .unread
             .iter()
@@ -1817,12 +1891,34 @@ struct AnalysisRowDto<'a> {
     version: u32,
     groups: Option<AnalysisGroupsDto<'a>>,
     counts: CountsDto,
+    #[serde(flatten)]
+    finding: FindingDto<'a>,
+}
+
+/// The keys of a finding, the same in a row of `analyse` and of `agree`.
+#[derive(Serialize)]
+struct FindingDto<'a> {
     method: &'static str,
     evidence: EvidenceDto<'a>,
     figures: Vec<LabelledDto<'a>>,
     parts: Vec<PartDto<'a>>,
     conclusion: Option<ConclusionDto<'a>>,
     notes: Vec<&'a str>,
+}
+
+/// The row of `agree`.
+#[derive(Serialize)]
+struct AgreementRowDto<'a> {
+    lenses: LensesDto<'a>,
+    counts: CountsDto,
+    #[serde(flatten)]
+    finding: FindingDto<'a>,
+}
+
+#[derive(Serialize)]
+struct LensesDto<'a> {
+    first: &'a str,
+    second: &'a str,
 }
 
 #[derive(Serialize)]
@@ -1988,6 +2084,12 @@ fn analysis_row_dto(row: &AnalysisRow) -> AnalysisRowDto<'_> {
             },
         }),
         counts: counts_dto(row.counts),
+        finding: finding_dto(finding),
+    }
+}
+
+fn finding_dto(finding: &Finding) -> FindingDto<'_> {
+    FindingDto {
         method: finding.method(),
         evidence: match finding.evidence() {
             Evidence::Enough => EvidenceDto::Enough,
@@ -2012,6 +2114,24 @@ fn analysis_row_dto(row: &AnalysisRow) -> AnalysisRowDto<'_> {
         }),
         notes: finding.notes().iter().map(String::as_str).collect(),
     }
+}
+
+/// An agreement report as one JSON document, in the envelope of the other
+/// commands, with one row: the lenses, the counts and the finding.
+///
+/// # Errors
+///
+/// `serde_json` could not write the document.
+pub fn agreement_json(report: &AgreementReport) -> Result<String, serde_json::Error> {
+    let row = AgreementRowDto {
+        lenses: LensesDto {
+            first: report.first.as_str(),
+            second: report.second.as_str(),
+        },
+        counts: counts_dto(report.counts),
+        finding: finding_dto(&report.finding),
+    };
+    document("agree", &report.slice, &report.input, vec![row])
 }
 
 /// An analysis report as one JSON document, in the same envelope as the
@@ -2463,6 +2583,76 @@ mod tests {
         let json: Value = serde_json::from_str(&report_json(&whole).unwrap()).unwrap();
         assert_eq!(json["rows"][1]["sum"], 78.0);
         assert!(json["rows"][1]["largest_tenth_share"].is_number());
+    }
+
+    #[test]
+    fn the_trials_left_out_for_their_id_are_counted_apart() {
+        let mut input = input();
+        let definitions = Definitions::defaults_for(&input.records);
+        let plain = usecase::report(&input, &definitions, &Slice::whole());
+        let json: Value = serde_json::from_str(&report_json(&plain).unwrap()).unwrap();
+        // Without such lines nothing changes.
+        assert!(json["input"].get("repeated_trials").is_none());
+        assert!(!report_text(&plain).contains("of them"));
+        for (line, reason) in [(5, "the same trial again"), (6, "another trial")] {
+            input.summary.unread.push(crate::app::ports::Unread {
+                source: "records.jsonl".to_owned(),
+                line,
+                reason: reason.to_owned(),
+            });
+        }
+        input.summary.repeated_trials = 1;
+        input.summary.conflicting_trials = 1;
+        let report = usecase::report(&input, &definitions, &Slice::whole());
+        let text = report_text(&report);
+        assert!(
+            text.contains(
+                "input: 4 lines read, 2 unread (of them 1 the same trial again, 1 another trial under a used id)\n"
+            ),
+            "{text}"
+        );
+        assert!(
+            unread_text(&input.summary).ends_with(
+                "2 lines were not read (of them 1 the same trial again, 1 another trial under a used id)\n"
+            ),
+            "{}",
+            unread_text(&input.summary)
+        );
+        let json: Value = serde_json::from_str(&report_json(&report).unwrap()).unwrap();
+        assert_eq!(json["input"]["repeated_trials"], 1);
+        assert_eq!(json["input"]["conflicting_trials"], 1);
+    }
+
+    #[test]
+    fn an_agreement_is_printed_from_its_finding() {
+        let input = input();
+        let review = crate::domain::fact::Lens::new("review").unwrap();
+        let report = usecase::agree(
+            &input,
+            &Slice::whole(),
+            "agreement",
+            std::collections::BTreeMap::new(),
+            &review,
+            &review,
+        )
+        .unwrap();
+        let text = agreement_text(&report);
+        assert!(
+            text.contains("lenses review and review agreement: too few: 2 of the 20 needed"),
+            "{text}"
+        );
+        assert!(text.contains("    first: review:\n"), "{text}");
+        assert!(text.contains("(units 2: counted 2, "), "{text}");
+        let json: Value = serde_json::from_str(&agreement_json(&report).unwrap()).unwrap();
+        assert_eq!(json["command"], "agree");
+        let row = &json["rows"][0];
+        assert_eq!(
+            row["lenses"],
+            json!({"first": "review", "second": "review"})
+        );
+        assert_eq!(row["method"], "agreement");
+        assert_eq!(row["evidence"]["state"], "too_few");
+        assert_eq!(row["counts"]["counted"], 2);
     }
 
     #[test]

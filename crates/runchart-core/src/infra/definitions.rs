@@ -20,6 +20,14 @@
 //! of = "cost"              # "cost", "duration", or the name of a value of the
 //!                          # trials ("queue_wait")
 //!
+//! [[metric]]
+//! id = "reviews"
+//! version = 1
+//! kind = "value"
+//! of = "@judgements"       # a count for each unit: "@trials", the trials of
+//! lens = "review"          # the unit, or "@judgements", the judgements of the
+//!                          # lens named on it; never absent
+//!
 //! [[chart]]
 //! metric = "review-pass"
 //! reference = { first = 30 }   # or { until = "2026-12-01T00:00:00Z" }
@@ -391,11 +399,16 @@ fn metric(dto: MetricDto) -> Result<Metric, String> {
                 None => Baseline::default(),
             },
         },
-        ("value", None, Some(of)) if dto.standing.is_none() && dto.baseline.is_none() => {
+        ("value", lens, Some(of)) if dto.standing.is_none() && dto.baseline.is_none() => {
+            let lens = lens
+                .as_deref()
+                .map(Lens::new)
+                .transpose()
+                .map_err(|e| named(e.to_string()))?;
             MetricKind::Value {
-                of: ValueOf::from_name(of).map_err(|e| {
+                of: ValueOf::from_name(of, lens).map_err(|e| {
                     named(format!(
-                        "\"of\" is \"cost\", \"duration\" or a value name: {e}"
+                        "\"of\" is \"cost\", \"duration\", \"@trials\", \"@judgements\" with \"lens\", or a value name: {e}"
                     ))
                 })?,
             }
@@ -403,7 +416,7 @@ fn metric(dto: MetricDto) -> Result<Metric, String> {
         ("rate", _, _) => return Err(named("a rate takes \"lens\" and no \"of\"".to_owned())),
         ("value", _, _) => {
             return Err(named(
-                "a value takes \"of\" and no \"lens\", \"standing\" or \"baseline\"".to_owned(),
+                "a value takes \"of\" and no \"standing\" or \"baseline\"; \"lens\" only with of = \"@judgements\"".to_owned(),
             ));
         }
         (other, _, _) => {
@@ -499,6 +512,7 @@ fn experiment(dto: ExperimentDto) -> Result<Experiment, String> {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+    use crate::domain::fact::ValueName;
 
     const FULL: &str = r#"
 v = 1
@@ -618,6 +632,44 @@ cost = "cost"
             let error = parse(text).unwrap_err();
             assert!(error.contains(part), "{text:?} gave {error:?}");
         }
+    }
+
+    #[test]
+    fn a_value_metric_counts_trials_or_the_judgements_of_a_lens() {
+        let head = "v = 1\n[[metric]]\nid = \"n\"\nversion = 1\nkind = \"value\"\n";
+        let read = |rest: &str| parse(&format!("{head}{rest}"));
+        let trials = read("of = \"@trials\"").unwrap();
+        assert_eq!(
+            trials.metrics()[0].kind,
+            MetricKind::Value {
+                of: ValueOf::Trials
+            }
+        );
+        let judged = read("of = \"@judgements\"\nlens = \"review\"").unwrap();
+        assert_eq!(
+            judged.metrics()[0].kind,
+            MetricKind::Value {
+                of: ValueOf::Judgements(Lens::new("review").unwrap())
+            }
+        );
+        for (rest, part) in [
+            ("of = \"@judgements\"", "give the lens"),
+            (
+                "of = \"cost\"\nlens = \"review\"",
+                "only with \"@judgements\"",
+            ),
+        ] {
+            let error = read(rest).unwrap_err();
+            assert!(error.contains(part), "{rest:?} gave {error:?}");
+        }
+        // Only the two exact names are reserved: `@runs` is a named value.
+        let named = read("of = \"@runs\"").unwrap();
+        assert_eq!(
+            named.metrics()[0].kind,
+            MetricKind::Value {
+                of: ValueOf::Named(ValueName::new("@runs").unwrap())
+            }
+        );
     }
 
     #[test]

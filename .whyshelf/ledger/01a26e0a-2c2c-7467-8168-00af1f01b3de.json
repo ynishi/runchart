@@ -1,0 +1,75 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "5e78c2adcff154f8d7619f65b75fc2956ebba2d6",
+      "hash": "sha256:ea7a491d960eb81326965df9f7f686ab0e813aab3a5608e8e01e3eb4bdbc7ffe",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/ports.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "e993cf126dc998a7224b37ebb4664f15a9660dcb",
+      "hash": "sha256:be7a7153062dbefad7dafe7ffdf0b1039e2e82d34f8ad60050aee645f0841469",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b5680d5f32164a3143f90628ab3d83a19fe20cf8",
+      "hash": "sha256:56055cade34f6b03e92e8f60165c71fd195cf31880af12be9dfc5488bea20363",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/usage_prices.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "58bff74fd48d6d79a65011485c192edc301a8149",
+      "hash": "sha256:f09dfc842d5432307b0d101c6a63a56be94657262105aa233152f450271922eb",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "5963a29880f179351cb6673650e2b35e7461b03c",
+      "hash": "sha256:0ba5cfd74fe56f2ec2a8ea6ebf32ca4e27797b44f1204954de9c623100dab1a8",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797142489879,
+  "expires": null,
+  "frame": [
+    {
+      "address": "c03d8880741548169145832b292853b2282c6c4d",
+      "hash": "sha256:49912096e979c2d4b274458aa7df5618539f4aeb3150d280caf87ffd498e74af",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "10"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26cfe-7c80-73ff-9d32-657d8fbe566a"
+    }
+  ],
+  "id": "01a26e0a-2c2c-7467-8168-00af1f01b3de",
+  "kind": "decision",
+  "reason": "The files these verifications name changed for feat/pairs; the tests they describe pass on that tree.",
+  "revision": "ceff96e2e6143ac8d0a3ec45007ffecf7aae04ae",
+  "seen": "sha256:e48e108903efaa59a30c227f47306f4fb401adc75620c00acfa62609b296fdbb",
+  "seen_address": "20a026c3e23de07de1b5c58b4c321ed1161f91d6",
+  "subject": "01a26cfe-7c80-73ff-9d32-657e356e15df",
+  "v": 1,
+  "verb": "approve"
+}

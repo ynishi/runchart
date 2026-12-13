@@ -22,6 +22,9 @@
 //!   size of a brief).
 //! - **Unit of work**: what is counted as one independent observation. A unit
 //!   may have several trials (work that was run again); a rate counts units.
+//! - **Case**: the piece of work a trial is an instance of, when the same
+//!   work is done under two conditions (the same task given to two models);
+//!   two groups are paired by it.
 //! - **Cell**: the kind of work a trial did. A free label; the order in which
 //!   cells ran is held nowhere.
 //! - **Condition**: an attribute of a trial, such as the model or the group
@@ -54,7 +57,10 @@
 //! # Example
 //!
 //! A records file is JSON Lines, a trial or a judgement a line
-//! ([`infra::facts_jsonl`] has the form):
+//! ([`infra::facts_jsonl`] has the form, with the optional keys `values`,
+//! `reason` and `case`, and states the rules of an id: a trial id is unique
+//! over all the files given to one command, the same trial written again is
+//! ignored with a notice, and another trial under a used id is not read):
 //!
 //! ```text
 //! {"v":1,"kind":"trial","id":"t-1","unit":"task-1","cell":"implement","at":"2026-12-12T09:00:00Z","cost":0.42}
@@ -137,6 +143,7 @@
 //! runchart analyse <RECORDS>... [options] [--compact]
 //! runchart analyse <RECORDS>... [options] --method <NAME> --metric <ID> [--param <KEY=VALUE>]...
 //!                                         [--by <KEY> --reference <VALUE> --other <VALUE>] [--compact]
+//! runchart agree   <RECORDS>... [options] --lens <LENS> --lens <LENS> [--method <NAME>] [--param <KEY=VALUE>]...
 //! runchart methods
 //!
 //! options:
@@ -240,6 +247,24 @@
 //!   only when the data was enough. `--compact` prints each finding (its
 //!   conclusion and figures) and each of its parts on one line, with every
 //!   figure of the default text.
+//!   Among the methods: `paired` pairs the units of two groups by the case
+//!   of their latest trial and reads the difference of the rates over the
+//!   pairs, with the Newcombe interval for paired data and the exact sign
+//!   test ([`domain::analysis::paired`]); `rounds` counts the units of a
+//!   rate by the round of their first good verdict, and `distribution` the
+//!   units of a value at each whole value ([`domain::analysis::rounds`]). A
+//!   value metric counts the trials of a unit with `of = "@trials"`, and the
+//!   judgements of a lens on it with `of = "@judgements"` and `lens`
+//!   ([`infra::definitions`]).
+//! - `agree` sets two lenses side by side over the units both judged: the
+//!   table of their verdicts and the units only one judged, the observed
+//!   agreement, Cohen's kappa with its interval, the agreement on good and
+//!   on bad apart, and the rate of each lens
+//!   ([`domain::analysis::agreement`]). The verdict of a lens for a unit is
+//!   its last judgement: the last judgement of each lens stands, the rule
+//!   `--judged` and `--reason` use. `--param
+//!   min_units=<N>` (20 by default) is the count below which kappa is not
+//!   given.
 //! - `methods` lists every method: its name, the input it reads and what it
 //!   answers. The list is [`domain::analysis::METHODS`], and the keys of
 //!   each method are in the doc of its module.
@@ -258,7 +283,10 @@
 //!
 //! The result goes to the standard output as text, or with `--json` as one
 //! JSON document with a version ([`infra::view`]). Lines of the input that
-//! were not read are listed on the standard error with their count.
+//! were not read are listed on the standard error with their count. A trial
+//! whose id was already read is one of them, told as `the same trial again`
+//! or `another trial with the id of line N`; the first trial of the id
+//! stands, and the line `input:` counts the two kinds apart.
 //!
 //! Exit codes:
 //!
@@ -336,6 +364,27 @@
 //! - The figures of the regression (`logit`) are checked by identities, such
 //!   as the odds ratio of a two by two table and the score equations at the
 //!   fit. They are not yet checked against another implementation.
+//! - `paired` pairs one unit of a case in each group: of several units of a
+//!   case in one group, the latest stands and the others are left out (the
+//!   finding counts them). It concludes only for groups assigned by an
+//!   experiment and from `min_discordant` discordant pairs on.
+//! - The interval of kappa rests on the large-sample standard error of
+//!   Fleiss, Cohen and Everitt (1969); it is wide and approximate for few
+//!   units, it is missing when that variance is not positive (as when the
+//!   lenses agree on every unit), and kappa is not given for a lens whose
+//!   verdict does not vary on the units both judged. `agree` reads two
+//!   lenses over the slice and has no table in the definitions file.
+//! - `agree` takes the last judgement of each lens for a unit, as `--judged`
+//!   and `--reason` do: a rate metric defined with `standing = "first"` is
+//!   not followed by `agree`, which may then read another verdict than that
+//!   metric for a unit judged more than once.
+//! - `rounds` orders the judgements of a unit by their time, then by their
+//!   order in the input, whatever the rule of the metric; a unit that never
+//!   passed is counted above every round in the median.
+//! - `distribution` counts a value with a fraction at its whole part.
+//! - A trial id is read once over all the files of a command: two files that
+//!   share ids are not two inputs. The library still refuses a duplicate id
+//!   outright with `Records::new`, for a caller that wants that.
 #![warn(missing_docs)]
 
 pub use runchart_core::*;
