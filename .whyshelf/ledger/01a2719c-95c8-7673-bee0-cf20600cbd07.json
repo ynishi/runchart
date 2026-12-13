@@ -1,0 +1,107 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "a8bee8bfc8fbcc99a284fade9d53ac25528482f6",
+      "hash": "sha256:d5a44efa16162815aa9e9a10610dcc9ad20a9b4ad05461f43dc20c2d76a2f995",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "43363776b9104f315f649ce2fb86b84feea77e8a",
+      "hash": "sha256:e1bcb55f9fbd9d9fdf247c9411eeb1b9df0bf22e42edb352377517a45f98009e",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/cusum.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "962d6346db6309bc3034ca5ef68dcf0b80898d14",
+      "hash": "sha256:bc20778a540d104c4852a19bf66aa1cf1089c9a1efd0f75c4b10f709f540fd95",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/mod.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "71c41da3aa1a135b72e10c08a6c2bbb19e546094",
+      "hash": "sha256:1a940fb9fcd615174fd51530a82030b6fcc0db2535433cf1fae14f862ba8b4df",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/p_chart.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "421fd75616b6fca5bc6bb7f4ad969527536c9a9c",
+      "hash": "sha256:bf3e17d27fb47e5a5965e2bb546fa071e81c0f336d5d651331c49865d6f731d5",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/xmr.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "0ec4c758d54f7959264f77071fe904c093e5967b",
+      "hash": "sha256:8ac5f1cb9af8e1f63e8e58e4e33aa654051cb62268c12b8938df84ceb2f5b6ab",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "4eb0d350cafdca33b60ea972dee133ac8acd34de",
+      "hash": "sha256:bdc7e8bb0953d0709d43d15bdad26b086f5158caca4ac283f8e6e0b19a8c6dd7",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/estimate.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "efe203bd609de4c37ab92c0664274514aed08778",
+      "hash": "sha256:a9dda6e3a50046568c8ad48f0933f459838a8e4be9fc429a93a0ff6f94ba0016",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "645b79d7abd77f54219931ba6b6d150c48e228eb",
+      "hash": "sha256:bc759b81034c9ebc90f99239f6a6e876f2d34ade08dc4f5de1b1dc724da28426",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797202416844,
+  "expires": null,
+  "frame": [
+    {
+      "address": "483979da1cdf6be4d7a2aa2b1c1bffa46101c9c6",
+      "hash": "sha256:705ce8dfa4aa059c31645ae90ffb260c4d3abb8ba9dfa0c83dfba3769151dcfa",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "22"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a2705c-37ab-72d7-9e3f-a9e2c1b9f142"
+    }
+  ],
+  "id": "01a2719c-95c8-7673-bee0-cf20600cbd07",
+  "kind": "decision",
+  "reason": "Read against the code of feat/chart-defaults: the documents state the words a chart uses by where it came from, the default baseline as a share of the series with the note of a centre far from the rest, Laney's limits of the chart of a rate over periods, and the quieter text output (metrics left out, unread lines by reason, the compact table of groups) as they are implemented, and `just check` passes on that tree.",
+  "revision": "ff92d6ff11c99749c67c4a9685d8a0c1bd66d06b",
+  "seen": "sha256:5ef0b754e16d519c21636549149e8bb2751d1b181cd4a076533cfa295f99cfc9",
+  "seen_address": "1d7757f5a088bc36dbca5d07fc2e5d71cab4786e",
+  "subject": "01a2705c-37af-7261-9850-9f87bc0efb24",
+  "v": 1,
+  "verb": "approve"
+}

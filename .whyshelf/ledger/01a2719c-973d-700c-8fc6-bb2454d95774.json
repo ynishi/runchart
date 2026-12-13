@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797202417175,
+  "expires": null,
+  "frame": [
+    {
+      "address": "671f6a8d22380fec044f828c1d6699816d243976",
+      "hash": "sha256:ef0fa468f90d9e6a4dc1d30edb2726c3606091f342be200d372aec1252ac037c",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "17"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a26f10-f757-7176-b714-cc0e6c6439a7"
+    }
+  ],
+  "id": "01a2719c-973d-700c-8fc6-bb2454d95774",
+  "kind": "decision",
+  "reason": "The files these documents name changed for feat/chart-defaults and the sentences the change makes different (the default baseline, the keys refused without a period, the words that name what to change) were brought in line; the tests they describe pass on that tree.",
+  "revision": "ff92d6ff11c99749c67c4a9685d8a0c1bd66d06b",
+  "seen": "sha256:c7d89e61c8c4e3f4b483fe317fa4e8dd7544fe81a5b8d00c35fa2ba60ebe2739",
+  "seen_address": "df244727099a0390583d0343eefc3165e991eb3e",
+  "subject": "01a26f10-f757-7176-b714-cc112fb64a6c",
+  "v": 1,
+  "verb": "approve"
+}

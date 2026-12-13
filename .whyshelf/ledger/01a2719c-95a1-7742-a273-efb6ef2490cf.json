@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797202416844,
+  "expires": null,
+  "frame": [
+    {
+      "address": "cacfe1dd575e48909cf6aa4cfa71d2043fcbe959",
+      "hash": "sha256:3b140e07b74652b416bb316230b037c04405396649aa89629568dea12adbd637",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "20"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a2705c-37a8-7e1c-99a0-089e83a4662e"
+    }
+  ],
+  "id": "01a2719c-95a1-7742-a273-efb6ef2490cf",
+  "kind": "decision",
+  "reason": "Read against the code of feat/chart-defaults: the documents state the words a chart uses by where it came from, the default baseline as a share of the series with the note of a centre far from the rest, Laney's limits of the chart of a rate over periods, and the quieter text output (metrics left out, unread lines by reason, the compact table of groups) as they are implemented, and `just check` passes on that tree.",
+  "revision": "ff92d6ff11c99749c67c4a9685d8a0c1bd66d06b",
+  "seen": "sha256:705ce8dfa4aa059c31645ae90ffb260c4d3abb8ba9dfa0c83dfba3769151dcfa",
+  "seen_address": "483979da1cdf6be4d7a2aa2b1c1bffa46101c9c6",
+  "subject": "01a2705c-37ab-72d7-9e3f-a9e2c1b9f142",
+  "v": 1,
+  "verb": "approve"
+}
