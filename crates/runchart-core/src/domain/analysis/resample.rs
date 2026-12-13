@@ -688,11 +688,13 @@ mod tests {
                 name: "a",
                 rate: &reference,
                 values: BTreeMap::new(),
+                latest: BTreeMap::new(),
             },
             other: ComparedGroup {
                 name: "b",
                 rate: &other,
                 values: BTreeMap::new(),
+                latest: BTreeMap::new(),
             },
             assigned: false,
         };
@@ -715,11 +717,13 @@ mod tests {
                 name: "a",
                 rate: &reference,
                 values: BTreeMap::new(),
+                latest: BTreeMap::new(),
             },
             other: ComparedGroup {
                 name: "b",
                 rate: &other,
                 values: BTreeMap::new(),
+                latest: BTreeMap::new(),
             },
             assigned: true,
         };
@@ -749,11 +753,13 @@ mod tests {
                 name: "a",
                 rate: &rate,
                 values: BTreeMap::from([(&id, &reference_cost)]),
+                latest: BTreeMap::new(),
             },
             other: ComparedGroup {
                 name: "b",
                 rate: &rate,
                 values: BTreeMap::from([(&id, &other_cost)]),
+                latest: BTreeMap::new(),
             },
             assigned: true,
         };
@@ -785,11 +791,13 @@ mod tests {
                 name: "a",
                 rate: &rate,
                 values: BTreeMap::from([(&id, &reference_cost)]),
+                latest: BTreeMap::new(),
             },
             other: ComparedGroup {
                 name: "b",
                 rate: &rate,
                 values: BTreeMap::from([(&id, &other_cost)]),
+                latest: BTreeMap::new(),
             },
             assigned: true,
         };
@@ -832,11 +840,13 @@ mod tests {
                 name: "a",
                 rate: &rate,
                 values: BTreeMap::from([(&id, &reference_cost)]),
+                latest: BTreeMap::new(),
             },
             other: ComparedGroup {
                 name: "b",
                 rate: &rate,
                 values: BTreeMap::from([(&id, &other_cost)]),
+                latest: BTreeMap::new(),
             },
             assigned: true,
         };
@@ -880,11 +890,13 @@ mod tests {
                 name: "a",
                 rate: &rate,
                 values: BTreeMap::from([(&id, &cost)]),
+                latest: BTreeMap::new(),
             },
             other: ComparedGroup {
                 name: "b",
                 rate: &none_judged,
                 values: BTreeMap::from([(&id, &cost)]),
+                latest: BTreeMap::new(),
             },
             assigned: true,
         };
@@ -907,11 +919,13 @@ mod tests {
                 name: "a",
                 rate: &rate,
                 values: BTreeMap::from([(&id, &reference_cost)]),
+                latest: BTreeMap::new(),
             },
             other: ComparedGroup {
                 name: "b",
                 rate: &rate,
                 values: BTreeMap::from([(&id, &none)]),
+                latest: BTreeMap::new(),
             },
             assigned: true,
         };

@@ -17,8 +17,9 @@
 //!   ├─► estimate   a rate with its interval, and its standing against a baseline
 //!   ├─► chart      in control, or a signal
 //!   ├─► compare    the difference of two groups, judged by an experiment
-//!   └─► analysis   any method of the registry, on a series, two groups or
-//!                  the units with their factors: one Finding each
+//!   └─► analysis   any method of the registry, on a series, two groups,
+//!                  the units with their factors, or two lenses over the
+//!                  units both judged: one Finding each
 //!
 //! definitions  what the user decided: metrics (a rate with its baseline),
 //!              charts, experiments, and the analyses to run on them

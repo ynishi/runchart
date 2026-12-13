@@ -26,19 +26,57 @@
 //! {"v":1,"kind":"judgement", ..., "verdict":"bad","reason":"spec"}
 //! ```
 //!
-//! - `run`, `conditions`, `cost`, `duration` and `values` may be left out of
-//!   a trial. A value left out is absent with the reason "not recorded"; a
-//!   value that could not be measured is written `{"absent":"<why>"}`.
-//!   Neither is 0.
+//! A trial may name the case it is an instance of, so that the same piece
+//! of work done under two conditions can be paired (the method `paired`):
+//!
+//! ```text
+//! {"v":1,"kind":"trial", ..., "case":"fix-login-bug"}
+//! ```
+//!
+//! - `run`, `conditions`, `cost`, `duration`, `values` and `case` may be left
+//!   out of a trial. A value left out is absent with the reason "not
+//!   recorded"; a value that could not be measured is written
+//!   `{"absent":"<why>"}`. Neither is 0.
 //! - Each entry of `values` is a number at or above 0 or `{"absent":"<why>"}`;
 //!   its name is a value name, and not `cost` or `duration`, which are keys of
-//!   their own. A name a trial does not carry is not measured for it.
+//!   their own, nor `@trials` or `@judgements`, the names of the counts
+//!   runchart makes itself; any other name, one starting with `@` too, is a
+//!   named value. A name a trial does not carry is not measured for it.
 //! - `reason` may be given on a judgement with the verdict `"bad"` only.
 //! - `duration` is in seconds; `at` is RFC 3339.
 //! - `verdict` is `"good"` or `"bad"`.
 //!
-//! `values` and `reason` were added to version 1 as optional keys: a file
-//! without them reads as before.
+//! `values`, `reason` and `case` were added to version 1 as optional keys: a
+//! file without them reads as before.
+//!
+//! # The ids
+//!
+//! This is the one statement of what an id has to be; a tool that writes
+//! records follows it.
+//!
+//! - A trial id is unique over all the files given to one command, not only
+//!   within one file: two files that overlap are read as one input.
+//! - The same trial written again (a line equal to an earlier trial in every
+//!   key, such as an event delivered twice) is ignored with a notice: it is
+//!   an unread line `the same trial again`, and no figure changes.
+//! - Another trial under an id already read is not read: the first trial of
+//!   the id stands, and the later line is an unread line `another trial with
+//!   the id of line N`, naming the line of the first (and its file, when it
+//!   is another). Judgements naming that id count for the trial that stands.
+//!   What the later line holds (its unit, cell, time, conditions, cost and
+//!   values) is in no figure, so fix the writer.
+//! - Either way the command exits with 3, as for any unread line, and the
+//!   summary of the input counts the repeats and the conflicts apart from
+//!   the other unread lines.
+//! - A unit id is shared on purpose: every trial of one piece of work (a run
+//!   and its runs again) carries the unit's id, and the unit is what a rate
+//!   counts. A judgement carries no id and is never left out: several
+//!   judgements of one unit are meant, and which stands is the rule of the
+//!   metric.
+//! - When the source has no id of its own, make one that is stable for the
+//!   event: the source's id of the event, or a digest of what identifies it
+//!   (the session, the moment, the step). A counter that starts again in each
+//!   process or file gives two trials one id, and the second is not read.
 //!
 //! ```text
 //! file ──► line ──► JSON ──► version and kind ──► DTO ──► trial / judgement
@@ -50,6 +88,9 @@
 //!
 //! - a line that cannot be read is reported with its file, its line number
 //!   and the reason, and the others are still read;
+//! - each trial read is handed over with its file and line
+//!   ([`ReadTrial`]), so that the use case reports a second trial of an id at
+//!   its line; the adapter itself does not look at the ids;
 //! - a line of another version is reported as unread, not guessed at;
 //! - a key the form does not have makes its line unread;
 //! - an entry of `values` that is not a number or an absence, and a `reason`
@@ -66,12 +107,12 @@ use std::path::PathBuf;
 use serde::Deserialize;
 
 use super::time;
-use crate::app::ports::{FactSource, Facts, SourceError, Unread};
+use crate::app::ports::{FactSource, Facts, Origin, ReadTrial, SourceError, Unread};
 use crate::domain::fact::{
-    AbsentReason, Amount, Cell, ConditionKey, Conditions, Judgement, Lens, Measure, Reason, RunKey,
-    Subject, Trial, TrialId, UnitId, ValueName, Verdict,
+    AbsentReason, Amount, CaseId, Cell, ConditionKey, Conditions, Judgement, Lens, Measure, Reason,
+    RunKey, Subject, Trial, TrialId, UnitId, ValueName, Verdict,
 };
-use crate::domain::metric::ValueOf;
+use crate::domain::metric::{ValueOf, ValueOfError};
 use crate::domain::period::DERIVED_MARK;
 
 /// The version of the form this adapter reads.
@@ -103,7 +144,7 @@ impl FactSource for JsonlFacts {
 }
 
 enum Record {
-    Trial(Trial),
+    Trial(Box<Trial>),
     Judgement(Judgement),
 }
 
@@ -114,7 +155,13 @@ fn read_text(source: &str, text: &str, facts: &mut Facts) {
         }
         match read_line(line) {
             Ok(Record::Trial(trial)) => {
-                facts.trials.push(trial);
+                facts.trials.push(ReadTrial {
+                    trial: *trial,
+                    origin: Origin {
+                        source: source.to_owned(),
+                        line: index + 1,
+                    },
+                });
                 facts.lines_read += 1;
             }
             Ok(Record::Judgement(judgement)) => {
@@ -151,7 +198,7 @@ fn read_line(line: &str) -> Result<Record, String> {
         Some("trial") => serde_json::from_value::<TrialDto>(rest)
             .map_err(|error| error.to_string())?
             .into_trial()
-            .map(Record::Trial),
+            .map(|trial| Record::Trial(Box::new(trial))),
         Some("judgement") => serde_json::from_value::<JudgementDto>(rest)
             .map_err(|error| error.to_string())?
             .into_judgement()
@@ -185,6 +232,8 @@ struct TrialDto {
     duration: Option<MeasureDto>,
     #[serde(default)]
     values: BTreeMap<String, serde_json::Value>,
+    #[serde(default)]
+    case: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -226,11 +275,18 @@ fn named_value(
     value: serde_json::Value,
 ) -> Result<(ValueName, Measure<Amount>), String> {
     // The checks run in this order: a reserved name, the form, the name.
-    let value_name = match ValueOf::from_name(&name) {
+    // `@judgements` without a lens is refused as needing one: it is the name
+    // of a count all the same.
+    let value_name = match ValueOf::from_name(&name, None) {
         Ok(ValueOf::Named(value_name)) => Ok(value_name),
         Ok(ValueOf::Cost | ValueOf::Duration) => {
             return Err(format!(
                 "\"values\" holds {name:?}, which is a key of the trial of its own"
+            ));
+        }
+        Ok(ValueOf::Trials | ValueOf::Judgements(_)) | Err(ValueOfError::NeedsLens) => {
+            return Err(format!(
+                "\"values\" holds {name:?}, the name of a count runchart makes (@trials, @judgements); rename the value"
             ));
         }
         Err(error) => Err(error.to_string()),
@@ -270,6 +326,7 @@ impl TrialDto {
             cost: measure(self.cost)?,
             duration: measure(self.duration)?,
             values,
+            case: self.case.map(CaseId::new).transpose().map_err(text)?,
         })
     }
 }
@@ -325,7 +382,7 @@ mod tests {
     fn a_trial_and_a_judgement_are_read() {
         let facts = read(&format!("{TRIAL}\n\n{JUDGEMENT}\n"));
         assert_eq!((facts.lines_read, facts.unread.len()), (2, 0));
-        let trial = &facts.trials[0];
+        let trial = &facts.trials[0].trial;
         assert_eq!(trial.id.as_str(), "t1");
         assert_eq!(trial.cost, Measure::Present(Amount::new(0.42).unwrap()));
         assert!(matches!(&trial.duration, Measure::Absent(why) if why.as_str() == "interrupted"));
@@ -337,9 +394,8 @@ mod tests {
         let facts = read(
             r#"{"v":1,"kind":"trial","id":"t1","unit":"u1","cell":"c","at":"2026-12-12T09:30:15Z"}"#,
         );
-        assert!(
-            matches!(&facts.trials[0].cost, Measure::Absent(why) if why.as_str() == "not recorded")
-        );
+        let cost = &facts.trials[0].trial.cost;
+        assert!(matches!(cost, Measure::Absent(why) if why.as_str() == "not recorded"));
     }
 
     #[test]
@@ -379,7 +435,7 @@ mod tests {
         .join("\n");
         let facts = read(&text);
         assert_eq!((facts.lines_read, facts.unread.len()), (2, 0));
-        let values = &facts.trials[0].values;
+        let values = &facts.trials[0].trial.values;
         assert_eq!(
             values.get(&ValueName::new("wait").unwrap()),
             Some(&Measure::Present(Amount::new(12.5).unwrap()))
@@ -394,7 +450,7 @@ mod tests {
         );
         // A file without them reads as before.
         let before = read(&format!("{TRIAL}\n{JUDGEMENT}"));
-        assert!(before.trials[0].values.is_empty());
+        assert!(before.trials[0].trial.values.is_empty());
         assert_eq!(before.judgements[0].reason, None);
     }
 
@@ -426,6 +482,65 @@ mod tests {
             facts.unread[0].reason.contains("\"@month\""),
             "{}",
             facts.unread[0].reason
+        );
+    }
+
+    #[test]
+    fn each_trial_comes_with_its_file_and_line_and_the_ids_are_not_looked_at() {
+        let facts = read(&format!("{TRIAL}\n{JUDGEMENT}\n\n{TRIAL}\n"));
+        // The adapter hands both over; the use case decides on the id.
+        assert_eq!(facts.trials.len(), 2);
+        let lines: Vec<(&str, usize)> = facts
+            .trials
+            .iter()
+            .map(|read| (read.origin.source.as_str(), read.origin.line))
+            .collect();
+        assert_eq!(lines, [("records.jsonl", 1), ("records.jsonl", 4)]);
+    }
+
+    #[test]
+    fn a_case_is_read_and_a_file_without_it_reads_as_before() {
+        let facts = read(
+            r#"{"v":1,"kind":"trial","id":"t1","unit":"u1","cell":"c","at":"2026-12-12T09:30:15Z","case":"fix-login"}"#,
+        );
+        assert_eq!(
+            facts.trials[0].trial.case.as_ref().map(CaseId::as_str),
+            Some("fix-login")
+        );
+        assert_eq!(read(TRIAL).trials[0].trial.case, None);
+        let empty = read(
+            r#"{"v":1,"kind":"trial","id":"t1","unit":"u1","cell":"c","at":"2026-12-12T09:30:15Z","case":""}"#,
+        );
+        assert_eq!(empty.unread.len(), 1);
+        assert!(
+            empty.unread[0].reason.contains("a case"),
+            "{:?}",
+            empty.unread
+        );
+    }
+
+    #[test]
+    fn a_value_named_as_a_count_is_unread_and_another_name_with_the_mark_is_read() {
+        let text = [
+            r#"{"v":1,"kind":"trial","id":"t1","unit":"u1","cell":"c","at":"2026-12-12T09:30:15Z","values":{"@trials":3}}"#,
+            r#"{"v":1,"kind":"trial","id":"t2","unit":"u1","cell":"c","at":"2026-12-12T09:30:15Z","values":{"@judgements":3}}"#,
+            r#"{"v":1,"kind":"trial","id":"t3","unit":"u1","cell":"c","at":"2026-12-12T09:30:15Z","values":{"@runs":3}}"#,
+        ]
+        .join("\n");
+        let facts = read(&text);
+        assert_eq!((facts.lines_read, facts.unread.len()), (1, 2));
+        for (unread, name) in facts.unread.iter().zip(["\"@trials\"", "\"@judgements\""]) {
+            assert!(
+                unread.reason.contains(name) && unread.reason.contains("a count"),
+                "{}",
+                unread.reason
+            );
+        }
+        // Only the two exact names are reserved: `@runs` is a named value.
+        let values = &facts.trials[0].trial.values;
+        assert_eq!(
+            values.get(&ValueName::new("@runs").unwrap()),
+            Some(&Measure::Present(Amount::new(3.0).unwrap()))
         );
     }
 

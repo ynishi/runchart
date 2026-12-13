@@ -531,11 +531,13 @@ mod tests {
                     name: "before",
                     rate: &self.reference_rate,
                     values: self.values(&self.reference_cost, given),
+                    latest: BTreeMap::new(),
                 },
                 other: ComparedGroup {
                     name: "after",
                     rate: &self.other_rate,
                     values: self.values(&self.other_cost, given),
+                    latest: BTreeMap::new(),
                 },
                 assigned,
             }

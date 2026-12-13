@@ -1,6 +1,6 @@
 //! Analyses: the one place a computation is plugged in.
 //!
-//! An analysis is a type with its parameters as fields. It reads one of four
+//! An analysis is a type with its parameters as fields. It reads one of five
 //! input shapes and always answers with a [`Finding`]:
 //!
 //! ```text
@@ -9,17 +9,24 @@
 //!                    ▼  build(name, parameters)       METHODS: name -> constructor
 //!               Analysis (parameters checked: one that exists can run)
 //!                    │
-//!   ┌────────────────┼──────────────────┬──────────────────────┐
-//!   ▼                ▼                  ▼                      ▼
-//! RateAnalysis   ValueAnalysis     GroupAnalysis          FactorAnalysis
-//! a series of    a series of       two groups of one      the units of a rate
-//! verdicts       values, with the  rate, with values      with their factors
-//!                units' conditions
-//!   └────────────────┴──────────────────┴──────────────────────┘
+//!   ┌──────────────┬─┴────────────┬─────────────────┬────────────────┐
+//!   ▼              ▼              ▼                 ▼                ▼
+//! RateAnalysis  ValueAnalysis  GroupAnalysis     FactorAnalysis   LensAnalysis
+//! a series of   a series of    two groups of     the units of a   two lenses
+//! verdicts,     values, with   one rate, with    rate with their  over the units
+//! with each     the units'     values and each   factors          each judged
+//! unit's rounds conditions     unit's latest
+//!                              trial
+//!   └──────────────┴──────────────┴─────────────────┴────────────────┘
 //!                    ▼
 //!                 Finding: method, evidence, labelled figures, parts,
 //!                          an optional conclusion in words
 //! ```
+//!
+//! An input carries what any method of its shape may read, so a method that
+//! needs more of the records extends the input of its shape once, and every
+//! method of the shape gets it: the rounds of each unit in [`RateInput`],
+//! the latest trial of each unit (its case) in [`ComparedGroup`].
 //!
 //! Adding an analysis: one file in this directory with the type, its
 //! `build` function and its [`Method`] (made with `Method::new`), and one
@@ -28,6 +35,8 @@
 //! [`Finding`] without knowing its method. The definitions file reserves the
 //! keys `metric`, `experiment` and `method` of an `[[analysis]]` for the
 //! target and the method's name, so a method cannot use them as parameters.
+//! A lens analysis has no target in the definitions file: the command
+//! `agree` names its two lenses.
 //!
 //! Invariants:
 //!
@@ -48,16 +57,19 @@ use std::fmt;
 use std::sync::Arc;
 
 use super::estimate::Baseline;
-use super::fact::{Amount, Conditions, Timestamp, UnitId, Verdict};
-use super::metric::{MetricId, MetricKind, Series};
+use super::fact::{Amount, Conditions, Lens, Timestamp, Trial, UnitId, Verdict};
+use super::metric::{JudgedByBoth, MetricId, MetricKind, Rounds, Series};
 
+pub mod agreement;
 pub mod bayes;
 pub mod breakdown;
 pub mod classic;
 pub mod decision;
 pub mod logit;
+pub mod paired;
 pub mod random;
 pub mod resample;
+pub mod rounds;
 pub mod special;
 pub mod window;
 
@@ -353,6 +365,10 @@ pub struct RateInput<'a> {
     pub series: &'a Series<Verdict>,
     /// The baseline of the metric.
     pub baseline: Baseline,
+    /// For each unit the lens judged, how many judgements it took to the
+    /// first good one ([`Rounds`]); a unit the lens did not judge is not in
+    /// it. A method that reads no rounds ignores it.
+    pub rounds: &'a BTreeMap<UnitId, Rounds>,
 }
 
 /// What a value analysis reads.
@@ -376,6 +392,10 @@ pub struct ComparedGroup<'a> {
     /// The group's series of each value metric the analysis asked for
     /// ([`GroupAnalysis::values`]).
     pub values: BTreeMap<&'a MetricId, &'a Series<Amount>>,
+    /// The latest trial of each unit of the group the rate selects, as the
+    /// slice decides it: the trial the unit's case is read at. A method that
+    /// reads no trial ignores it.
+    pub latest: BTreeMap<&'a UnitId, &'a Trial>,
 }
 
 /// What a group analysis reads: two groups of one rate.
@@ -420,6 +440,19 @@ pub struct FactorInput<'a> {
     pub baseline: Baseline,
 }
 
+/// What a lens analysis reads: two lenses over the units of one slice.
+#[derive(Debug, Clone, Copy)]
+pub struct LensInput<'a> {
+    /// The first lens.
+    pub first: &'a Lens,
+    /// The second lens.
+    pub second: &'a Lens,
+    /// The verdicts of the units both lenses judged and the counts of the
+    /// units only one judged, as [`judged_by_both`](super::metric::judged_by_both)
+    /// decides them (the last judgement of each lens stands).
+    pub judged: &'a JudgedByBoth,
+}
+
 // ---------------------------------------------------------------- the traits
 
 /// An analysis of a series of verdicts.
@@ -451,6 +484,12 @@ pub trait FactorAnalysis: fmt::Debug + Send + Sync {
     fn analyse(&self, input: &FactorInput<'_>) -> Finding;
 }
 
+/// An analysis of two lenses over the units both judged.
+pub trait LensAnalysis: fmt::Debug + Send + Sync {
+    /// Runs it.
+    fn analyse(&self, input: &LensInput<'_>) -> Finding;
+}
+
 /// The input shape of an analysis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shape {
@@ -462,13 +501,17 @@ pub enum Shape {
     Groups,
     /// Units with factors: the target is a rate metric.
     Factors,
+    /// Two lenses over the units both judged: the target is two lenses, given
+    /// to the command `agree`.
+    Lenses,
 }
 
 impl Shape {
     /// Whether a metric of this kind is a target of this shape: a rate or
     /// factor analysis takes a rate metric, a value analysis a value metric,
-    /// and a group analysis no metric (its groups come from an experiment or
-    /// a split). This is the one place a shape is paired with a metric kind.
+    /// and a group analysis and a lens analysis no metric (the groups come
+    /// from an experiment or a split, the lenses are named). This is the one
+    /// place a shape is paired with a metric kind.
     #[must_use]
     pub fn fits(self, kind: &MetricKind) -> bool {
         match (self, kind) {
@@ -476,7 +519,7 @@ impl Shape {
             | (Self::Value, MetricKind::Value { .. }) => true,
             (Self::Rate | Self::Factors, MetricKind::Value { .. })
             | (Self::Value, MetricKind::Rate { .. })
-            | (Self::Groups, _) => false,
+            | (Self::Groups | Self::Lenses, _) => false,
         }
     }
 }
@@ -488,6 +531,7 @@ impl fmt::Display for Shape {
             Self::Value => "a value metric",
             Self::Groups => "two groups of a rate metric",
             Self::Factors => "a rate metric with its factors",
+            Self::Lenses => "two lenses over the units both judged",
         })
     }
 }
@@ -503,6 +547,8 @@ pub enum Analysis {
     Groups(Arc<dyn GroupAnalysis>),
     /// Of units with factors.
     Factors(Arc<dyn FactorAnalysis>),
+    /// Of two lenses.
+    Lenses(Arc<dyn LensAnalysis>),
 }
 
 impl Analysis {
@@ -514,6 +560,7 @@ impl Analysis {
             Self::Value(_) => Shape::Value,
             Self::Groups(_) => Shape::Groups,
             Self::Factors(_) => Shape::Factors,
+            Self::Lenses(_) => Shape::Lenses,
         }
     }
 }
@@ -845,6 +892,10 @@ pub const METHODS: &[Method] = &[
     resample::BOOTSTRAP_CHANGE,
     decision::UTILITY,
     logit::LOGIT,
+    paired::PAIRED,
+    agreement::AGREEMENT,
+    rounds::ROUNDS,
+    rounds::DISTRIBUTION,
 ];
 
 /// Builds the analysis of a method name from the parameters given.

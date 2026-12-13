@@ -55,11 +55,34 @@ pub struct Unread {
     pub reason: String,
 }
 
+/// Where a record was read: the source and its line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Origin {
+    /// The source, such as a file's path.
+    pub source: String,
+    /// The line, counted from 1.
+    pub line: usize,
+}
+
+/// A trial with where it was read: the two travel together, so a trial
+/// always has its origin.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReadTrial {
+    /// The trial.
+    pub trial: Trial,
+    /// Where it was read.
+    pub origin: Origin,
+}
+
 /// What a source of facts gave.
+///
+/// Each trial comes with where it was read ([`ReadTrial`]), so that a trial
+/// the use case cannot take (a second trial of an id) is reported at its
+/// line as an unread line is.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Facts {
-    /// The trials read.
-    pub trials: Vec<Trial>,
+    /// The trials read, each with where it was read.
+    pub trials: Vec<ReadTrial>,
     /// The judgements read.
     pub judgements: Vec<Judgement>,
     /// How many lines were read into a trial or a judgement.

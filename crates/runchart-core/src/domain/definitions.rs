@@ -15,8 +15,9 @@
 //! - an experiment is about a rate, and the cost it names is a value;
 //! - an analysis names a target that is defined, its shape fits the target
 //!   (a rate or factor analysis takes a rate metric, a value analysis a value
-//!   metric, a group analysis an experiment), and every value metric a group
-//!   analysis reads is defined and is a value.
+//!   metric, a group analysis an experiment; a lens analysis has no target
+//!   here and is refused), and every value metric a group analysis reads is
+//!   defined and is a value.
 //!
 //! Whether a method fits a metric is decided here and nowhere else:
 //! [`ChartDefinition::draw`] pairs a method with a series, and a use case or
@@ -359,7 +360,7 @@ impl fmt::Display for DefinitionsError {
                 shape,
             } => write!(
                 f,
-                "the method {method} reads {shape}, and {target} is not one: name a target of that kind (\"metric\" for a rate or a value, \"experiment\" for two groups)"
+                "the method {method} reads {shape}, and {target} is not one: name a target of that kind (\"metric\" for a rate or a value, \"experiment\" for two groups; two lenses are given to the command agree)"
             ),
             Self::NotAValue { named_by, metric } => write!(
                 f,

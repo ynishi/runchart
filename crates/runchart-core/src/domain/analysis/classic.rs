@@ -664,6 +664,7 @@ mod tests {
         analysis.analyse(&RateInput {
             series: &series,
             baseline: Baseline::default(),
+            rounds: &BTreeMap::new(),
         })
     }
 
@@ -1033,11 +1034,13 @@ mod tests {
                 name: "control",
                 rate: &reference,
                 values: BTreeMap::new(),
+                latest: BTreeMap::new(),
             },
             other: ComparedGroup {
                 name: "treatment",
                 rate: &other,
                 values: BTreeMap::new(),
+                latest: BTreeMap::new(),
             },
             assigned: false,
         });

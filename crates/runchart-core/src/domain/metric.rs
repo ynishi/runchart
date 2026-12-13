@@ -24,20 +24,35 @@
 //!
 //! A value metric reads the cost, the time, or any named value of a trial
 //! ([`ValueOf`]); all three are summed over the unit's trials the same way.
+//! It can also count, for each unit, its trials (`@trials`) or the
+//! judgements of a lens on it (`@judgements`): a count is a number for every
+//! unit and is never absent.
+//!
+//! ```text
+//! judgements of the lens on a unit and on its trials (judgements_by_unit)
+//!   ├─► the rule of the metric (Which) ──► the standing judgement
+//!   ├─► in order of time, then of input ──► the rounds to the first good one
+//!   └─► how many ──────────────────────────► the value @judgements
+//! ```
 //!
 //! Invariants:
 //!
 //! - a rate counts units of work, one observation each; the trials and the
 //!   items inside one unit are never counted as observations;
+//! - which judgements of a lens belong to a unit is decided in one function,
+//!   for the standing judgement, the rounds ([`Rounds`]) and the count of
+//!   judgements alike;
 //! - which judgement stands when a unit has several from the lens is the
 //!   definition's rule ([`Which`]) and is decided nowhere else; a slice
 //!   selecting by judgement reads it with the default rule through the same
-//!   function;
+//!   function, and so does [`judged_by_both`], the one place the units two
+//!   lenses both judged are told from those only one judged;
 //! - the same definition and the same records give the same series;
 //! - a series cannot be taken apart from its [`Counts`]: the units left out
 //!   are counted by reason, and the counts add up to the units selected;
 //! - a value absent in one trial of a unit, or not carried by it, leaves the
-//!   unit out as an absent value: it is never read as 0.
+//!   unit out as an absent value: it is never read as 0. A count is not a
+//!   measured value: a unit the lens never judged has 0 judgements.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -111,44 +126,109 @@ pub enum ValueOf {
     Duration,
     /// A named value of the trials: the sum over the unit's trials.
     Named(ValueName),
+    /// The count of the unit's trials the metric and the slice select: a
+    /// number for every unit, never absent.
+    Trials,
+    /// The count of the judgements of a lens on the unit and on its trials:
+    /// a number for every unit (0 for a unit the lens never judged), never
+    /// absent.
+    Judgements(Lens),
 }
 
+/// The name of a value refused by [`ValueOf::from_name`]. Fix it in the
+/// definitions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ValueOfError {
+    /// The name is not a valid value name.
+    Text(TextError),
+    /// `@judgements` was given without the lens whose judgements it counts.
+    NeedsLens,
+    /// A lens was given with a value that reads none.
+    LensNotRead {
+        /// The name of the value.
+        name: String,
+    },
+}
+
+impl fmt::Display for ValueOfError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Text(error) => write!(f, "{error}"),
+            Self::NeedsLens => f.write_str(
+                "\"@judgements\" counts the judgements of one lens: give the lens (\"lens\")",
+            ),
+            Self::LensNotRead { name } => write!(
+                f,
+                "a lens is given only with \"@judgements\", and the value is {name:?}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ValueOfError {}
+
 impl ValueOf {
-    /// The name of the value: `cost`, `duration`, or the name of a named
-    /// value.
+    /// The name of the value: `cost`, `duration`, `@trials`, `@judgements`
+    /// (the lens is not part of the name), or the name of a named value.
     #[must_use]
     pub fn name(&self) -> &str {
         match self {
             Self::Cost => "cost",
             Self::Duration => "duration",
             Self::Named(name) => name.as_str(),
+            Self::Trials => "@trials",
+            Self::Judgements(_) => "@judgements",
         }
     }
 
-    /// The value of a name: `cost` and `duration` are the trial's own values,
-    /// any other name is a named value. This and [`ValueOf::name`] are the
-    /// one place the two reserved names are written.
+    /// The value of a name, with the lens a count of judgements needs:
+    /// `cost` and `duration` are the trial's own values, `@trials` counts the
+    /// trials of a unit, `@judgements` with a lens counts that lens's
+    /// judgements of it, and any other name is a named value (one starting
+    /// with `@` too: only the two exact names of the counts are reserved).
+    /// This and [`ValueOf::name`] are the one place the reserved names are
+    /// written.
     ///
     /// # Errors
     ///
-    /// The name is not a valid value name.
-    pub fn from_name(name: &str) -> Result<Self, TextError> {
-        Ok(match name {
+    /// The name is not a valid value name, is `@judgements` without a lens,
+    /// or is another value with a lens.
+    pub fn from_name(name: &str, lens: Option<Lens>) -> Result<Self, ValueOfError> {
+        let value = match name {
             "cost" => Self::Cost,
             "duration" => Self::Duration,
-            other => Self::Named(ValueName::new(other)?),
-        })
+            "@trials" => Self::Trials,
+            "@judgements" => return lens.map(Self::Judgements).ok_or(ValueOfError::NeedsLens),
+            other => Self::Named(ValueName::new(other).map_err(ValueOfError::Text)?),
+        };
+        match lens {
+            None => Ok(value),
+            Some(_) => Err(ValueOfError::LensNotRead {
+                name: name.to_owned(),
+            }),
+        }
     }
 
     /// The measure of this value in a trial; `None` when the trial does not
-    /// carry it.
+    /// carry it, and for a count, which is of a unit and not of a trial.
     fn measure<'a>(&self, trial: &'a Trial) -> Option<&'a Measure<Amount>> {
         match self {
             Self::Cost => Some(&trial.cost),
             Self::Duration => Some(&trial.duration),
             Self::Named(name) => trial.values.get(name),
+            Self::Trials | Self::Judgements(_) => None,
         }
     }
+}
+
+/// How many judgements of a lens a unit took to its first good verdict,
+/// the judgements in order of their time, then of the input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rounds {
+    /// The first good verdict is the judgement of this round, counted from 1.
+    PassedAt(u64),
+    /// No judgement of the lens is good; the unit has had this many.
+    NotYet(u64),
 }
 
 /// What a metric measures.
@@ -412,6 +492,46 @@ impl Metric {
         Some((factor_units, counts))
     }
 
+    /// For each unit of a rate over a slice that the lens judged, how many
+    /// of its judgements it took to the first good one ([`Rounds`]); `None`
+    /// when the metric is a value. The judgements are those the standing
+    /// judgement is chosen from (of the unit and of every one of its
+    /// trials), in order of their time, then of the input; the rule of the
+    /// metric (`last`, `first`) does not enter.
+    #[must_use]
+    pub fn rate_rounds(
+        &self,
+        records: &Records,
+        slice: &Slice,
+    ) -> Option<BTreeMap<UnitId, Rounds>> {
+        let MetricKind::Rate { lens, .. } = &self.kind else {
+            return None;
+        };
+        let units = self.units(records, slice);
+        Some(
+            judgements_by_unit(records, &units, lens)
+                .into_iter()
+                .map(|(unit, judgements)| (unit.clone(), rounds_of(judgements)))
+                .collect(),
+        )
+    }
+
+    /// The latest trial of each unit the metric and the slice select, as the
+    /// slice decides it
+    /// ([`SlicedUnit::latest`](super::slice::SlicedUnit::latest)): the trial
+    /// a unit's group, period and case are read at.
+    #[must_use]
+    pub fn latest_trials<'a>(
+        &self,
+        records: &'a Records,
+        slice: &Slice,
+    ) -> BTreeMap<&'a UnitId, &'a Trial> {
+        self.units(records, slice)
+            .into_iter()
+            .map(|(unit, sliced)| (unit, sliced.latest))
+            .collect()
+    }
+
     /// What a series of the metric is of: the key its series carry.
     #[must_use]
     pub fn key(&self) -> SeriesKey {
@@ -487,7 +607,7 @@ impl Metric {
         };
         let units = self.units(records, slice);
         let conditions = unit_conditions(&units, slice);
-        Some((self.value_of_units(of, &units, slice), conditions))
+        Some((self.value_of_units(of, records, &units, slice), conditions))
     }
 
     fn units<'a>(&self, records: &'a Records, slice: &Slice) -> Units<'a> {
@@ -511,15 +631,21 @@ impl Metric {
     }
 
     fn value(&self, of: &ValueOf, records: &Records, slice: &Slice) -> Series<Amount> {
-        self.value_of_units(of, &self.units(records, slice), slice)
+        self.value_of_units(of, records, &self.units(records, slice), slice)
     }
 
-    fn value_of_units(&self, of: &ValueOf, units: &Units<'_>, slice: &Slice) -> Series<Amount> {
+    fn value_of_units(
+        &self,
+        of: &ValueOf,
+        records: &Records,
+        units: &Units<'_>,
+        slice: &Slice,
+    ) -> Series<Amount> {
         let mut counts = Counts {
             selected: units.len() as u64,
             ..Counts::default()
         };
-        let points = value_points(units, of, &mut counts);
+        let points = value_points(records, units, of, &mut counts);
         self.finish(Measured::Value(of.clone()), slice, points, counts)
     }
 
@@ -544,6 +670,75 @@ impl Metric {
     }
 }
 
+/// Two lenses set side by side over the units of a slice
+/// ([`judged_by_both`]): the verdicts of the units both judged, and how many
+/// units only one judged.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct JudgedByBoth {
+    /// For each unit both lenses judged, the verdict of the first lens and
+    /// of the second.
+    pub both: BTreeMap<UnitId, (Verdict, Verdict)>,
+    /// How many units only the first lens judged.
+    pub first_only: u64,
+    /// How many units only the second lens judged.
+    pub second_only: u64,
+    /// How many units the slice selects, judged or not.
+    pub selected: u64,
+}
+
+impl JudgedByBoth {
+    /// The counts two lenses are compared on: the units the slice selects,
+    /// those both lenses judged (counted), and the others (no judgement of
+    /// one of the lenses or of both).
+    #[must_use]
+    pub fn counts(&self) -> Counts {
+        let both = self.both.len() as u64;
+        Counts {
+            selected: self.selected,
+            counted: both,
+            no_judgement: self.selected.saturating_sub(both),
+            absent_value: 0,
+        }
+    }
+}
+
+/// The standing verdicts of two lenses over the units a slice selects, set
+/// side by side. The verdict of a lens for a unit is its standing judgement
+/// by the default rule, the last stands, as a slice selects by it
+/// (`--judged`, `--reason`), whatever rule a metric of the lens gives. The
+/// one place it is decided which units both lenses judged and which only
+/// one: the table of a lens method and the counts of its report both come
+/// from here.
+#[must_use]
+pub fn judged_by_both(
+    records: &Records,
+    slice: &Slice,
+    first: &Lens,
+    second: &Lens,
+) -> JudgedByBoth {
+    let units = slice.units(records, &Slice::whole());
+    let first = standing_judgements(records, &units, first, Which::default());
+    let second = standing_judgements(records, &units, second, Which::default());
+    let mut judged = JudgedByBoth {
+        selected: units.len() as u64,
+        ..JudgedByBoth::default()
+    };
+    for (unit, one) in &first {
+        match second.get(unit) {
+            Some(other) => {
+                let verdicts = (one.verdict, other.verdict);
+                judged.both.insert((*unit).clone(), verdicts);
+            }
+            None => judged.first_only += 1,
+        }
+    }
+    judged.second_only = second
+        .keys()
+        .filter(|unit| !first.contains_key(*unit))
+        .count() as u64;
+    judged
+}
+
 /// The standing judgement of the lens for each selected unit that has one.
 /// A slice selecting by judgement reads it here too
 /// ([`Slice::units`]), so the rule is written once.
@@ -553,6 +748,21 @@ pub(super) fn standing_judgements<'a>(
     lens: &Lens,
     standing: Which,
 ) -> BTreeMap<&'a UnitId, &'a Judgement> {
+    judgements_by_unit(records, units, lens)
+        .into_iter()
+        .filter_map(|(unit, judgements)| standing.pick(&judgements).map(|stands| (unit, stands)))
+        .collect()
+}
+
+/// The judgements of the lens on each selected unit that has one, in the
+/// order of the input: those of the unit and those of its trials. The one
+/// place a judgement is assigned to a unit, for the standing judgement, the
+/// rounds and the count of judgements.
+fn judgements_by_unit<'a>(
+    records: &'a Records,
+    units: &Units<'a>,
+    lens: &Lens,
+) -> BTreeMap<&'a UnitId, Vec<&'a Judgement>> {
     // A judgement of a trial counts for the trial's unit, whether or not the
     // metric and the slice select that trial: every trial of a selected unit
     // is looked up.
@@ -579,9 +789,21 @@ pub(super) fn standing_judgements<'a>(
         }
     }
     by_unit
-        .into_iter()
-        .filter_map(|(unit, judgements)| standing.pick(&judgements).map(|stands| (unit, stands)))
-        .collect()
+}
+
+/// The rounds of a unit from its judgements of one lens in the order of the
+/// input: ordered by their time, a tie kept in the order of the input, the
+/// round of the first good one, or how many there are when none is good.
+fn rounds_of(mut judgements: Vec<&Judgement>) -> Rounds {
+    // A stable sort: judgements of one moment keep the order of the input.
+    judgements.sort_by_key(|judgement| judgement.at);
+    match judgements
+        .iter()
+        .position(|judgement| judgement.verdict == Verdict::Good)
+    {
+        Some(place) => Rounds::PassedAt(place as u64 + 1),
+        None => Rounds::NotYet(judgements.len() as u64),
+    }
 }
 
 fn rate_points<'a>(
@@ -657,15 +879,31 @@ fn unit_conditions(units: &Units<'_>, slice: &Slice) -> BTreeMap<UnitId, Conditi
         .collect()
 }
 
-fn value_points(units: &Units<'_>, of: &ValueOf, counts: &mut Counts) -> Vec<Point<Amount>> {
+fn value_points(
+    records: &Records,
+    units: &Units<'_>,
+    of: &ValueOf,
+    counts: &mut Counts,
+) -> Vec<Point<Amount>> {
+    // The judgements of the lens of a count of judgements, by unit.
+    let judged = match of {
+        ValueOf::Judgements(lens) => judgements_by_unit(records, units, lens),
+        ValueOf::Cost | ValueOf::Duration | ValueOf::Named(_) | ValueOf::Trials => BTreeMap::new(),
+    };
     let mut points = Vec::new();
     for (unit, sliced) in units {
         let trials = &sliced.trials;
         // The point is placed at the unit's last selected trial.
         let at = trials.iter().map(|trial| trial.at).max();
-        // A sum of amounts is an amount unless it overflowed; an overflow is
-        // counted with the absent values rather than shown as a number.
-        match (sum_of(trials, of).map(Amount::new), at) {
+        // A count is a number for every unit. A sum of amounts is an amount
+        // unless it overflowed; an overflow is counted with the absent values
+        // rather than shown as a number.
+        let value = match of {
+            ValueOf::Trials => Some(trials.len() as f64),
+            ValueOf::Judgements(_) => Some(judged.get(unit).map_or(0, Vec::len) as f64),
+            ValueOf::Cost | ValueOf::Duration | ValueOf::Named(_) => sum_of(trials, of),
+        };
+        match (value.map(Amount::new), at) {
             (Some(Ok(value)), Some(at)) => {
                 counts.counted += 1;
                 points.push(Point {
@@ -1010,6 +1248,187 @@ pub(crate) mod tests {
             rate_metric("pass")
                 .value_series_with_conditions(&records, &Slice::whole())
                 .is_none()
+        );
+    }
+
+    fn count_metric(of: ValueOf) -> Metric {
+        Metric {
+            id: MetricId::new("count").unwrap(),
+            version: Version::new(1).unwrap(),
+            selection: Slice::whole(),
+            kind: MetricKind::Value { of },
+        }
+    }
+
+    #[test]
+    fn a_count_of_trials_or_of_judgements_is_a_number_for_every_unit() {
+        let mut no_cost = trial("t3", "u2", "implement", 3);
+        no_cost.cost = Measure::Absent(AbsentReason::new("lost").unwrap());
+        let trials = vec![
+            trial("t1", "u1", "implement", 1),
+            trial("t2", "u1", "implement", 2),
+            no_cost,
+        ];
+        let of_trial = Judgement {
+            lens: Lens::new("review").unwrap(),
+            subject: Subject::Trial(TrialId::new("t2").unwrap()),
+            verdict: Verdict::Bad,
+            at: Timestamp::from_millis(4),
+            reason: None,
+        };
+        let judgements = vec![
+            judgement("review", "u1", false, 5),
+            of_trial,
+            judgement("tests", "u1", true, 6),
+        ];
+        let records = Records::new(trials, judgements).unwrap();
+        let value = |of: ValueOf| {
+            let series = count_metric(of)
+                .value_series(&records, &Slice::whole())
+                .unwrap();
+            let values: Vec<(String, f64)> = series
+                .points()
+                .iter()
+                .map(|p| (p.unit.to_string(), p.value.get()))
+                .collect();
+            (values, series.counts())
+        };
+        let (trials, counts) = value(ValueOf::Trials);
+        assert_eq!(trials, [("u1".to_owned(), 2.0), ("u2".to_owned(), 1.0)]);
+        // The absent cost of u2 does not make its count absent.
+        assert_eq!((counts.counted, counts.absent_value), (2, 0));
+        let review = ValueOf::Judgements(Lens::new("review").unwrap());
+        let (judged, counts) = value(review);
+        // u1: one judgement of the unit and one of its trial; u2: none, 0.
+        assert_eq!(judged, [("u1".to_owned(), 2.0), ("u2".to_owned(), 0.0)]);
+        assert_eq!(counts.counted, 2);
+    }
+
+    #[test]
+    fn the_names_of_the_counts_are_read_in_one_place() {
+        let lens = || Some(Lens::new("review").unwrap());
+        assert_eq!(ValueOf::from_name("@trials", None), Ok(ValueOf::Trials));
+        assert_eq!(
+            ValueOf::from_name("@judgements", lens()),
+            Ok(ValueOf::Judgements(Lens::new("review").unwrap()))
+        );
+        assert_eq!(
+            ValueOf::from_name("@judgements", None),
+            Err(ValueOfError::NeedsLens)
+        );
+        assert!(matches!(
+            ValueOf::from_name("cost", lens()),
+            Err(ValueOfError::LensNotRead { .. })
+        ));
+        // Only the two exact names are reserved: another name starting with
+        // `@` is a named value.
+        assert_eq!(
+            ValueOf::from_name("@runs", None),
+            Ok(ValueOf::Named(ValueName::new("@runs").unwrap()))
+        );
+        assert_eq!(ValueOf::from_name("cost", None), Ok(ValueOf::Cost));
+        assert_eq!(ValueOf::Trials.name(), "@trials");
+        assert_eq!(
+            ValueOf::Judgements(Lens::new("review").unwrap()).name(),
+            "@judgements"
+        );
+    }
+
+    #[test]
+    fn the_rounds_count_the_judgements_to_the_first_good_one_in_order_of_time() {
+        let trials = vec![
+            trial("t1", "u1", "implement", 1),
+            trial("t2", "u2", "implement", 2),
+            trial("t3", "u3", "implement", 3),
+            trial("t4", "u4", "implement", 4),
+            trial("t5", "u5", "implement", 5),
+        ];
+        // u5: bad on the unit, then good on its trial t5: a judgement of a
+        // trial is a round of the trial's unit, so round 2.
+        let of_trial = Judgement {
+            lens: Lens::new("review").unwrap(),
+            subject: Subject::Trial(TrialId::new("t5").unwrap()),
+            verdict: Verdict::Good,
+            at: Timestamp::from_millis(15),
+            reason: None,
+        };
+        let judgements = vec![
+            // u1: bad, bad, then good: round 3, though the good one is read
+            // second.
+            judgement("review", "u1", false, 10),
+            judgement("review", "u1", true, 30),
+            judgement("review", "u1", false, 20),
+            // u2: good at once, then bad: round 1, whatever came after.
+            judgement("review", "u2", true, 10),
+            judgement("review", "u2", false, 20),
+            // u3: bad twice, never good: 2 so far.
+            judgement("review", "u3", false, 10),
+            judgement("review", "u3", false, 11),
+            // u4: two at one moment, the bad one read first: round 2.
+            judgement("review", "u4", false, 10),
+            judgement("review", "u4", true, 10),
+            // Another lens does not count.
+            judgement("tests", "u3", true, 12),
+            judgement("review", "u5", false, 10),
+            of_trial,
+        ];
+        let records = Records::new(trials, judgements).unwrap();
+        let rounds = rate_metric("pass")
+            .rate_rounds(&records, &Slice::whole())
+            .unwrap();
+        let of = |unit: &str| rounds.get(&UnitId::new(unit).unwrap()).copied();
+        assert_eq!(of("u1"), Some(Rounds::PassedAt(3)));
+        assert_eq!(of("u2"), Some(Rounds::PassedAt(1)));
+        assert_eq!(of("u3"), Some(Rounds::NotYet(2)));
+        assert_eq!(of("u4"), Some(Rounds::PassedAt(2)));
+        assert_eq!(of("u5"), Some(Rounds::PassedAt(2)));
+        assert!(
+            cost_metric()
+                .rate_rounds(&records, &Slice::whole())
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn two_lenses_are_set_side_by_side_with_the_default_rule() {
+        let records = Records::new(
+            vec![
+                trial("t1", "u1", "implement", 1),
+                trial("t2", "u2", "implement", 2),
+                trial("t3", "u3", "implement", 3),
+                trial("t4", "u4", "implement", 4),
+            ],
+            vec![
+                // u1: review bad then good (the last stands: good), tests bad.
+                judgement("review", "u1", false, 5),
+                judgement("review", "u1", true, 9),
+                judgement("tests", "u1", false, 6),
+                // u2: review only; u3: tests only; u4: neither.
+                judgement("review", "u2", true, 7),
+                judgement("tests", "u3", true, 8),
+            ],
+        )
+        .unwrap();
+        let (review, tests) = (Lens::new("review").unwrap(), Lens::new("tests").unwrap());
+        let judged = judged_by_both(&records, &Slice::whole(), &review, &tests);
+        let u1 = UnitId::new("u1").unwrap();
+        assert_eq!(
+            judged.both,
+            BTreeMap::from([(u1, (Verdict::Good, Verdict::Bad))])
+        );
+        assert_eq!((judged.first_only, judged.second_only), (1, 1));
+        let counts = judged.counts();
+        assert_eq!(
+            (counts.selected, counts.counted, counts.no_judgement),
+            (4, 1, 3)
+        );
+        let latest = rate_metric("pass").latest_trials(&records, &Slice::whole());
+        assert_eq!(latest.len(), 4);
+        assert_eq!(
+            latest
+                .get(&UnitId::new("u2").unwrap())
+                .map(|t| t.id.as_str()),
+            Some("t2")
         );
     }
 }

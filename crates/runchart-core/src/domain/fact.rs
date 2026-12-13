@@ -10,15 +10,34 @@
 //! - A trial may carry named values besides its cost and its time (a wait in
 //!   a queue, the size of a brief), each measured or absent as they are.
 //! - A bad verdict may carry its [`Reason`], a short label.
+//! - A trial may name the case it is an instance of ([`CaseId`]): the same
+//!   piece of work done under two conditions has one case, so two groups can
+//!   be paired by it.
 //! - A condition is read by its key through [`Trial::condition`]: a recorded
 //!   condition, or a key derived from the trial's time (`@day`, `@week`,
 //!   `@month`, see [`super::period`]).
+//!
+//! Two ways put [`Records`] together, and they differ only on a trial id
+//! seen twice:
+//!
+//! ```text
+//! Records::new           a second trial of an id ──► DuplicateTrial, nothing built
+//! Records::keeping_first a second trial of an id ──► left out, returned as a
+//!                        RejectedTrial: the same trial again (equal in every
+//!                        field), or another trial with the id of an earlier one
+//! ```
+//!
+//! The rules of an id as a records file states them are in the doc of the
+//! records file adapter (`infra::facts_jsonl`); here only the rule both ways
+//! keep: the first trial of an id stands.
 //!
 //! Invariants:
 //!
 //! - a value that could not be measured is [`Measure::Absent`] with a reason,
 //!   never 0, and it cannot be read as a number without handling the absence;
-//! - the ids of the trials in [`Records`] are distinct.
+//! - the ids of the trials in [`Records`] are distinct;
+//! - a judgement is never left out for its subject: several judgements of one
+//!   unit are meant, and which stands is the rule of a metric.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -154,6 +173,13 @@ checked_text!(
     /// Why a verdict is bad: a short label such as `spec` or `environment`.
     Reason,
     "the reason of a bad verdict"
+);
+checked_text!(
+    /// The case a trial is an instance of: the same piece of work given under
+    /// two conditions (two models, two prompts) carries one case in both, so
+    /// that two groups can be compared case by case.
+    CaseId,
+    "a case"
 );
 
 impl ConditionKey {
@@ -322,6 +348,8 @@ pub struct Trial {
     /// Its other measured values, by name. A name the trial does not carry
     /// is not measured for it, the same as an absent value.
     pub values: BTreeMap<ValueName, Measure<Amount>>,
+    /// The case it is an instance of, if the record names one.
+    pub case: Option<CaseId>,
 }
 
 impl Trial {
@@ -409,6 +437,33 @@ impl fmt::Display for DuplicateTrial {
 
 impl std::error::Error for DuplicateTrial {}
 
+/// How a trial left out by [`Records::keeping_first`] stands to the first
+/// trial of its id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeenAgain {
+    /// Equal to the first in every field: the same trial written again.
+    /// Leaving it out changes no figure.
+    SameTrial,
+    /// Another trial under the id of the first: its content is not read, and
+    /// the records lack whatever it held.
+    OtherTrial,
+}
+
+/// A trial [`Records::keeping_first`] left out, with what the caller gave
+/// with it (`T`, such as where it was read) and with the first trial of its
+/// id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RejectedTrial<T> {
+    /// What was given with it.
+    pub at: T,
+    /// What was given with the first trial of the same id.
+    pub first: T,
+    /// Its id.
+    pub id: TrialId,
+    /// How it stands to the first.
+    pub seen: SeenAgain,
+}
+
 /// Everything read: the trials and the judgements.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Records {
@@ -432,6 +487,54 @@ impl Records {
             }
         }
         Ok(Self { trials, judgements })
+    }
+
+    /// Puts trials and judgements together, keeping the first trial of each
+    /// id: a later trial of an id already taken is left out and returned, in
+    /// the order given, told as the same trial again or as another trial
+    /// (see [`SeenAgain`]). Each trial comes with a value of the caller's
+    /// (`T`, such as where it was read), and a trial left out carries its
+    /// own and that of the first trial of its id, so the two cannot be
+    /// mismatched. Every judgement is kept. For a caller that would rather
+    /// refuse such input whole, [`Records::new`].
+    #[must_use]
+    pub fn keeping_first<T: Clone>(
+        trials: Vec<(Trial, T)>,
+        judgements: Vec<Judgement>,
+    ) -> (Self, Vec<RejectedTrial<T>>) {
+        // For each id: what came with its first trial, and the place of that
+        // trial among those kept.
+        let mut first_of: BTreeMap<TrialId, (T, usize)> = BTreeMap::new();
+        let mut kept: Vec<Trial> = Vec::with_capacity(trials.len());
+        let mut rejected = Vec::new();
+        for (trial, at) in trials {
+            match first_of.get(&trial.id) {
+                None => {
+                    first_of.insert(trial.id.clone(), (at, kept.len()));
+                    kept.push(trial);
+                }
+                Some((first, place)) => {
+                    let same = kept.get(*place).is_some_and(|earlier| *earlier == trial);
+                    rejected.push(RejectedTrial {
+                        at,
+                        first: first.clone(),
+                        id: trial.id,
+                        seen: if same {
+                            SeenAgain::SameTrial
+                        } else {
+                            SeenAgain::OtherTrial
+                        },
+                    });
+                }
+            }
+        }
+        (
+            Self {
+                trials: kept,
+                judgements,
+            },
+            rejected,
+        )
     }
 
     /// The trials, in the order they were read.
@@ -470,6 +573,7 @@ pub(crate) mod tests {
             cost: Measure::Present(Amount::new(1.0).unwrap()),
             duration: Measure::Present(Amount::new(10.0).unwrap()),
             values: BTreeMap::new(),
+            case: None,
         }
     }
 
@@ -555,5 +659,61 @@ pub(crate) mod tests {
     fn records_refuse_two_trials_with_one_id() {
         let twice = vec![trial("t1", "u1", "c", 1), trial("t1", "u2", "c", 2)];
         assert!(Records::new(twice, Vec::new()).is_err());
+    }
+
+    #[test]
+    fn keeping_first_keeps_the_first_trial_of_an_id_and_tells_a_repeat_from_a_conflict() {
+        let mut other = trial("t1", "u9", "c", 5);
+        other.cost = Measure::Present(Amount::new(2.0).unwrap());
+        let given = vec![
+            trial("t1", "u1", "c", 1),
+            trial("t2", "u2", "c", 2),
+            trial("t1", "u1", "c", 1),
+            other,
+        ];
+        let judgements = vec![
+            judgement("review", "u1", true, 3),
+            judgement("review", "u1", true, 3),
+        ];
+        // Each trial comes with its place, which a trial left out carries
+        // with the place of the first trial of its id.
+        let placed = given.into_iter().zip(0_usize..).collect();
+        let (records, rejected) = Records::keeping_first(placed, judgements);
+        let ids: Vec<&str> = records.trials().iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, ["t1", "t2"]);
+        assert_eq!(records.trials()[0].unit.as_str(), "u1");
+        // Judgements are never left out, not even one written twice.
+        assert_eq!(records.judgements().len(), 2);
+        let id = TrialId::new("t1").unwrap();
+        assert_eq!(
+            rejected,
+            [
+                RejectedTrial {
+                    at: 2,
+                    first: 0,
+                    id: id.clone(),
+                    seen: SeenAgain::SameTrial
+                },
+                RejectedTrial {
+                    at: 3,
+                    first: 0,
+                    id,
+                    seen: SeenAgain::OtherTrial
+                },
+            ]
+        );
+        // Without a repeat it is `new`.
+        let clean = vec![trial("t1", "u1", "c", 1), trial("t2", "u2", "c", 2)];
+        let tagged = clean.iter().cloned().map(|one| (one, ())).collect();
+        let (records, rejected) = Records::keeping_first(tagged, Vec::new());
+        assert!(rejected.is_empty());
+        assert_eq!(records, Records::new(clean, Vec::new()).unwrap());
+    }
+
+    #[test]
+    fn a_case_is_a_checked_text() {
+        assert!(CaseId::new("").is_err());
+        assert_eq!(CaseId::new("task-9").unwrap().as_str(), "task-9");
+        assert_eq!(trial("t1", "u1", "c", 1).case, None);
     }
 }

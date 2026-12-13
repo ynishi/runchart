@@ -67,6 +67,14 @@ enum Command {
     /// The analyses of the definitions, or one method run ad hoc with
     /// --method and --metric.
     Analyse(AnalyseArgs),
+    /// Two lenses over the units both judged: their table, the observed
+    /// agreement, Cohen's kappa, and the agreement on good and on bad apart.
+    ///
+    /// The verdict of a lens for a unit is its last judgement of the unit and
+    /// of its trials: the last judgement of each lens stands, the same rule
+    /// --judged and --reason use. A rate metric defined with standing =
+    /// "first" is not followed.
+    Agree(AgreeArgs),
     /// The methods an analysis can name: what each reads and answers.
     Methods,
 }
@@ -226,6 +234,23 @@ struct AnalyseArgs {
     other: Option<String>,
 }
 
+#[derive(Args)]
+struct AgreeArgs {
+    #[command(flatten)]
+    common: Common,
+    /// A lens: give it twice, the first lens and then the second.
+    #[arg(long = "lens", value_name = "LENS", required = true)]
+    lenses: Vec<String>,
+    /// The method that compares the two lenses; `runchart methods` lists
+    /// those that read two lenses.
+    #[arg(long, value_name = "NAME", default_value = "agreement")]
+    method: String,
+    /// A parameter of the method (such as min_units=10); may be given
+    /// several times, read as for `analyse --param`.
+    #[arg(long = "param", value_name = "KEY=VALUE")]
+    params: Vec<String>,
+}
+
 fn main() -> ExitCode {
     match run(Cli::parse()) {
         Ok(code) => ExitCode::from(code),
@@ -336,6 +361,30 @@ fn run(cli: Cli) -> anyhow::Result<u8> {
                 view::analysis_compact_text(&report)
             } else {
                 view::analysis_text(&report)
+            };
+            (input.summary, output)
+        }
+        Command::Agree(args) => {
+            let [first, second] = args.lenses.as_slice() else {
+                bail!(
+                    "--lens is given twice, the first lens and then the second, not {} times",
+                    args.lenses.len()
+                );
+            };
+            let (first, second) = (Lens::new(first.as_str())?, Lens::new(second.as_str())?);
+            let (input, _, slice) = prepare(&args.common)?;
+            let report = usecase::agree(
+                &input,
+                &slice,
+                &args.method,
+                params(&args.params)?,
+                &first,
+                &second,
+            )?;
+            let output = if args.common.json {
+                view::agreement_json(&report)?
+            } else {
+                view::agreement_text(&report)
             };
             (input.summary, output)
         }
