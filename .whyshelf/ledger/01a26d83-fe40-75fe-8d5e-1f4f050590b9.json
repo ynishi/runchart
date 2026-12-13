@@ -1,0 +1,51 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "084f46ee925d44ae7ec4f53bcedef9ef9519dc61",
+      "hash": "sha256:59d6727bb210245361881d6eb613b548e0c08cf683fdaa8d928909c0263efd53",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "ebc4561b12b0e08933da8d0ee43a19366f405927",
+      "hash": "sha256:ff031c44399a6bc1004ce400c0d6275dbb8f4e72f9db168895b7442ccba2d57a",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797133696516,
+  "expires": null,
+  "frame": [
+    {
+      "address": "67d1bcee8e36d62fe1d6e90a8acb947593569876",
+      "hash": "sha256:1b06f182b4ab158bc555dc94341f524f9a5aea388fb5e90037a576a76f62bee9",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "4"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26c13-bb29-75c0-85fe-05b987e22838"
+    }
+  ],
+  "id": "01a26d83-fe40-75fe-8d5e-1f4f050590b9",
+  "kind": "decision",
+  "reason": "DEC-4 and DEC-9 each had one sentence brought in line with DEC-11 (a chart goes on after its first signal; the utility counts the units with both). The files the verifications name changed for the fixes of fix/real-run; their tests pass on that tree.",
+  "revision": "dc58029dbd7473abc3ef2f1e68e621c256016bad",
+  "seen": "sha256:0a7546d445ed39ba6166654afc995169126db8af6b12d4f0c6038be157aaaf6b",
+  "seen_address": "399ed8b02fe3e502d88a4f03821dc18d67470312",
+  "subject": "01a26c13-bb29-75c0-85fe-05baa07db621",
+  "v": 1,
+  "verb": "approve"
+}

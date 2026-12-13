@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797133696444,
+  "expires": null,
+  "frame": [],
+  "id": "01a26d83-fde6-7400-ae2c-6dd094647aca",
+  "kind": "decision",
+  "reason": "Read against the code of fix/real-run: the documents state the fixes of the first run on real records as they are implemented, and `just check` passes on that tree.",
+  "revision": "dc58029dbd7473abc3ef2f1e68e621c256016bad",
+  "seen": "sha256:5d61d8d41836d0bd5ab143ce990d59ffd5973f3de63e02d015794c7e505788a7",
+  "seen_address": "d1d0985383f7a70eaa3e2f7451af70005f4bdd84",
+  "subject": "01a26d7f-3dca-7668-810f-5263bdfe4190",
+  "v": 1,
+  "verb": "approve"
+}

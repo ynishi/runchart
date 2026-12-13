@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797133696444,
+  "expires": null,
+  "frame": [
+    {
+      "address": "553e3ba7061661ad7d2ab76045ecaaf46166f398",
+      "hash": "sha256:fa9df0c4156989a2f6f74fec03c36b7fd211f17e59f210ff0a907fa7389a8a14",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "11"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a26d7f-3dca-7668-810f-52643fbfb06e"
+    }
+  ],
+  "id": "01a26d83-fdf2-73f6-ab73-4ccbecc8f361",
+  "kind": "decision",
+  "reason": "Read against the code of fix/real-run: the documents state the fixes of the first run on real records as they are implemented, and `just check` passes on that tree.",
+  "revision": "dc58029dbd7473abc3ef2f1e68e621c256016bad",
+  "seen": "sha256:83a4f70727ce341f137c15fdf2e71869003c089056b1741c98da77b278a19e7a",
+  "seen_address": "cdc18c01764c572aa0b578ff191561f4f4dc7441",
+  "subject": "01a26d7f-3dca-7668-810f-5265be403960",
+  "v": 1,
+  "verb": "approve"
+}

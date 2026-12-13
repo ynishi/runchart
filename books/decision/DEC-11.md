@@ -1,0 +1,16 @@
+---
+id: "01a26d7f-3dca-7668-810f-5265be403960"
+key: "DEC-11"
+rejected: ["Counting a moving range next to a spike as a signal of its own: one spike would count twice", "Counting a run on one side again every 8 points: one sustained shift would count many times", "Calling the end state of a value chart a signal: a point to look at is weaker than a signal on a rate", "Drawing the difference of a group with no unit with both from the prior: the figure would rest on no data", "Changing the cost line of compare to the units with both: version 1 output only gains lines", "Keeping the general rule that prints near-equal numbers exactly: it fired between unrelated figures"]
+serves: ["REQ-11"]
+title: "Charts that restart and count events once, a floor at 0 and a log scale for XmR, units with both, both changes of a value, folding by count, and rounding by unit"
+---
+Charts (`domain::chart`). After a signal the Bernoulli CUSUM starts again from 0 and goes on. The chart keeps its state and its first signal as before and adds the number of signals, the latest one, the state at the end and, for a rate, the statistic at the end; in control at the end means the statistic is not above the limit at the last point, and a restarted CUSUM in a sustained shift keeps signalling. For XmR a point beyond the limits counts; a moving range above its limit counts unless its range includes a point that was itself beyond the limits; a run on one side counts once, at the point that makes it 8, and again only after it is broken and a new run reaches 8. The end state of a value chart is `look_at`, never `signal`, and says when a run is still going on.
+
+The lower limit of the individual values is held at 0, the limits record that it was held and keep the limit as computed. `Scale` (`linear` or `log`, read by `Scale::from_name` alone) is a key of `[[chart]]` and a parameter of `xmr`: on the log scale the chart is drawn on the natural logarithm, values of 0 are left out and counted, the limits are given back on the values' own scale, the centre is the geometric mean and the range figures are factors. The words of each rule are one function on the rule.
+
+Groups (`analysis::resample`, `analysis::decision`, `domain::compare`). `bootstrap-change` and `utility` match the points of the rate and of the value by their unit (a series holds one point a unit) and compute over the units with both; each group reports the units judged, the units carrying the value and the units with both. A group that was given the value and has no unit with both makes the difference, the utility and the probabilities missing with the reason. One type computes the ratio of the medians and the change of the mean; `compare` keeps its line of the ratio of medians and gains a line of the change of the mean, over every unit with a cost as before.
+
+`by-factor` takes `min_units`: the values of a key with fewer units fold into one part, the parts are listed by their count, and the spread is taken over the parts shown.
+
+The view rounds a number by `Unit::decimals` alone. A ratio that would print as 1.000 and is not 1 gets the fewest decimals that show its side of 1. `value-window-rule` adds a note when its median and its limit would print alike and differ.

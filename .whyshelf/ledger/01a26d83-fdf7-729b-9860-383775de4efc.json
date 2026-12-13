@@ -1,0 +1,115 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "b67919fe0ed52d298f83b385597a631941a1ef8c",
+      "hash": "sha256:266b48c5e5b63f1e7ec8ba3ee57cb2dd7f50d9c8296e2608491deee5bf2d198f",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/breakdown.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "60138807fe740dba4e35fa4d27ce5af4b1a2fd6d",
+      "hash": "sha256:2c422c57b82dae34582aa46aad27b7c26a10ab74e3eb37fd93cae35aa759c08e",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/classic.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "caaa395665fe7ac05445c477a54aa7dfac4888fc",
+      "hash": "sha256:fe2f424377fa23e89327de925b51f1ba63128f548e0854a136725e9b54a172a2",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/decision.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "143f088cb335229cb162e3c2fa27621b182693c0",
+      "hash": "sha256:c4fb18220c320b66bca6354ecd51ddf1c3123722138e458683f1b4411138a318",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/resample.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "df8045538c644b586e10e1e80d1946da97be9eba",
+      "hash": "sha256:b5079d098dc5b4bde95a2317e2e5207e3ae320fef0ac8c497dc36c025925b09b",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/window.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "084f46ee925d44ae7ec4f53bcedef9ef9519dc61",
+      "hash": "sha256:59d6727bb210245361881d6eb613b548e0c08cf683fdaa8d928909c0263efd53",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "4d5318da7cfd7c96d82d258ad151533bd995dfaf",
+      "hash": "sha256:b0af157dc2b2bb7069f4b1f9f7692d3e2d189c931f778b51a5c5ea1406137606",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/compare.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "eb83ee63ae32715af2f144b3e805d1115fb5956a",
+      "hash": "sha256:1de5a92effa604119a3e72f3a60f15864445d191e4db9d04860c494a8b46666a",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "d230b36b40210db81f17390199489d0b74f853ac",
+      "hash": "sha256:309a6930198b499db4cb7b78bef74596fb20bc83b942d93b34b78cb18d31eaf5",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "ebc4561b12b0e08933da8d0ee43a19366f405927",
+      "hash": "sha256:ff031c44399a6bc1004ce400c0d6275dbb8f4e72f9db168895b7442ccba2d57a",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797133696444,
+  "expires": null,
+  "frame": [
+    {
+      "address": "cdc18c01764c572aa0b578ff191561f4f4dc7441",
+      "hash": "sha256:83a4f70727ce341f137c15fdf2e71869003c089056b1741c98da77b278a19e7a",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "11"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26d7f-3dca-7668-810f-5265be403960"
+    }
+  ],
+  "id": "01a26d83-fdf7-729b-9860-383775de4efc",
+  "kind": "decision",
+  "reason": "Read against the code of fix/real-run: the documents state the fixes of the first run on real records as they are implemented, and `just check` passes on that tree.",
+  "revision": "dc58029dbd7473abc3ef2f1e68e621c256016bad",
+  "seen": "sha256:fce0e32ee2aa48b135d8f732491d85039816e9cdccc9317f07a97262e766bb53",
+  "seen_address": "cedd7a6a415d688e5ed4073e844b2d649426de5f",
+  "subject": "01a26d7f-3dca-7668-810f-5266581fedf9",
+  "v": 1,
+  "verb": "approve"
+}
