@@ -1,0 +1,75 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "8fc9f63b6616fb430f7d7fe157dc1e026b4530f6",
+      "hash": "sha256:f12b50cce8a8038cf04c50d7c03aaa5c68ff72c97c0a9df46e10d196455b637e",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/ports.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "1c10109e0f6e0c07d5e313d4592ebb0eac4f839c",
+      "hash": "sha256:39011264f143b7b98cf4e17d7d589e6fd5683dcd65e7b6f2d80d8240adda4089",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b5680d5f32164a3143f90628ab3d83a19fe20cf8",
+      "hash": "sha256:56055cade34f6b03e92e8f60165c71fd195cf31880af12be9dfc5488bea20363",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/usage_prices.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "35ccb7c94f5a16cfeff45a6188a814eaf02615c4",
+      "hash": "sha256:1bb09387a399bcecdf0bd01be3a0ebb05601a750188ee8600c11113fdbf86d24",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "cfd9ffd6a49806cf6e7338c5ff2cecea30741ab5",
+      "hash": "sha256:829883102d185dec2d27c5e4837af3cef5aa7ae73f85d4a2757ccd66a6d1976f",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797139143533,
+  "expires": null,
+  "frame": [
+    {
+      "address": "c03d8880741548169145832b292853b2282c6c4d",
+      "hash": "sha256:49912096e979c2d4b274458aa7df5618539f4aeb3150d280caf87ffd498e74af",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "10"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26cfe-7c80-73ff-9d32-657d8fbe566a"
+    }
+  ],
+  "id": "01a26dd7-1bd5-731e-9cad-e5ae68309b49",
+  "kind": "decision",
+  "reason": "DEC-11 had two sentences brought in line with DEC-12 (compare now reads its cost over the units with both). The files the verifications name changed for feat/reading; their tests pass on that tree.",
+  "revision": "156a1d87c3c68e1cb45470b2a8d6c322ab090fc1",
+  "seen": "sha256:e48e108903efaa59a30c227f47306f4fb401adc75620c00acfa62609b296fdbb",
+  "seen_address": "20a026c3e23de07de1b5c58b4c321ed1161f91d6",
+  "subject": "01a26cfe-7c80-73ff-9d32-657e356e15df",
+  "v": 1,
+  "verb": "approve"
+}

@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797139143444,
+  "expires": null,
+  "frame": [
+    {
+      "address": "098694533685efb1b7bda06be6213ec708d24894",
+      "hash": "sha256:6c245684f17fd5cd97135147bebb87f94b6a80835521f11a125e01391e93cc80",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "12"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a26dd1-2906-734a-bb8a-f5a3174f9dec"
+    }
+  ],
+  "id": "01a26dd7-1b57-72c9-a165-b355b66c6c03",
+  "kind": "decision",
+  "reason": "Read against the code of feat/reading: the documents state the reading features as they are implemented, and `just check` passes on that tree.",
+  "revision": "156a1d87c3c68e1cb45470b2a8d6c322ab090fc1",
+  "seen": "sha256:13c88d98bd222ae4761be68f5d054badb7bc2a2a241af18afd11fec5c2b356d3",
+  "seen_address": "c6e7afc3dbf748a3d2ae37e1426b8dda997cc055",
+  "subject": "01a26dd1-2906-734a-bb8a-f5a404212b0c",
+  "v": 1,
+  "verb": "approve"
+}
