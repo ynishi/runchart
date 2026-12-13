@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797202416844,
+  "expires": null,
+  "frame": [],
+  "id": "01a2719c-9559-71d6-a40f-eb34eada337b",
+  "kind": "decision",
+  "reason": "Read against the code of feat/chart-defaults: the documents state the words a chart uses by where it came from, the default baseline as a share of the series with the note of a centre far from the rest, Laney's limits of the chart of a rate over periods, and the quieter text output (metrics left out, unread lines by reason, the compact table of groups) as they are implemented, and `just check` passes on that tree.",
+  "revision": "ff92d6ff11c99749c67c4a9685d8a0c1bd66d06b",
+  "seen": "sha256:c7e6af902abfa7ae0dfbc84d815d02d3e07c7af4603f97d3cdb12e646503d1a7",
+  "seen_address": "987caf2bf062292a58136e40336415d57e39fa1f",
+  "subject": "01a2705c-37a6-7d7e-9ae9-baa62adc0092",
+  "v": 1,
+  "verb": "approve"
+}

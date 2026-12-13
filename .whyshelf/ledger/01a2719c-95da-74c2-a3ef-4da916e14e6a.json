@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "d76a26652e11e62fcdc5eebb7d968f4f048254cf",
+      "hash": "sha256:c300de551ac26478b4ea027340301a65b4bd6e8ce32e85570f3b250e4c3427fa",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/metric.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "efe203bd609de4c37ab92c0664274514aed08778",
+      "hash": "sha256:a9dda6e3a50046568c8ad48f0933f459838a8e4be9fc429a93a0ff6f94ba0016",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "ae065dd052a39e3c70b6dd8a973d46d250fce66e",
+      "hash": "sha256:1478dc656e8854207bb5716eda080720174af7fafa97be3e242f181fbf9c7cf7",
+      "link": "tests",
+      "name": "crates/runchart/src/main.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "645b79d7abd77f54219931ba6b6d150c48e228eb",
+      "hash": "sha256:bc759b81034c9ebc90f99239f6a6e876f2d34ade08dc4f5de1b1dc724da28426",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797202416844,
+  "expires": null,
+  "frame": [
+    {
+      "address": "50fda347d264afe0a059575bed28cf3e9efeb5cd",
+      "hash": "sha256:caee5b8296a7744eacedd25d2b7c535f2927bddc6d8c9b640ab6aa5784163900",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "24"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a2705c-37ad-79cf-a981-8e95cb6f3a23"
+    }
+  ],
+  "id": "01a2719c-95da-74c2-a3ef-4da916e14e6a",
+  "kind": "decision",
+  "reason": "Read against the code of feat/chart-defaults: the documents state the words a chart uses by where it came from, the default baseline as a share of the series with the note of a centre far from the rest, Laney's limits of the chart of a rate over periods, and the quieter text output (metrics left out, unread lines by reason, the compact table of groups) as they are implemented, and `just check` passes on that tree.",
+  "revision": "ff92d6ff11c99749c67c4a9685d8a0c1bd66d06b",
+  "seen": "sha256:ee36cb6b7801cf67c18ec7614c117a9593fb1e78ebce4a3044d3ba49d6c4ec0a",
+  "seen_address": "06382fe8c47b17df05579a94fb5a18606480db04",
+  "subject": "01a2705c-37b0-739c-ade7-b236b7eb780e",
+  "v": 1,
+  "verb": "approve"
+}

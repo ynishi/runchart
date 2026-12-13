@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "a8bee8bfc8fbcc99a284fade9d53ac25528482f6",
+      "hash": "sha256:d5a44efa16162815aa9e9a10610dcc9ad20a9b4ad05461f43dc20c2d76a2f995",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "ea537b3ace743a8d9dbf4ab05e01e7227a0d8014",
+      "hash": "sha256:f7bf7b66e2ed2801a5c3861bd4beb27cd6c493aff898469516e1534384600af9",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/tokenprobe_export.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "efe203bd609de4c37ab92c0664274514aed08778",
+      "hash": "sha256:a9dda6e3a50046568c8ad48f0933f459838a8e4be9fc429a93a0ff6f94ba0016",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "645b79d7abd77f54219931ba6b6d150c48e228eb",
+      "hash": "sha256:bc759b81034c9ebc90f99239f6a6e876f2d34ade08dc4f5de1b1dc724da28426",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797202417175,
+  "expires": null,
+  "frame": [
+    {
+      "address": "c3ededc01261e37928d5c2b648ac218f71c10d38",
+      "hash": "sha256:ebe4267014e164a28cd29aeb74ff39c57863ee88357a9fd13b9dfee26211fb6b",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "6"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26c13-bb29-75c0-85fe-05c12f6e508a"
+    }
+  ],
+  "id": "01a2719c-96b9-705e-b75e-e17a91936f44",
+  "kind": "decision",
+  "reason": "The files these documents name changed for feat/chart-defaults and the sentences the change makes different (the default baseline, the keys refused without a period, the words that name what to change) were brought in line; the tests they describe pass on that tree.",
+  "revision": "ff92d6ff11c99749c67c4a9685d8a0c1bd66d06b",
+  "seen": "sha256:521599683e0d3987dc5ea8931ac7d0c47e3a4990c56e9241856b31642595ffa9",
+  "seen_address": "99db7abd6139ef599be79e4c07438afae4e90b2f",
+  "subject": "01a26c13-bb29-75c0-85fe-05c2209bfd7d",
+  "v": 1,
+  "verb": "approve"
+}

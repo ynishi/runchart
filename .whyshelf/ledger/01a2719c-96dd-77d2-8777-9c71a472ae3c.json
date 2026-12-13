@@ -1,0 +1,75 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "3d197d253587c839afa89ba4cc4c3e85b06c342e",
+      "hash": "sha256:b70b048c25efc01faa51d5b6b0e155146ab53c487bed8ba8d4499f4b08925976",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/ports.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "a8bee8bfc8fbcc99a284fade9d53ac25528482f6",
+      "hash": "sha256:d5a44efa16162815aa9e9a10610dcc9ad20a9b4ad05461f43dc20c2d76a2f995",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b5680d5f32164a3143f90628ab3d83a19fe20cf8",
+      "hash": "sha256:56055cade34f6b03e92e8f60165c71fd195cf31880af12be9dfc5488bea20363",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/usage_prices.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "efe203bd609de4c37ab92c0664274514aed08778",
+      "hash": "sha256:a9dda6e3a50046568c8ad48f0933f459838a8e4be9fc429a93a0ff6f94ba0016",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "645b79d7abd77f54219931ba6b6d150c48e228eb",
+      "hash": "sha256:bc759b81034c9ebc90f99239f6a6e876f2d34ade08dc4f5de1b1dc724da28426",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797202417175,
+  "expires": null,
+  "frame": [
+    {
+      "address": "c03d8880741548169145832b292853b2282c6c4d",
+      "hash": "sha256:49912096e979c2d4b274458aa7df5618539f4aeb3150d280caf87ffd498e74af",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "10"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26cfe-7c80-73ff-9d32-657d8fbe566a"
+    }
+  ],
+  "id": "01a2719c-96dd-77d2-8777-9c71a472ae3c",
+  "kind": "decision",
+  "reason": "The files these documents name changed for feat/chart-defaults and the sentences the change makes different (the default baseline, the keys refused without a period, the words that name what to change) were brought in line; the tests they describe pass on that tree.",
+  "revision": "ff92d6ff11c99749c67c4a9685d8a0c1bd66d06b",
+  "seen": "sha256:e48e108903efaa59a30c227f47306f4fb401adc75620c00acfa62609b296fdbb",
+  "seen_address": "20a026c3e23de07de1b5c58b4c321ed1161f91d6",
+  "subject": "01a26cfe-7c80-73ff-9d32-657e356e15df",
+  "v": 1,
+  "verb": "approve"
+}

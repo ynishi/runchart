@@ -81,7 +81,7 @@
 //! input: 2 lines read, 0 unread
 //! review v1: 1/1  rate 1.000  95% [0.207, 1.000]  baseline 0.800: cannot tell  (units 1: counted 1, no judgement 0, absent value 0)
 //! cost v1: n 1  median 0.420  max 0.420  sum 0.420  mean 0.420  p90 0.420  (units 1: counted 1, no judgement 0, absent value 0)
-//! duration v1: n 0  median -  max -  sum -  mean -  p90 -  (units 1: counted 0, no judgement 0, absent value 1)
+//! metrics left out, no unit of the slice counted: duration v1 (--json gives them)
 //! ```
 //!
 //! From a program:
@@ -144,7 +144,7 @@
 //! # Command line
 //!
 //! ```text
-//! runchart report  <RECORDS>... [options] [--by <KEY> [--min-units <N>]]
+//! runchart report  <RECORDS>... [options] [--by <KEY> [--min-units <N>] [--compact]]
 //! runchart chart   <RECORDS>... [options] [--signals [--episode-gap <N>]]
 //!                                         [--events <FILE> [--event-window <SPAN>]]
 //! runchart chart   <RECORDS>... [options] --metric <ID> [--param <KEY=VALUE>]...
@@ -184,6 +184,9 @@
 //!   --utc-offset <OFFSET>  the offset (+09:00, -05:00, Z) the derived keys and
 //!                          the dates are read at; UTC by default
 //!   --json                 one JSON document instead of text
+//!   --unread <first|all>   the lines not read, on the error stream: for each
+//!                          reason its count and first 3 lines (first, the
+//!                          default), or every line (all)
 //! ```
 //!
 //! A unit is in a period whole: its time is that of its latest trial in the
@@ -209,8 +212,10 @@
 //! counts under `spec` for a rate of `review` with the default rule (the
 //! latest stands); for a rate whose rule is `first` they can differ. A
 //! condition that no unit of
-//! the slice holds selects nothing, without an error: `report` then shows
-//! units 0 and a line `no unit of the slice was judged so: <condition>`.
+//! the slice holds selects nothing, without an error: `report` then prints
+//! a line `no unit of the slice was judged so: <condition>`, and every
+//! metric, counted over no unit, is left out of the text and named in its
+//! closing line (`--json` gives the rows with units 0).
 //!
 //! - `report` prints each metric's figure over the slice: a rate with its
 //!   count and interval, a value with its count, median, largest, sum, mean
@@ -220,11 +225,21 @@
 //!   listed by their count of units, then the units without the key, then
 //!   with `--min-units <N>` one row folding the values of fewer units; the
 //!   heading says the groups were split after the fact, and for each metric
-//!   the rows add up to the units of the slice.
+//!   the rows add up to the units of the slice. `--compact` (with `--by`)
+//!   prints one row a group with the metrics as columns (a rate: good/total,
+//!   rate and interval; a value: n, median, 90th percentile and sum), the
+//!   same figures as the long form, and the counts of units of each metric
+//!   in a closing line. A metric with no counted unit in the slice (with
+//!   `--by`: in any group), such as a cost that is not recorded, is left out
+//!   of the text, and a closing line names it; `--json` keeps its rows.
 //! - `chart` prints each defined chart's state on a line of its own; a chart
 //!   in control says that nothing calls for action, and a chart whose
-//!   reference period holds too few points says that the period in the
-//!   definition has to change. A chart goes on after a signal: its state
+//!   reference period holds too few points says what to change where the
+//!   chart came from: `--baseline-first` or `--baseline-until` (of a p
+//!   chart also `--param period=`) for `chart --metric`, the key
+//!   `reference` (of a p chart also `period`) of the definitions file. A
+//!   chart that cannot be drawn for a reason of its baseline or its limits
+//!   names the same way what to change. A chart goes on after a signal: its state
 //!   names the first signal, and a line `signals: N, latest at point …; at
 //!   the end: …` gives how many there were, the latest one and the state at
 //!   the end of the series, in the chart's own words (a rate chart `in
@@ -247,26 +262,41 @@
 //!   (`@week`, `@month`), a p chart whose limits are each period's own
 //!   ([`domain::chart`]); a p chart whose baseline holds only good units (or
 //!   only bad ones) has no variation and cannot be charted, and says that a
-//!   longer baseline is needed. `chart --metric <ID>` draws the default chart of
+//!   longer baseline is needed. Its limits are the binomial ones or Laney's
+//!   p′ (`limits = "binomial"`, `"laney"`, or `"auto"`, the default, which
+//!   takes Laney's from 6 judged reference periods): Laney's widen the
+//!   binomial limits by the variation between the reference periods, so
+//!   that periods of thousands of units do not all signal, and the chart
+//!   states the limits it took, the scale found and, under auto, why.
+//!   `chart --metric <ID>` draws the default chart of
 //!   one metric without a definitions file (the CUSUM of the upper side for
 //!   a rate, XmR for a value): `--param` sets what a definition would set
-//!   (`p1=0.4`, `side=both`, `period=@week`, `scale=log`), and the baseline
+//!   (`p1=0.4`, `side=both`, `period=@week`, `limits=laney`, `scale=log`), and the baseline
 //!   is `--baseline-first <N>` (the first N points, of a p chart periods) or
 //!   `--baseline-until <MOMENT|DATE>`: the units strictly before the moment,
 //!   as `--until` reads it (a unit at the moment is looked at; of a p chart,
 //!   the periods that end at or before the moment), the one reading of a
 //!   moment that a `reference = { until = … }` of the definitions file has
-//!   too. By default the baseline is the first 100 points of a CUSUM, 20 of
-//!   XmR or 4 periods of a p chart, or half the series when it holds fewer
-//!   than twice as many, never under what the method needs (20 points for a
-//!   CUSUM that takes `p0` from the baseline, 8 for XmR, one period for a p
-//!   chart); the line `baseline:` then adds `shortened from 100 to 37: the
-//!   series has 74 points; fix it with --baseline-first`, because such a
+//!   too. By default the baseline is the first tenth of the series, at
+//!   least 100 and at most 1000 points of a CUSUM, at least 20 and at most
+//!   100 of XmR, or the first 12 periods of a p chart, or half the series
+//!   when it holds fewer than twice as many, never under what the method
+//!   needs (20 points for a CUSUM that takes `p0` from the baseline, 8 for
+//!   XmR, one period for a p chart); the line `baseline:` says how the count
+//!   was chosen (`37 points (a tenth of the series, at least 100)`) and adds
+//!   `shortened from 100 to 37: the series has 74 points; fix it with
+//!   --baseline-first or --baseline-until` when it took half, because such a
 //!   baseline moves as records are added, and a series too short for half of
 //!   it to reach that floor is too short to chart, with a line naming
-//!   `--baseline-first` ([`domain::chart`]). A chart of the definitions file
-//!   always declares its baseline. The same chart written in a definitions
-//!   file prints the same. `--events <FILE>`
+//!   `--baseline-first` and `--baseline-until` ([`domain::chart`]). When the
+//!   rate after a default baseline lies outside the 99% interval of the
+//!   baseline's rate, a line says that the baseline is far from the rest of
+//!   the series and how to give one (a CUSUM only: XmR and a p chart give
+//!   no such line). A baseline
+//!   given by an option, and a chart of the definitions file, which always
+//!   declares its baseline, are never changed by these rules. The same chart
+//!   written in a definitions file prints the same, but for the words that
+//!   name what to change. `--events <FILE>`
 //!   lists the events of an events file ([`infra::events`]) in each chart's
 //!   series and, for its first signal (and with `--signals` each signal and
 //!   episode), those within `--event-window` (7 days by default) before it.
@@ -345,7 +375,11 @@
 //!
 //! The result goes to the standard output as text, or with `--json` as one
 //! JSON document with a version ([`infra::view`]). Lines of the input that
-//! were not read are listed on the standard error with their count. A trial
+//! were not read are reported on the standard error with their count, after
+//! every command that reads records: by default a line for each reason,
+//! with how many lines it holds, the first 3 of them and how many more;
+//! `--unread all` lists every line. The listing does not change the exit
+//! code. A trial
 //! whose id was already read is one of them, told as `the same trial again`
 //! or `another trial with the id of line N`; the first trial of the id
 //! stands, and the line `input:` counts the two kinds apart.
@@ -423,7 +457,12 @@
 //!   the reading does not model.
 //! - A p chart uses the normal approximation of the binomial (three-sigma
 //!   limits clipped to 0 and 1); for a period of few units it is rough, and
-//!   `min_units` (20 by default) leaves such a period unjudged.
+//!   `min_units` (20 by default) leaves such a period unjudged. Laney's p′
+//!   limits rest on the moving ranges of the judged reference periods: with
+//!   few of them the scale is rough, which is why auto takes them only from
+//!   6.
+//! - The centre of a default baseline of XmR is not read against the rest
+//!   of the series; only that of a rate is.
 //! - An events file is read whole: one event not of the form refuses it.
 //!   An event's scope narrows a before/after reading to the units of its
 //!   condition; a chart lists the event with its scope and does not narrow

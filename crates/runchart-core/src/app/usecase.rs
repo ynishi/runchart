@@ -2120,6 +2120,7 @@ mod tests {
                 metric: MetricId::new("review").unwrap(),
                 reference: ReferencePeriod::First(0),
                 method: ChartMethod::BernoulliCusum(spec),
+                origin: crate::domain::chart::ChartOrigin::DefinitionsFile,
             }],
             Vec::new(),
             Vec::new(),
@@ -2165,6 +2166,7 @@ mod tests {
                 metric: review.clone(),
                 reference: ReferencePeriod::First(0),
                 method: ChartMethod::BernoulliCusum(spec),
+                origin: crate::domain::chart::ChartOrigin::DefinitionsFile,
             }],
             Vec::new(),
             Vec::new(),
@@ -2174,7 +2176,7 @@ mod tests {
             ("p0".to_owned(), Param::Number(0.2)),
             ("p1".to_owned(), Param::Number(0.4)),
         ]);
-        let named = chart_of_metric(
+        let mut named = chart_of_metric(
             &input,
             &defaults,
             &Slice::whole(),
@@ -2183,9 +2185,15 @@ mod tests {
             given,
         )
         .unwrap();
+        // The same report, but for where the chart came from.
+        for row in &mut named.rows {
+            assert_eq!(row.origin, crate::domain::chart::ChartOrigin::CommandLine);
+            row.origin = crate::domain::chart::ChartOrigin::DefinitionsFile;
+        }
         assert_eq!(named, chart(&input, &defined, &Slice::whole()));
-        // Without a baseline, the default of 100 points of a CUSUM, shortened
-        // to half of these 60: 30, above the 20 p0 needs.
+        // Without a baseline, the default of a CUSUM, a tenth of these 60
+        // held at the least of 100 points, shortened to half of them: 30,
+        // above the 20 p0 needs.
         let plain = chart_of_metric(
             &input,
             &defaults,
@@ -2359,6 +2367,7 @@ mod tests {
                 metric: MetricId::new("review").unwrap(),
                 reference: ReferencePeriod::First(0),
                 method: ChartMethod::BernoulliCusum(spec),
+                origin: crate::domain::chart::ChartOrigin::DefinitionsFile,
             }],
             Vec::new(),
             Vec::new(),

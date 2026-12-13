@@ -255,6 +255,11 @@ fn listed<R: Copy>(
     finding
 }
 
+/// The note of a chart whose reference holds too few points, worded by what
+/// the reader gives to the analysis, so that it holds whether the
+/// parameters come from the definitions file or from `--param`.
+const REFERENCE_TOO_SHORT: &str = "the reference period holds too few points, and more points will not change that: give a longer reference (reference = { first = N })";
+
 /// Takes `reference = { first = N }`.
 fn reference(params: &mut Params) -> Result<Option<ReferencePeriod>, ParamError> {
     let Some(mut table) = params.table("reference")? else {
@@ -472,9 +477,7 @@ fn rate_chart_finding(chart: &RateChart, listing: Option<usize>) -> Finding {
             "in control: nothing calls for action",
         ),
         RateState::TooShort { .. } => finding,
-        RateState::ReferenceTooShort { .. } => finding.note(
-            "the reference period holds too few points, and more points will not change that: change the period in the definition",
-        ),
+        RateState::ReferenceTooShort { .. } => finding.note(REFERENCE_TOO_SHORT),
     }
 }
 
@@ -650,9 +653,7 @@ fn value_chart_finding(chart: &ValueChart, listing: Option<usize>) -> Finding {
             "in control: nothing calls for action",
         ),
         ValueState::TooShort { .. } => finding,
-        ValueState::ReferenceTooShort { .. } => finding.note(
-            "the reference period holds too few points, and more points will not change that: change the period in the definition",
-        ),
+        ValueState::ReferenceTooShort { .. } => finding.note(REFERENCE_TOO_SHORT),
     }
 }
 
@@ -965,6 +966,29 @@ mod tests {
             series: &series,
             conditions: &BTreeMap::new(),
         })
+    }
+
+    #[test]
+    fn a_reference_too_short_names_the_parameter_the_reader_gives() {
+        // On the log scale the 0 among the first 8 is left out: 7 reference
+        // values, under the 8 XmR needs.
+        let values = [0.0, 1.0, 2.0, 1.0, 2.0, 1.0, 2.0, 1.0, 1.5];
+        let finding = xmr_of(Some("log"), &values);
+        assert!(
+            finding
+                .notes()
+                .iter()
+                .any(|note| note == REFERENCE_TOO_SHORT),
+            "{:?}",
+            finding.notes()
+        );
+        assert!(REFERENCE_TOO_SHORT.contains("reference = { first = N }"));
+        assert!(
+            finding
+                .notes()
+                .iter()
+                .all(|note| !note.contains("in the definition"))
+        );
     }
 
     #[test]

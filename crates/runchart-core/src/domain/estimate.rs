@@ -15,6 +15,9 @@
 //! (2001, Statistical Science 16(2)) recommend the Wilson or the equal-tailed
 //! Jeffreys interval for small counts and say the Wald interval cannot be
 //! trusted; the Wilson interval is a closed formula and needs no dependency.
+//! It is computed in one place, [`wilson_at`], at the level of a normal
+//! point: [`wilson`] is the 95% interval, and a chart reads the centre of a
+//! default baseline against the 99% one ([`Z_99`]).
 //!
 //! Invariants:
 //!
@@ -44,19 +47,30 @@ pub struct Interval {
     pub upper: f64,
 }
 
+/// The 99.5% point of the standard normal distribution: a 99% interval.
+pub const Z_99: f64 = 2.575_829_303_548_901;
+
 /// The Wilson score interval at 95% for `good` out of `total`. `None` when
 /// `total` is 0.
 #[must_use]
 pub fn wilson(good: u64, total: u64) -> Option<Interval> {
+    wilson_at(good, total, Z_95)
+}
+
+/// The Wilson score interval for `good` out of `total` at the level of the
+/// normal point `z` ([`Z_99`] for 99%): the one place the interval is
+/// computed. `None` when `total` is 0.
+#[must_use]
+pub fn wilson_at(good: u64, total: u64, z: f64) -> Option<Interval> {
     if total == 0 || good > total {
         return None;
     }
     let n = total as f64;
     let p = good as f64 / n;
-    let z2 = Z_95 * Z_95;
+    let z2 = z * z;
     let denominator = 1.0 + z2 / n;
     let centre = (p + z2 / (2.0 * n)) / denominator;
-    let half = Z_95 * (p * (1.0 - p) / n + z2 / (4.0 * n * n)).sqrt() / denominator;
+    let half = z * (p * (1.0 - p) / n + z2 / (4.0 * n * n)).sqrt() / denominator;
     Some(Interval {
         lower: (centre - half).clamp(0.0, 1.0),
         upper: (centre + half).clamp(0.0, 1.0),

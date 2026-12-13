@@ -44,9 +44,10 @@
 //! differ only in what keys that name no method make
 //! ([`NoMethodNamed`]): XmR in the file, which does not look at the metric's
 //! kind, and the default chart of the metric's kind on the command line.
-//! The same keys give the same value, and a chart is drawn and printed from
-//! the value alone, so a chart of the command line and the same chart
-//! written in a file print the same.
+//! The same keys give the same value but for its origin, and a chart is
+//! drawn and printed from the value alone, so a chart of the command line
+//! and the same chart written in a file print the same, but for the words
+//! that name what to change (the options or the keys).
 //!
 //! ```text
 //! [[chart]] of the file ──── keys ──┐
@@ -55,21 +56,29 @@
 //! ```
 //!
 //! A chart named on the command line without a baseline takes the default
-//! of its method ([`DEFAULT_BASELINE_RATE`] points of a CUSUM,
-//! [`DEFAULT_BASELINE_VALUE`] of XmR, [`DEFAULT_BASELINE_PERIODS`] periods
-//! of a p chart) as [`ReferencePeriod::Default`]: half a series shorter than
-//! twice that, never under what the method needs, and the chart says when
-//! it was shortened ([The default
-//! baseline](crate::domain::chart#the-default-baseline)). A chart of the
-//! definitions file always declares its baseline, and it does not move.
+//! of its method ([`DEFAULT_BASELINE_RATE`] of a CUSUM: a tenth of the
+//! series, at least 100 and at most 1000 points; [`DEFAULT_BASELINE_VALUE`]
+//! of XmR: a tenth, at least 20 and at most 100; [`DEFAULT_BASELINE_PERIODS`]
+//! of a p chart: 12 periods) as [`ReferencePeriod::Default`]: half a series
+//! shorter than twice that, never under what the method needs, and the
+//! chart says how the count was chosen and when it was shortened ([The
+//! default baseline](crate::domain::chart#the-default-baseline)). A chart of
+//! the definitions file always declares its baseline, and a baseline
+//! declared there or given by an option does not move.
+//!
+//! A chart knows where it came from ([`ChartOrigin`]: the definitions file
+//! or the command line), so that a refusal of it, here
+//! ([`DefinitionsError::ReferenceTooShort`]) or when it is drawn, names what
+//! the reader changes there: a key of the file, or an option.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use super::analysis::{self, Analysis, Param, ParamError, Params, Shape};
 use super::chart::{
-    Chart, ChartError, CusumSpec, MIN_REFERENCE_PERIODS, MIN_REFERENCE_VALUE, NoSideNamed, PChart,
-    PeriodSpec, RateChart, ReferencePeriod, Scale, ValueChart,
+    Bounds, Chart, ChartError, ChartOrigin, CusumSpec, DefaultCount, MIN_REFERENCE_PERIODS,
+    MIN_REFERENCE_VALUE, NoSideNamed, PChart, PeriodSpec, REFERENCE_SETTINGS, RateChart,
+    ReferencePeriod, Scale, ValueChart,
 };
 use super::compare::{Experiment, ExperimentName};
 use super::estimate::Baseline;
@@ -236,19 +245,19 @@ pub enum ChartMethod {
 }
 
 /// The baseline of a chart named on the command line without a declared
-/// window, for a CUSUM of a rate: its first points, this many, or half a
-/// series shorter than twice as many ([`ReferencePeriod::Default`]). From
-/// twice this count on, a fixed count, so the limits do not move as records
-/// are added.
-pub const DEFAULT_BASELINE_RATE: usize = 100;
+/// window, for a CUSUM of a rate: its first points, a tenth of the series
+/// held between 100 and 1000, or half a series shorter than twice as many
+/// ([`ReferencePeriod::Default`]). On a long series a tenth is its first
+/// stretch of some length, not of a few minutes; a baseline that must not
+/// move is given with `--baseline-first` or `--baseline-until`.
+pub const DEFAULT_BASELINE_RATE: DefaultCount = DefaultCount::Tenth(Bounds::new(100, 1000));
 /// The baseline of a chart named on the command line without a declared
-/// window, for XmR: its first points, as [`DEFAULT_BASELINE_RATE`] is for a
-/// CUSUM.
-pub const DEFAULT_BASELINE_VALUE: usize = 20;
+/// window, for XmR: a tenth of the series held between 20 and 100, as
+/// [`DEFAULT_BASELINE_RATE`] is for a CUSUM.
+pub const DEFAULT_BASELINE_VALUE: DefaultCount = DefaultCount::Tenth(Bounds::new(20, 100));
 /// The baseline of a chart named on the command line without a declared
-/// window, for a p chart: its first periods, as [`DEFAULT_BASELINE_RATE`]
-/// is for a CUSUM.
-pub const DEFAULT_BASELINE_PERIODS: usize = 4;
+/// window, for a p chart: its first 12 periods, or half fewer than 24.
+pub const DEFAULT_BASELINE_PERIODS: DefaultCount = DefaultCount::Fixed(12);
 
 /// The keys of a chart do not make one method. Each names the rule it
 /// breaks, in the one wording both sources of a chart print; fix the keys.
@@ -256,8 +265,11 @@ pub const DEFAULT_BASELINE_PERIODS: usize = 4;
 pub enum ChartKeysError {
     /// `period` (a p chart) with a key of another method.
     PeriodWithOthers,
-    /// `min_units` without `period`: it is a key of a p chart.
-    MinUnitsWithoutPeriod,
+    /// A key of a p chart (`min_units`, `limits`) without `period`.
+    PeriodKeyWithoutPeriod {
+        /// The key given.
+        key: &'static str,
+    },
     /// `scale` (XmR) with a key of the Bernoulli CUSUM.
     ScaleWithCusum,
     /// `p1_lower` without `side`: a chart without `side` watches the upper
@@ -270,19 +282,21 @@ pub enum ChartKeysError {
 
 impl fmt::Display for ChartKeysError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::PeriodWithOthers => {
-                "a p chart (with \"period\") takes \"min_units\" and none of \"p0\", \"p1\", \"p1_lower\", \"side\", \"arl0\" or \"scale\""
+        match self {
+            Self::PeriodWithOthers => f.write_str(
+                "a p chart (with \"period\") takes \"min_units\" and \"limits\" and none of \"p0\", \"p1\", \"p1_lower\", \"side\", \"arl0\" or \"scale\"",
+            ),
+            Self::PeriodKeyWithoutPeriod { key } => {
+                write!(f, "{key:?} is a key of a p chart, with \"period\"")
             }
-            Self::MinUnitsWithoutPeriod => "\"min_units\" is a key of a p chart, with \"period\"",
-            Self::ScaleWithCusum => {
-                "\"scale\" is a key of a chart of a value (XmR), not of one with \"p1\", \"p1_lower\", \"side\", \"p0\" or \"arl0\""
-            }
-            Self::LowerWithoutSide => {
-                "\"p1_lower\" is of the lower side: give \"side\" (\"lower\" or \"both\")"
-            }
-            Self::NeedsP1 => "\"p0\" and \"arl0\" need \"p1\" or \"side\"",
-        })
+            Self::ScaleWithCusum => f.write_str(
+                "\"scale\" is a key of a chart of a value (XmR), not of one with \"p1\", \"p1_lower\", \"side\", \"p0\" or \"arl0\"",
+            ),
+            Self::LowerWithoutSide => f.write_str(
+                "\"p1_lower\" is of the lower side: give \"side\" (\"lower\" or \"both\")",
+            ),
+            Self::NeedsP1 => f.write_str("\"p0\" and \"arl0\" need \"p1\" or \"side\""),
+        }
     }
 }
 
@@ -355,6 +369,8 @@ pub struct ChartDefinition {
     pub reference: ReferencePeriod,
     /// The method.
     pub method: ChartMethod,
+    /// Where the chart came from: what a refusal of it names to change.
+    pub origin: ChartOrigin,
 }
 
 /// A chart drawn, with what it is of and the counts its series rests on.
@@ -362,6 +378,9 @@ pub struct ChartDefinition {
 pub struct Drawn {
     /// What the chart is of.
     pub key: SeriesKey,
+    /// Where the chart came from: a refusal names what to change there
+    /// ([`ChartError::words`]).
+    pub origin: ChartOrigin,
     /// The counts the series rests on.
     pub counts: Counts,
     /// The span of the moments of the series' points; `None` for none. The
@@ -401,6 +420,7 @@ impl ChartDefinition {
         };
         Drawn {
             key: series.key().clone(),
+            origin: self.origin,
             counts: series.counts(),
             range,
             chart,
@@ -410,7 +430,7 @@ impl ChartDefinition {
     /// The chart its keys make, whatever their source: the one place a
     /// method is chosen from the keys and the keys that exclude each other
     /// are refused. The keys that name a method are `period` (the p chart,
-    /// with `min_units` and none of the keys of the other methods), `p1`,
+    /// with `min_units` and `limits` and none of the keys of the other methods), `p1`,
     /// `p1_lower` and `side` (the Bernoulli CUSUM, with `p0` and `arl0`;
     /// `p1_lower` only with `side`), and `scale` (XmR). Keys that name no
     /// method make what `unnamed` says. Each method reads its own keys
@@ -419,7 +439,8 @@ impl ChartDefinition {
     ///
     /// The metric's kind is not looked at here: whether the method fits the
     /// metric is checked by [`Definitions::new`] for the file and by
-    /// [`ChartDefinition::for_metric`] for the command line.
+    /// [`ChartDefinition::for_metric`] for the command line. `origin` says
+    /// which of the two the keys came from, for the words of a refusal.
     ///
     /// # Errors
     ///
@@ -431,6 +452,7 @@ impl ChartDefinition {
         reference: ReferencePeriod,
         mut params: Params,
         unnamed: NoMethodNamed,
+        origin: ChartOrigin,
     ) -> Result<Self, ChartParamsError> {
         let cusum_named = ["p1", "p1_lower", "side"]
             .into_iter()
@@ -444,8 +466,11 @@ impl ChartDefinition {
                 return Err(ChartKeysError::PeriodWithOthers.into());
             }
             ChartMethod::PChart(PeriodSpec::from_params(&mut params)?)
-        } else if params.has("min_units") {
-            return Err(ChartKeysError::MinUnitsWithoutPeriod.into());
+        } else if let Some(key) = ["min_units", "limits"]
+            .into_iter()
+            .find(|key| params.has(key))
+        {
+            return Err(ChartKeysError::PeriodKeyWithoutPeriod { key }.into());
         } else if cusum {
             if scale {
                 return Err(ChartKeysError::ScaleWithCusum.into());
@@ -467,6 +492,7 @@ impl ChartDefinition {
             metric,
             reference,
             method,
+            origin,
         })
     }
 
@@ -497,6 +523,7 @@ impl ChartDefinition {
             reference,
             Params::new("chart", given),
             unnamed,
+            ChartOrigin::CommandLine,
         )?;
         chart.check(metric)?;
         Ok(chart)
@@ -504,10 +531,10 @@ impl ChartDefinition {
 
     /// The reference period of a chart named on the command line without a
     /// declared window: [`ReferencePeriod::Default`] of
-    /// [`DEFAULT_BASELINE_RATE`] points for a CUSUM,
-    /// [`DEFAULT_BASELINE_VALUE`] for XmR, [`DEFAULT_BASELINE_PERIODS`]
-    /// periods for a p chart, each shortened to half a shorter series.
-    /// Whether `period` is given decides between the two charts of a rate.
+    /// [`DEFAULT_BASELINE_RATE`] for a CUSUM, [`DEFAULT_BASELINE_VALUE`] for
+    /// XmR, [`DEFAULT_BASELINE_PERIODS`] for a p chart, each shortened to
+    /// half a shorter series. Whether `period` is given decides between the
+    /// two charts of a rate.
     #[must_use]
     pub fn default_reference(metric: &Metric, given: &BTreeMap<String, Param>) -> ReferencePeriod {
         ReferencePeriod::Default(match (&metric.kind, given.contains_key("period")) {
@@ -540,6 +567,7 @@ impl ChartDefinition {
             Err(DefinitionsError::ReferenceTooShort {
                 metric: self.metric.clone(),
                 need,
+                origin: self.origin,
             })
         }
     }
@@ -568,12 +596,14 @@ pub enum DefinitionsError {
         metric: MetricId,
     },
     /// The reference period of a chart declares fewer points than its method
-    /// needs.
+    /// needs; the error names how to change it where the chart came from.
     ReferenceTooShort {
         /// The metric charted.
         metric: MetricId,
         /// The points the method needs.
         need: usize,
+        /// Where the chart came from.
+        origin: ChartOrigin,
     },
     /// An analysis names an experiment that is not defined.
     UnknownExperiment {
@@ -626,9 +656,14 @@ impl fmt::Display for DefinitionsError {
                 f,
                 "{named_by} names the metric {metric}, whose kind it cannot use: a chart of a rate takes \"p1\", \"p1_lower\" or \"side\" (a CUSUM) or \"period\" (a p chart), a chart of a value takes none of those nor \"p0\" or \"arl0\", an experiment is about a rate and its cost is a value"
             ),
-            Self::ReferenceTooShort { metric, need } => write!(
+            Self::ReferenceTooShort {
+                metric,
+                need,
+                origin,
+            } => write!(
                 f,
-                "the chart of {metric} needs a reference period of at least {need} points"
+                "the chart of {metric} needs a reference period of at least {need} points; {}",
+                origin.change(REFERENCE_SETTINGS)
             ),
             Self::UnknownExperiment {
                 named_by,
@@ -840,6 +875,7 @@ mod tests {
             metric: MetricId::new(metric).unwrap(),
             reference: ReferencePeriod::First(first),
             method,
+            origin: ChartOrigin::DefinitionsFile,
         }
     }
 
@@ -913,6 +949,38 @@ mod tests {
             ),
             Err(DefinitionsError::ReferenceTooShort { need: 20, .. })
         ));
+    }
+
+    #[test]
+    fn a_reference_too_short_names_what_to_change_where_the_chart_came_from() {
+        let short_rate = chart_of("pass", 10, cusum_from_reference());
+        let file = Definitions::new(
+            vec![rate_metric("pass")],
+            vec![short_rate],
+            Vec::new(),
+            Vec::new(),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            file.ends_with(
+                "needs a reference period of at least 20 points; change \"reference\" of the chart in the definitions file"
+            ),
+            "{file}"
+        );
+        let command_line = ChartDefinition::for_metric(
+            &rate_metric("pass"),
+            ReferencePeriod::First(5),
+            BTreeMap::new(),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            command_line.ends_with(
+                "needs a reference period of at least 20 points; change it with --baseline-first or --baseline-until"
+            ),
+            "{command_line}"
+        );
     }
 
     #[test]
@@ -1039,8 +1107,13 @@ mod tests {
             None,
         )
         .unwrap();
+        // The same value but for where it came from.
+        assert_eq!(named.origin, ChartOrigin::CommandLine);
         assert_eq!(
-            named,
+            ChartDefinition {
+                origin: ChartOrigin::DefinitionsFile,
+                ..named
+            },
             chart_of("pass", 0, ChartMethod::BernoulliCusum(spec))
         );
         // Without a parameter: the upper side with the default shift, as
@@ -1085,7 +1158,8 @@ mod tests {
                 DefinitionsError::ReferenceTooShort { .. }
             ))
         ));
-        // The default baselines are counts shortened to half a short series.
+        // The default baselines: a tenth of the series held within bounds,
+        // and 12 periods of a p chart.
         assert_eq!(
             ChartDefinition::default_reference(&rate_metric("pass"), &BTreeMap::new()),
             ReferencePeriod::Default(DEFAULT_BASELINE_RATE)
@@ -1093,6 +1167,11 @@ mod tests {
         assert_eq!(
             ChartDefinition::default_reference(&cost_metric(), &BTreeMap::new()),
             ReferencePeriod::Default(DEFAULT_BASELINE_VALUE)
+        );
+        let weekly = BTreeMap::from([("period".to_owned(), Param::Text("@week".to_owned()))]);
+        assert_eq!(
+            ChartDefinition::default_reference(&rate_metric("pass"), &weekly),
+            ReferencePeriod::Default(DefaultCount::Fixed(12))
         );
     }
 
@@ -1110,6 +1189,7 @@ mod tests {
                 ReferencePeriod::First(30),
                 Params::new("chart", keys(pairs)),
                 NoMethodNamed::Xmr,
+                ChartOrigin::DefinitionsFile,
             )
         };
         let from_command_line = |pairs: &[(&str, Param)]| {
@@ -1127,7 +1207,19 @@ mod tests {
             ),
             (
                 vec![("min_units", Param::Number(5.0))],
-                ChartKeysError::MinUnitsWithoutPeriod,
+                ChartKeysError::PeriodKeyWithoutPeriod { key: "min_units" },
+            ),
+            (
+                vec![("limits", Param::Text("laney".to_owned()))],
+                ChartKeysError::PeriodKeyWithoutPeriod { key: "limits" },
+            ),
+            (
+                vec![
+                    day(),
+                    ("limits", Param::Text("laney".to_owned())),
+                    ("p0", Param::Number(0.2)),
+                ],
+                ChartKeysError::PeriodWithOthers,
             ),
             (
                 vec![

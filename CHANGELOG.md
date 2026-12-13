@@ -113,7 +113,8 @@ and this project adheres to
   units without the key, then with `--min-units <N>` one row folding the
   values of fewer units. The heading says the groups were split after the
   fact. The order and the folding are those of `by-factor`, decided in one
-  place (`domain::group`).
+  place (`domain::group`). A metric with no counted unit in any group is
+  left out of the text and named in a closing line (below).
 - `value-by-factor`, a method for a value metric: the summary of the value
   for each value of each condition, and the highest median over the lowest.
 - `--since` and `--until` (an RFC 3339 moment, or a date: the start of that
@@ -206,14 +207,16 @@ and this project adheres to
   definitions file (the CUSUM of the upper side for a rate, XmR for a
   value), with `--param` for what a definition would set and the baseline
   of `--baseline-until` or `--baseline-first`. By default the baseline is
-  the first 100 points of a CUSUM, 20 of XmR or 4 periods of a p chart, or
-  half the series when it holds fewer than twice as many, never under what
-  the method needs (20 points for a CUSUM that takes `p0` from it, 8 for
-  XmR, one period for a p chart); a shortened baseline says so on the line
-  `baseline:` (`shortened from 100 to 37: the series has 74 points; fix it
-  with --baseline-first`, JSON `baseline.shortened_from`), and a series too
-  short for it says how to give one. The same chart in a definitions file
-  prints the same: both are built by one constructor
+  a tenth of the series, at least 100 and at most 1000 points of a CUSUM
+  and at least 20 and at most 100 of XmR, or the first 12 periods of a p
+  chart, or half the series when it holds fewer than twice as many, never
+  under what the method needs (20 points for a CUSUM that takes `p0` from
+  it, 8 for XmR, one period for a p chart); a shortened baseline says so on
+  the line `baseline:` (`shortened from 100 to 37: the series has 74
+  points; fix it with --baseline-first or --baseline-until`, JSON
+  `baseline.shortened_from`), and a series too short for it says how to
+  give one. The same chart in a definitions file prints the same, but for
+  the words that name what to change: both are built by one constructor
   (`ChartDefinition::from_keys`), and the keys that exclude each other are
   refused in the same words from both.
 - Every chart states its baseline: the points (or periods) of its
@@ -244,6 +247,42 @@ and this project adheres to
   reference`, `bad among them, reference`, and the same for `other`), and a
   problem the rule finds there adds to that part the figure `not
   representative`; the conclusion rests on `value_metric` alone.
+- Laney's p′ limits for the p chart (Laney 2002): the binomial limits
+  widened by the variation between the reference periods, so that periods
+  of thousands of units do not all signal. The key `limits` (`"auto"`, the
+  default, `"binomial"` or `"laney"`; `--param limits=laney`) chooses; auto
+  takes Laney's from 6 judged reference periods (of at least `min_units`
+  units) and the binomial below. Laney's limits asked of fewer than 2
+  judged reference periods are refused (`ChartError::TooFewForLaney`), and
+  so is a scale of 0 (`ChartError::NoScale`). The chart states the limits
+  it took (`limits: laney, scale s 8.920 from 8 judged reference periods;
+  chosen by auto: …`, `limits: binomial, …`; JSON `limits_used`).
+- The default baseline of `chart --metric` grows with the series: a tenth
+  of it, held between 100 and 1000 points for a CUSUM and between 20 and
+  100 for XmR, and 12 periods for a p chart (it was 100 points, 20 and 4
+  periods whatever the series; on a series of about 100,000 points the first
+  100 were its first 17 minutes). The line `baseline:` says how the count was chosen
+  (`(a tenth of the series)`, `(a tenth of the series, at least 100)`,
+  `(a tenth of the series, at most 1000)`, `(the default)`; JSON
+  `baseline.chosen`). When the rate of failure after the default baseline
+  of a CUSUM lies outside the 99% Wilson interval of the baseline's, a line
+  says that the baseline is far from the rest of the series and how to give
+  one (JSON `baseline.far_from_rest`). XmR and the p chart get no such line
+  (known limits, stated in the docs). A baseline given by an option or in
+  the definitions file is never changed by these rules.
+- `--unread first|all`, on every command that reads records: by default the
+  notice of unread lines gives a line a reason, with its count, its first 3
+  lines and how many more (`5 lines not read: <reason> (at <file>:7,
+  <file>:9, <file>:11 and 2 more)`), and the closing count adds `; --unread
+  all lists every line` when lines were left out; `--unread all` lists every
+  line as before. The exit code and the JSON `input.unread` do not change.
+  A reason is its text word for word, so reasons that carry a trial id or
+  a column stay one a line.
+- `report --by <KEY> --compact`: one row a group with the metrics as
+  columns (a rate: good/total, rate and 95% interval; a value: n, median,
+  p90 and sum, each as the long form prints it), then the line `over every
+  group: …` with the counts of each metric added over its groups. It needs
+  `--by` and is text only.
 
 ### Changed
 
@@ -269,7 +308,8 @@ and this project adheres to
 - For library users: `Coverage` has private fields with accessors and a
   checked `Coverage::new`; `FalseSignals`, `RateChart` and `PeriodLimits`
   have private fields with accessors of the same names; `PChart::of`
-  returns a `Result`; `ReferencePeriod` gained `Default`, `ValueChart` and
+  returns a `Result`; `ReferencePeriod` gained `Default` (of a
+  `DefaultCount`), `ValueChart` and
   `PChart` gained `default_baseline`; `ChartError` gained `NoReferenceValue`
   and `NoVariation`; `ChartParamsError` gained `Keys`; `CusumSpec`,
   `PeriodSpec` and `Scale` gained `from_params`, and `DerivedKey` gained
@@ -312,9 +352,36 @@ and this project adheres to
   mark is kept for the derived keys.
 - A unit is selected by the period and the group of a slice as a whole, at
   its latest trial, so it is in exactly one period and one group.
+- A metric with no counted unit in the slice (with `--by`: in any group),
+  such as a cost or a duration the records do not hold, is left out of the
+  text of `report` and named in one closing line, `metrics left out, no
+  unit of the slice counted: duration v1 (--json gives them)`; the JSON
+  keeps its rows. A reader that matched its line has to read the closing
+  line.
+- For library users: `ChartDefinition` and `Drawn` gained `origin`
+  (`ChartOrigin`) and `ChartDefinition::from_keys` takes it;
+  `DefinitionsError::ReferenceTooShort` gained `origin`; `ChartError`
+  gained `TooFewForLaney` and `NoScale`, and `words` and `settings`;
+  `ChartKeysError::MinUnitsWithoutPeriod` became `PeriodKeyWithoutPeriod {
+  key }`; `DEFAULT_BASELINE_RATE`, `DEFAULT_BASELINE_VALUE` and
+  `DEFAULT_BASELINE_PERIODS` are `DefaultCount`s; `DefaultBaseline` gained
+  `chosen` and `far`; `PeriodSpec` gained `limits` and `with_limits`,
+  `PChart` gained `limits_used`, and `PeriodLimits` gained `spread`;
+  `estimate` gained `wilson_at` and `Z_99`; `Counts` adds; `unread_text`
+  takes an `UnreadListing`, and `report_by_compact_text` is new.
 
 ### Fixed
 
+- A chart that is refused or shortened names what to change where it came
+  from. A chart of `chart --metric` said `change the period in the
+  definition` with no definitions file in use; it now says `change it with
+  --baseline-first or --baseline-until` (of a p chart `…, or --param
+  period=`), and a chart of the definitions file `change "reference" of
+  the chart in the definitions file` (of a p chart `"reference", or
+  "period"`). A chart that cannot be drawn for a reason of its baseline or
+  its limits ends its reason (JSON `reason` too) with the same words. The
+  note of the `cusum` and `xmr` analyses on a reference too short names
+  the parameter, `reference = { first = N }`.
 - `utility` no longer concludes over a reading that left out every bad unit
   of a group for want of the value: when the units judged that carry no
   value are every bad unit of a group, or move a group's rate by more than
