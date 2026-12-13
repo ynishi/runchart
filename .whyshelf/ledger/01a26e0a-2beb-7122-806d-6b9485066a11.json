@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "06f41df8baf9170e226c4f81751455d0f92a9088",
+      "hash": "sha256:89a8734216afef8c2ae88d2527023d234f55c8b5d9443739a565a10484049b53",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/fact.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "3b57d3d282f40cafadc46c626ea9f5b2cee3f209",
+      "hash": "sha256:86c884f7407b8353bdf25e945af6da3b9baf9e97446b54f06b9c3786df3a840d",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/facts_jsonl.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "578ae11e9985da757fd666e17b834e1d8573a1bc",
+      "hash": "sha256:9f13056dd77f71a11e35666fff443d3d5643bc096b1b8bff2042ac27448f1017",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/mod.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "78c972a32fa722f6b2dc3a646d1c220483e324be",
+      "hash": "sha256:d88c92413714331c0fc3821125120c50a2c73f7a77169d2c216fb289094dafe0",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/time.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797142489879,
+  "expires": null,
+  "frame": [
+    {
+      "address": "e030abb13c28b7c57543722ce57500ba709343b7",
+      "hash": "sha256:0dfb80f9e7e45a6ae4b8e448e1a5c1e211e9bd015f9928495449e61dd6673491",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "2"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26c13-bb29-75c0-85fe-05b18a8debe1"
+    }
+  ],
+  "id": "01a26e0a-2beb-7122-806d-6b9485066a11",
+  "kind": "decision",
+  "reason": "The files these verifications name changed for feat/pairs; the tests they describe pass on that tree.",
+  "revision": "ceff96e2e6143ac8d0a3ec45007ffecf7aae04ae",
+  "seen": "sha256:facda35480172356644d80e5b2ba03f98f15c5106bfb95ade027c1e67a90698e",
+  "seen_address": "2242a4abbbd66f33e9200ef370ae6c6edadd3497",
+  "subject": "01a26c13-bb29-75c0-85fe-05b2bce331f8",
+  "v": 1,
+  "verb": "approve"
+}

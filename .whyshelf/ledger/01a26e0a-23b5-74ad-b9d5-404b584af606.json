@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797142487911,
+  "expires": null,
+  "frame": [],
+  "id": "01a26e0a-23b5-74ad-b9d5-404b584af606",
+  "kind": "decision",
+  "reason": "Read against the code of feat/pairs: the documents state the reading of repeated ids, the paired comparison, the agreement of two lenses and the rounds as they are implemented, and `just check` passes on that tree.",
+  "revision": "ceff96e2e6143ac8d0a3ec45007ffecf7aae04ae",
+  "seen": "sha256:9911335c3d1def207bd52a5f88d20c6158235fe724df8700ba2066c3f5a3568b",
+  "seen_address": "df27545f4d0858f2b03ace80f0cc64d9d759146b",
+  "subject": "01a26e08-2230-77a8-bf03-dbd7b7fbddf7",
+  "v": 1,
+  "verb": "approve"
+}
