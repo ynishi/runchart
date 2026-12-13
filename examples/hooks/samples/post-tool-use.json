@@ -1,0 +1,11 @@
+{
+  "hook_event_name": "PostToolUse",
+  "session_id": "session-0001",
+  "prompt_id": "prompt-0001",
+  "cwd": "/path/to/project",
+  "tool_name": "Bash",
+  "tool_use_id": "call-0001",
+  "tool_input": {"command": "echo example"},
+  "tool_response": {"stdout": "example"},
+  "duration_ms": 1250
+}
