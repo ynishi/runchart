@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "c129d074e089b1f958f40131d8cf4f88b44a7e0e",
+      "hash": "sha256:383c6d407c9e344c6751f60ec678bac5c20755c262c32fbc4727e3dcdb8f9640",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "bcfc9f6805a11afa57ea258cbe560696d459b2a1",
+      "hash": "sha256:f53713ac8327a4871c8a7c77ea533036dc6da9f37e2cd18edee55624ea264536",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/metric.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "27049480cf83c03372579d6ff146abd740187653",
+      "hash": "sha256:886ca8dbc2441949af9b0d69909f027a03f6d489ff8fda06b32b0f0b4525cbb1",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "14c70ea1251839db97de7cc9f59970664aa9b80f",
+      "hash": "sha256:850e7e639a28c67898d6d51c8f4443f1869432c72e13ccc2be23e416384a634f",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797242479280,
+  "expires": null,
+  "frame": [
+    {
+      "address": "0b832f6e8db86566f06b702f55c71bd147bc362b",
+      "hash": "sha256:4b8bf2b2ceb3389ab51fde1592cfa0d9536031e95b5f883df1f382b0e49664cc",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "25"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a273e9-9fa5-7549-8da1-4b7dd0e5018d"
+    }
+  ],
+  "id": "01a273ff-e31a-76ef-bede-2fc345c5aef9",
+  "kind": "decision",
+  "reason": "Read against the code of fix/cells-and-costs: the documents state the cells a lens judges no unit of as `analyse` and `agree` name them, the prices asked for by the tokens used, the usage line without a model, and the figures of a small value as they are implemented, and `just check` passes on that tree.",
+  "revision": "a570b4e9c4860f6b87bf22979d0cb3ca54025ea0",
+  "seen": "sha256:152490c32f7b3a1b2a3271d72aa3458542717524d810163ba4c3af38ada0c989",
+  "seen_address": "8567cdde60256eebe644553d7716d4d34305c772",
+  "subject": "01a273e9-9fa5-7549-8da1-4b7e693f9659",
+  "v": 1,
+  "verb": "approve"
+}

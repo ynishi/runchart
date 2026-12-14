@@ -209,6 +209,27 @@
 //! figures on one line (`label value, label value`), each part on one line
 //! (`<heading>: label value, …`), then the notes and the counts.
 //!
+//! A row of `analyse` on a rate, and the row of `agree`, read the units of
+//! every cell of the slice, and a lens is often judged on the units of one
+//! cell only. When the units lie in several cells and the lens judges no
+//! unit of some of them ([`NeverJudged`]), a line under the counts says so:
+//! `of the <n> with no judgement, <m> are units of a cell where the lens of
+//! the metric judges no unit: <cell> <units>, …` (for `agree`, `one of the
+//! two lenses`), and when those are more than half of the units of the row,
+//! `most units of the slice are in such cells: give --cell to read the cell
+//! that is judged`. The JSON row gains `never_judged_cells` (`cell`,
+//! `units`), left out when there is none. The counts themselves are
+//! unchanged, and a slice of one cell prints as before.
+//!
+//! A value of a metric (the median, the largest, the sum, the mean and the
+//! 90th percentile of `report`, the centre and the limits of an XmR chart,
+//! and the total of the costs that reached no trial) is printed with three
+//! decimals, and a value that rounds to less than 0.1 with as many
+//! decimals, up to 12, as show three significant figures (`0.00400`,
+//! `0.000400`), so two small values that differ do not both read `0.000`.
+//! A value at or above 0.1 and a value of 0 print as before. The JSON
+//! holds the number as it is.
+//!
 //! Wording kept on purpose:
 //!
 //! - a chart in control says so, and that nothing calls for action;
@@ -274,7 +295,7 @@ use crate::domain::definitions::{Drawn, Target};
 use crate::domain::estimate::{Interval, RateEstimate, Standing};
 use crate::domain::event::{Distance, Event};
 use crate::domain::group::Group;
-use crate::domain::metric::{Counts, Figure, Measurement, SeriesKey};
+use crate::domain::metric::{Counts, Figure, Measurement, NeverJudged, SeriesKey};
 use crate::domain::period::TimeRange;
 use crate::domain::slice::Judged;
 
@@ -283,6 +304,41 @@ pub const JSON_VERSION: u32 = 1;
 
 fn number(value: Option<f64>) -> String {
     value.map_or_else(|| "-".to_owned(), |value| format!("{value:.3}"))
+}
+
+/// The decimals a value of a metric is printed with at or above 0.1, and
+/// the significant figures it keeps below.
+const VALUE_FIGURES: usize = 3;
+/// The most decimals a small value of a metric is printed with.
+const MAX_VALUE_DECIMALS: usize = 12;
+
+/// A value of a metric (a cost, a time, a count of tokens): three decimals,
+/// and a value that rounds to less than 0.1 as many decimals as show three
+/// significant figures, so that two small values that differ do not both
+/// print as `0.000`. A value of 0 prints as `0.000`.
+///
+/// The decimals are read from the value rounded to three significant
+/// figures (its exponent in the form `d.dde-n`), so a value just under a
+/// power of ten prints with three figures like the others (`0.09996` as
+/// `0.100`).
+fn amount_text(value: f64) -> String {
+    let rounded = format!("{:.*e}", VALUE_FIGURES - 1, value.abs());
+    let exponent = rounded
+        .rsplit_once('e')
+        .and_then(|(_, exponent)| exponent.parse::<i32>().ok())
+        .unwrap_or(0);
+    let decimals = if exponent >= -1 {
+        VALUE_FIGURES
+    } else {
+        let leading = usize::try_from(exponent.unsigned_abs()).unwrap_or(MAX_VALUE_DECIMALS);
+        (leading + VALUE_FIGURES - 1).min(MAX_VALUE_DECIMALS)
+    };
+    format!("{value:.decimals$}")
+}
+
+/// A value of a metric that may be missing: [`amount_text`], or `-`.
+fn amount(value: Option<f64>) -> String {
+    value.map_or_else(|| "-".to_owned(), amount_text)
 }
 
 fn interval_text(interval: Option<Interval>) -> String {
@@ -334,8 +390,9 @@ fn header(slice: &impl std::fmt::Display, input: &InputSummary) -> String {
             .map(|cost| cost.amount.get())
             .sum();
         text.push_str(&format!(
-            ", {} costs reached no trial (total {total:.3})",
-            input.unattributed.len()
+            ", {} costs reached no trial (total {})",
+            input.unattributed.len(),
+            amount_text(total)
         ));
     }
     text.push('\n');
@@ -534,11 +591,11 @@ fn figure_text(row: &Measurement) -> String {
             format!(
                 "n {}  median {}  max {}  sum {}  mean {}  p90 {}{share}  ({})",
                 summary.count,
-                number(summary.median),
-                number(summary.max),
-                number(summary.sum),
-                number(summary.mean),
-                number(summary.p90),
+                amount(summary.median),
+                amount(summary.max),
+                amount(summary.sum),
+                amount(summary.mean),
+                amount(summary.p90),
                 counts_text(row.counts),
             )
         }
@@ -625,9 +682,9 @@ fn compact_cells(figure: &Figure) -> Vec<String> {
         ],
         Figure::Value(summary) => vec![
             summary.count.to_string(),
-            number(summary.median),
-            number(summary.p90),
-            number(summary.sum),
+            amount(summary.median),
+            amount(summary.p90),
+            amount(summary.sum),
         ],
     }
 }
@@ -777,8 +834,11 @@ fn limits_text(limits: &XmrLimits, scale: Scale) -> String {
         Scale::Log => "×",
     };
     format!(
-        "centre {:.3}, limits {:.3}{held} to {:.3}, limit of the range {factor}{:.3}",
-        limits.centre, limits.lower, limits.upper, limits.range_upper
+        "centre {}, limits {}{held} to {}, limit of the range {factor}{}",
+        amount_text(limits.centre),
+        amount_text(limits.lower),
+        amount_text(limits.upper),
+        amount_text(limits.range_upper)
     )
 }
 
@@ -1199,7 +1259,7 @@ fn value_chart_text(chart: &ValueChart, origin: ChartOrigin) -> String {
             baseline_text(
                 (chart.reference_points, "points"),
                 chart.reference_range,
-                &format!("{:.3}", limits.centre),
+                &amount_text(limits.centre),
                 chart.default_baseline,
                 origin,
                 "mean",
@@ -1759,6 +1819,39 @@ fn finding_state_text(finding: &Finding) -> Option<String> {
     }
 }
 
+/// What the units of a cell the lens never judges are, as the lines under
+/// the counts of `analyse` and `agree`: how many of the units with no
+/// judgement lie in such cells, each cell with its units, and, when they are
+/// most of the units, that `--cell` narrows the reading. Nothing when there
+/// is no such cell. `lens` says whose judgement is missing.
+fn never_judged_text(never: &NeverJudged, lens: &str, counts: Counts) -> String {
+    if never.is_empty() {
+        return String::new();
+    }
+    let cells: Vec<String> = never
+        .cells()
+        .map(|(cell, units)| format!("{cell} {units}"))
+        .collect();
+    let mut text = format!(
+        "    of the {} with no judgement, {} are units of a cell where {lens} judges no unit: {}\n",
+        counts.no_judgement,
+        never.units(),
+        cells.join(", ")
+    );
+    if never.most_of(counts.selected) {
+        text.push_str(
+            "    most units of the slice are in such cells: give --cell to read the cell that is judged\n",
+        );
+    }
+    text
+}
+
+/// Whose judgement is missing in the line of [`never_judged_text`], for a
+/// row of `analyse`.
+const THE_LENS: &str = "the lens of the metric";
+/// The same for `agree`.
+const ONE_OF_THE_LENSES: &str = "one of the two lenses";
+
 /// A finding under its title: the title with the conclusion or why there
 /// is none, the figures, the parts, the notes and the counts.
 fn finding_text(title: &str, finding: &Finding, counts: Counts) -> String {
@@ -1779,7 +1872,9 @@ fn finding_text(title: &str, finding: &Finding, counts: Counts) -> String {
 }
 
 fn analysis_row_text(row: &AnalysisRow) -> String {
-    finding_text(&analysis_title(row), &row.finding, row.counts)
+    let mut text = finding_text(&analysis_title(row), &row.finding, row.counts);
+    text.push_str(&never_judged_text(&row.never_judged, THE_LENS, row.counts));
+    text
 }
 
 /// The title of an agreement: its two lenses and its method.
@@ -1801,6 +1896,11 @@ pub fn agreement_text(report: &AgreementReport) -> String {
     text.push_str(&finding_text(
         &agreement_title(report),
         &report.finding,
+        report.counts,
+    ));
+    text.push_str(&never_judged_text(
+        &report.never_judged,
+        ONE_OF_THE_LENSES,
         report.counts,
     ));
     text
@@ -1842,6 +1942,7 @@ fn analysis_row_compact(row: &AnalysisRow) -> String {
         text.push_str(&format!("    note: {note}\n"));
     }
     text.push_str(&format!("    ({})\n", counts_text(row.counts)));
+    text.push_str(&never_judged_text(&row.never_judged, THE_LENS, row.counts));
     text
 }
 
@@ -3430,8 +3531,28 @@ struct AnalysisRowDto<'a> {
     version: u32,
     groups: Option<AnalysisGroupsDto<'a>>,
     counts: CountsDto,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    never_judged_cells: Vec<NeverJudgedCellDto<'a>>,
     #[serde(flatten)]
     finding: FindingDto<'a>,
+}
+
+/// A cell where the lens judges no unit, and how many units of the row lie
+/// in it; each of them is one of the row's `no_judgement`.
+#[derive(Serialize)]
+struct NeverJudgedCellDto<'a> {
+    cell: &'a str,
+    units: u64,
+}
+
+fn never_judged_dto(never: &NeverJudged) -> Vec<NeverJudgedCellDto<'_>> {
+    never
+        .cells()
+        .map(|(cell, units)| NeverJudgedCellDto {
+            cell: cell.as_str(),
+            units,
+        })
+        .collect()
 }
 
 /// The keys of a finding, the same in a row of `analyse` and of `agree`.
@@ -3450,6 +3571,8 @@ struct FindingDto<'a> {
 struct AgreementRowDto<'a> {
     lenses: LensesDto<'a>,
     counts: CountsDto,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    never_judged_cells: Vec<NeverJudgedCellDto<'a>>,
     #[serde(flatten)]
     finding: FindingDto<'a>,
 }
@@ -3633,6 +3756,7 @@ fn analysis_row_dto(row: &AnalysisRow) -> AnalysisRowDto<'_> {
             },
         }),
         counts: counts_dto(row.counts),
+        never_judged_cells: never_judged_dto(&row.never_judged),
         finding: finding_dto(finding),
     }
 }
@@ -3679,6 +3803,7 @@ pub fn agreement_json(report: &AgreementReport) -> Result<String, serde_json::Er
             second: report.second.as_str(),
         },
         counts: counts_dto(report.counts),
+        never_judged_cells: never_judged_dto(&report.never_judged),
         finding: finding_dto(&report.finding),
     };
     document("agree", &report.slice, &report.input, vec![row])
@@ -3855,6 +3980,36 @@ mod tests {
         // A proportion or a number near 1 keeps its 3 decimals.
         assert_eq!(scalar_text(0.9999, Unit::Proportion), "1.000");
         assert_eq!(scalar_text(1.0004, Unit::Number), "1.000");
+    }
+
+    #[test]
+    fn a_small_value_of_a_metric_keeps_three_significant_figures() {
+        for (value, text) in [
+            // At or above 0.1, and 0: three decimals, as before.
+            (0.0, "0.000"),
+            (0.1, "0.100"),
+            (0.5, "0.500"),
+            (1.0, "1.000"),
+            (137_998.0, "137998.000"),
+            (-2.5, "-2.500"),
+            // Below 0.1: the decimals that show three significant figures.
+            (0.05, "0.0500"),
+            (0.015, "0.0150"),
+            (0.004, "0.00400"),
+            (0.0004, "0.000400"),
+            (-0.004, "-0.00400"),
+            // Just under a power of ten: three figures after rounding.
+            (0.09996, "0.100"),
+            (0.009_999_6, "0.0100"),
+            (0.0996, "0.0996"),
+            // Never more than 12 decimals.
+            (1e-14, "0.000000000000"),
+        ] {
+            assert_eq!(amount_text(value), text, "{value}");
+        }
+        assert_ne!(amount_text(0.0004), amount_text(0.004));
+        assert_eq!(amount(None), "-");
+        assert_eq!(amount(Some(0.004)), "0.00400");
     }
 
     #[test]

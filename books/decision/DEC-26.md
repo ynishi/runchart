@@ -1,0 +1,12 @@
+---
+id: "01a273e9-9fa5-7549-8da1-4b813a28ecd7"
+key: "DEC-26"
+rejected: ["Refusing the whole table when a price that is needed is missing: one run would take the cost of every other run with it; a run without a price is listed as a run of an unknown model already is", "A price left out read as 0: a run would be given a cost that is too low with nothing to say so", "Significant figures for every value: a value at or above 0.1 would print otherwise than it did, and every reader of the text would see other figures for the same input", "The same rule for the figures of an analysis: they are printed by their unit, the one rule there, and a unit does not say whether its number is a value of a metric", "A key of its own for a cost of zero (`\"zero\": true`): a line that names a run and no tokens already says so, and needs no key a reader could set against the counts"]
+serves: ["REQ-24"]
+title: "Optional prices asked for by the tokens used, three significant figures below 0.1, and a usage line without a model for a run that used nothing"
+---
+`infra::usage_prices`: the three prices of a model are optional. `cost_of` asks for a price only where the count of tokens of that kind is above 0 (a token written to the cache asks for `input`) and gives the keys of every price needed and not named. `read_usage` keeps, for each run, the first line that needed each missing price; such a run has no cost and is listed as `the price table names no "<key>" for the model <model>, first needed at line <n> of the usage`, beside the models the table does not hold. A price that is named is checked as before.
+
+A usage line may leave `model` out when it holds no tokens: the run is known and the line adds nothing to its cost, so a run with no other line costs 0. Tokens on a line with no model make the line unread. A run with no line has no cost, as before; the module doc says so.
+
+`infra::view::amount_text` prints a value of a metric with three decimals, and a value that rounds to less than 0.1 with as many decimals, up to 12, as show three significant figures; the decimals are read from the value rounded to three figures, so a value just under a power of ten prints with three like the others, and 0 prints as `0.000`. It is used for the median, the largest, the sum, the mean and the 90th percentile of `report` (its long form and `report --by --compact`), for the centre and the limits of an XmR chart, and for the total of the costs that reached no trial. A rate, and the figures of an analysis, are printed as they were. The JSON holds the numbers as they are.

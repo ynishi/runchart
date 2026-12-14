@@ -283,8 +283,36 @@ and this project adheres to
   p90 and sum, each as the long form prints it), then the line `over every
   group: …` with the counts of each metric added over its groups. It needs
   `--by` and is text only.
+- `analyse` on a rate and `agree` name the units of a cell the lens never
+  judges. When the units of the slice lie in several cells and the lens
+  judges no unit of some of them, a line under the counts says how many of
+  the units with no judgement those are, cell by cell (`of the 5 with no
+  judgement, 4 are units of a cell where the lens of the metric judges no
+  unit: call 4`), and, when they are more than half of the units, that
+  `--cell` reads the cell that is judged. The JSON row gains
+  `never_judged_cells` (`cell`, `units`). The counts are unchanged, and a
+  slice of one cell prints as before.
+- The usage export may state a run that used nothing: a line with the run
+  and no `model` (`{"v":1,"run":"…"}`) makes the run known and adds
+  nothing to its cost, so a run with no other line costs 0. A run with no
+  line still has no cost. Tokens on a line with no model are not read.
+- A price table may leave out a price of a model (`input`, `output`,
+  `cache_read`). The price is needed only by a run that used tokens of
+  that kind; such a run has no cost and is listed with the key, the model
+  and the first line of the usage that needs it.
 
 ### Changed
+
+- A value of a metric below 0.1 is printed with three significant figures
+  (`0.00400`, `0.000400`) where it had three decimals (`0.004`, `0.000`):
+  the median, the largest, the sum, the mean and the 90th percentile of
+  `report`, the centre and the limits of an XmR chart, and the total of the
+  costs that reached no trial. A value at or above 0.1 and a value of 0
+  print as before, and the JSON is unchanged.
+  The figures of an analysis keep the decimals of their unit.
+- `domain::metric` gained `NeverJudged`, `Metric::never_judged` and
+  `never_judged_by_either`; `AnalysisRow` and `AgreementReport` gained the
+  field `never_judged`.
 
 - The output of every existing chart: its text gains a line `baseline: N
   points, from <first> to <last>; centre <c>` (of a p chart, periods), and

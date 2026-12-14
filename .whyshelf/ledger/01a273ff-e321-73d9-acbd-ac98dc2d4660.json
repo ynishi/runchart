@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797242479280,
+  "expires": null,
+  "frame": [],
+  "id": "01a273ff-e321-73d9-acbd-ac98dc2d4660",
+  "kind": "decision",
+  "reason": "Read against the code of fix/cells-and-costs: the documents state the cells a lens judges no unit of as `analyse` and `agree` name them, the prices asked for by the tokens used, the usage line without a model, and the figures of a small value as they are implemented, and `just check` passes on that tree.",
+  "revision": "a570b4e9c4860f6b87bf22979d0cb3ca54025ea0",
+  "seen": "sha256:2c996f808c752f18f4ed82e1de51cb16a4e8650906754d92b6a4d069b2fd2e15",
+  "seen_address": "949a769fa79faeb88c6f5112c3d6f04ce9011b7d",
+  "subject": "01a273e9-9fa5-7549-8da1-4b7f7be2516f",
+  "v": 1,
+  "verb": "approve"
+}

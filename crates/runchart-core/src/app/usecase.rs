@@ -127,7 +127,8 @@ use crate::domain::fact::{
 };
 use crate::domain::group::{Group, grouping};
 use crate::domain::metric::{
-    Counts, Measurement, Metric, MetricId, Series, SeriesKey, judged_by_both,
+    Counts, Measurement, Metric, MetricId, NeverJudged, Series, SeriesKey, judged_by_both,
+    never_judged_by_either,
 };
 use crate::domain::period::TimeRange;
 use crate::domain::slice::{Judged, PeriodError, Slice};
@@ -1102,6 +1103,10 @@ pub struct AnalysisRow {
     pub key: SeriesKey,
     /// The counts it rests on; for a group analysis, of both groups together.
     pub counts: Counts,
+    /// The units among those with no judgement that lie in a cell where the
+    /// lens of the rate judges no unit; empty for a value, and when the
+    /// units lie in one cell.
+    pub never_judged: NeverJudged,
     /// What the method found.
     pub finding: Finding,
 }
@@ -1215,6 +1220,10 @@ pub struct AgreementReport {
     /// The units of the slice (selected), those both lenses judged
     /// (counted) and the others (no judgement).
     pub counts: Counts,
+    /// The units among those with no judgement that lie in a cell where one
+    /// of the two lenses judges no unit; empty when the units lie in one
+    /// cell.
+    pub never_judged: NeverJudged,
     /// What the method found.
     pub finding: Finding,
 }
@@ -1253,6 +1262,7 @@ pub fn agree(
         first: first.clone(),
         second: second.clone(),
         counts: judged.counts(),
+        never_judged: never_judged_by_either(&input.records, slice, first, second),
         finding,
     })
 }
@@ -1359,6 +1369,7 @@ fn run_on_metric(
         groups: None,
         key,
         counts,
+        never_judged: metric.never_judged(records, &[slice]),
         finding,
     })
 }
@@ -1454,10 +1465,13 @@ fn run_on_groups(
     };
     let key = reference_rate.key().clone();
     let counts = plus(reference_rate.counts(), other_rate.counts());
+    // The two groups share no unit; their cells are read together.
+    let never_judged = rate.never_judged(records, &[&reference, &other]);
     Ok(AnalysisRow {
         target,
         key,
         counts,
+        never_judged,
         finding,
         groups: Some(AnalysisGroups { assigned, ..groups }),
     })

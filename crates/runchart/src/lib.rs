@@ -426,7 +426,19 @@
 //! - The parameters of an analysis hold no moment: the reference period of an
 //!   analysis is a count of points (`{ first = N }`), not a date.
 //! - A run that used a model the price table does not hold has no cost at
-//!   all, not the cost of its other models; it is listed with the model.
+//!   all, not the cost of its other models; it is listed with the model. The
+//!   same holds for a run that used tokens of a kind its model has no price
+//!   for; a price is not needed for a kind no run used.
+//! - A run with no line in the usage export has no cost, which is not a cost
+//!   of 0. A line with the run and no model makes the run known and adds
+//!   nothing, so a run with only such lines costs 0.
+//! - `analyse` and `agree` read the units of every cell of the slice. Where
+//!   a lens judges no unit of a cell, the units of that cell are named in a
+//!   line under the counts; they still count as `no judgement`, and `--cell`
+//!   is what leaves them out.
+//! - A value of a metric below 0.1 is printed with three significant
+//!   figures; the figures of an analysis keep the decimals of their unit, so
+//!   a small cost in a finding can still read `0.000`.
 //! - The JSON output of `analyse` is version 1, with rows of their own form;
 //!   the rows of `report`, `chart` and `compare` are unchanged.
 //! - `report`, `chart` and `compare` keep their version 1 rows and do not

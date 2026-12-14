@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797242479436,
+  "expires": null,
+  "frame": [
+    {
+      "address": "bda2d463b23af015e351ed8523783589d6a5b1da",
+      "hash": "sha256:e4582cfefb0a1daf886f8b17bbc20e8d45d9e064d64f3511e579fe21b67d6f5b",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "10"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a26cfe-7c80-73ff-9d32-657c5f99ef09"
+    }
+  ],
+  "id": "01a273ff-e3d7-77d0-9bc6-b387db3a63fa",
+  "kind": "decision",
+  "reason": "The files these documents name changed for fix/cells-and-costs; the one sentence the change makes different (the form of the usage export and the price table) was brought in line, and the tests they describe pass on that tree.",
+  "revision": "a570b4e9c4860f6b87bf22979d0cb3ca54025ea0",
+  "seen": "sha256:76890615d6e5f6f44a85146a83e8acc05100223680f096e773131be9878835d2",
+  "seen_address": "f1eccda8793d3477365b3a2679264aa30ceb6b28",
+  "subject": "01a26cfe-7c80-73ff-9d32-657d8fbe566a",
+  "v": 1,
+  "verb": "approve"
+}
