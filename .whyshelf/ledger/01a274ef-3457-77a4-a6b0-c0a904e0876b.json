@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "3f4052863eb04ce975ffaa319fa408728a761397",
+      "hash": "sha256:114ad9384a005421c1167c4c432419f7b252bb5a9bf22e7b540d93b61eaad1af",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/fact.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "777231641b915524ad662cc86c5f515edd48265f",
+      "hash": "sha256:14c03121917f024f2c63289fe2b56b311628fcba078f5096b9094f5dca6fd3b1",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/facts_jsonl.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "8ebee2c4cc116204b095230dead4a847ccee3b73",
+      "hash": "sha256:77d2b4533767b622094a675813c95439d5c858e503feb8e3341ea6582609cd6d",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/mod.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "606b403955dca7d76383ca5c887da2ea76c3ec41",
+      "hash": "sha256:44c8fd6e1164474c0f41d121ce0cb7cc98becac1408a64d84643ea1fbef40c5e",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/time.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797258163169,
+  "expires": null,
+  "frame": [
+    {
+      "address": "e030abb13c28b7c57543722ce57500ba709343b7",
+      "hash": "sha256:0dfb80f9e7e45a6ae4b8e448e1a5c1e211e9bd015f9928495449e61dd6673491",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "2"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26c13-bb29-75c0-85fe-05b18a8debe1"
+    }
+  ],
+  "id": "01a274ef-3457-77a4-a6b0-c0a904e0876b",
+  "kind": "decision",
+  "reason": "The files these documents name changed for feat/hour-and-weekday; the one sentence the change makes different (the derived keys there are) was brought in line, and the tests they describe pass on that tree.",
+  "revision": "5e2a771e703236bd923f95ff3463c883728f6887",
+  "seen": "sha256:facda35480172356644d80e5b2ba03f98f15c5106bfb95ade027c1e67a90698e",
+  "seen_address": "2242a4abbbd66f33e9200ef370ae6c6edadd3497",
+  "subject": "01a26c13-bb29-75c0-85fe-05b2bce331f8",
+  "v": 1,
+  "verb": "approve"
+}

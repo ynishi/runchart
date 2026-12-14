@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "2b062b5346e2ead6ecd6b322338754444fc8b9db",
+      "hash": "sha256:b2d2c9174730cab948b50a8b342c01e9a33453318413ddf3f4b5e6aa4c91551a",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/usage_prices.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "f2e29af940ed129163515c2a3691e5489aeb9385",
+      "hash": "sha256:d5d8a11a8fa17d7e1179fe419be740edaddbd76720da321c142ceeecf40f01a4",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "94821691a56af6f199a22d81e2d6db3c8f0a4393",
+      "hash": "sha256:42ece04d7600e11a740ddd64347252b6ecf5a52dbe0bd89ca459ac268b7da502",
+      "link": "tests",
+      "name": "crates/runchart/src/lib.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "e835f8d0d7dd13a486e915966dad50596b06e4bd",
+      "hash": "sha256:6ba8ad5f1d4e82ae79b7473f5d0c047ba40bc6cdd6cbe281643539a62e1c5bcf",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797258163169,
+  "expires": null,
+  "frame": [
+    {
+      "address": "cf47e0b230f3c56ca7acbe29562c88ac540e1715",
+      "hash": "sha256:c836349af3a20935d15afbb9c703a08e32897a5897ff4a85be3c12baf8dd4155",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "26"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a273e9-9fa5-7549-8da1-4b813a28ecd7"
+    }
+  ],
+  "id": "01a274ef-3512-713c-bd3f-184d2d00482a",
+  "kind": "decision",
+  "reason": "The files these documents name changed for feat/hour-and-weekday; the one sentence the change makes different (the derived keys there are) was brought in line, and the tests they describe pass on that tree.",
+  "revision": "5e2a771e703236bd923f95ff3463c883728f6887",
+  "seen": "sha256:a51b1f92b5fbc12ed1a0f31fd3aa5cfe3865312e3e2d5c66b26587497904202a",
+  "seen_address": "3b58980a7155e2f51b8d4531e37603b27b39b89f",
+  "subject": "01a273e9-9fa5-7549-8da1-4b8250d1bcfa",
+  "v": 1,
+  "verb": "approve"
+}
