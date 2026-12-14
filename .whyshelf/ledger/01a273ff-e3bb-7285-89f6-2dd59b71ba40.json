@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "c129d074e089b1f958f40131d8cf4f88b44a7e0e",
+      "hash": "sha256:383c6d407c9e344c6751f60ec678bac5c20755c262c32fbc4727e3dcdb8f9640",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "ea537b3ace743a8d9dbf4ab05e01e7227a0d8014",
+      "hash": "sha256:f7bf7b66e2ed2801a5c3861bd4beb27cd6c493aff898469516e1534384600af9",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/tokenprobe_export.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "27049480cf83c03372579d6ff146abd740187653",
+      "hash": "sha256:886ca8dbc2441949af9b0d69909f027a03f6d489ff8fda06b32b0f0b4525cbb1",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "14c70ea1251839db97de7cc9f59970664aa9b80f",
+      "hash": "sha256:850e7e639a28c67898d6d51c8f4443f1869432c72e13ccc2be23e416384a634f",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797242479436,
+  "expires": null,
+  "frame": [
+    {
+      "address": "c3ededc01261e37928d5c2b648ac218f71c10d38",
+      "hash": "sha256:ebe4267014e164a28cd29aeb74ff39c57863ee88357a9fd13b9dfee26211fb6b",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "6"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26c13-bb29-75c0-85fe-05c12f6e508a"
+    }
+  ],
+  "id": "01a273ff-e3bb-7285-89f6-2dd59b71ba40",
+  "kind": "decision",
+  "reason": "The files these documents name changed for fix/cells-and-costs; the one sentence the change makes different (the form of the usage export and the price table) was brought in line, and the tests they describe pass on that tree.",
+  "revision": "a570b4e9c4860f6b87bf22979d0cb3ca54025ea0",
+  "seen": "sha256:521599683e0d3987dc5ea8931ac7d0c47e3a4990c56e9241856b31642595ffa9",
+  "seen_address": "99db7abd6139ef599be79e4c07438afae4e90b2f",
+  "subject": "01a26c13-bb29-75c0-85fe-05c2209bfd7d",
+  "v": 1,
+  "verb": "approve"
+}

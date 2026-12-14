@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "4771fb626b48b8d91dbecd9d886d4c43139c3824",
+      "hash": "sha256:49752246803708bcfb47bd3254ca6cd14d95dfa1a48a8b832bad1b7e1cb8f4ba",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/mod.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "209a77c5659eb1405bd355895255556e40f067d4",
+      "hash": "sha256:bac757a94f66ff68cfae43709a01cdd402b29397ae45ffc101c674f4648fe303",
+      "link": "tests",
+      "name": "crates/runchart-core/src/lib.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "003e23c2852b75739cb92f87014f6c06b385a7b9",
+      "hash": "sha256:145f42f6930b7120fb3d3fbcf6d6958cf3943e7a50aa9d9b7d310f57cfd3447c",
+      "link": "tests",
+      "name": "crates/runchart-core/tests/architecture.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "55a56dd9719b59502866cef51818dcbb0218115d",
+      "hash": "sha256:119f05635887ecee81897d10fcbe17c1f11028784ae1457e409858d59bb8e122",
+      "link": "tests",
+      "name": "crates/runchart/src/lib.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797242479436,
+  "expires": null,
+  "frame": [
+    {
+      "address": "dee33acc84d5c9fa72bb35d2463f435818e95d9a",
+      "hash": "sha256:164da87a7939e6fe71357732cdda1cb7f4c17e8b50d15733ba2c2549704db4e8",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "1"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26c13-bb29-75c0-85fe-05ad6b4371d3"
+    }
+  ],
+  "id": "01a273ff-e39c-72a3-8502-1f50447a5eac",
+  "kind": "decision",
+  "reason": "The files these documents name changed for fix/cells-and-costs; the one sentence the change makes different (the form of the usage export and the price table) was brought in line, and the tests they describe pass on that tree.",
+  "revision": "a570b4e9c4860f6b87bf22979d0cb3ca54025ea0",
+  "seen": "sha256:4ab9471d999209d3a5a707821bf444648a2ab20ef18eb68a50fa18cb6ba858d1",
+  "seen_address": "7fdc78328dc51937d8ec6c0d0b929fdbfa9c620d",
+  "subject": "01a26c13-bb29-75c0-85fe-05ae27563cf4",
+  "v": 1,
+  "verb": "approve"
+}

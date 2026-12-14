@@ -1,0 +1,123 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "62eb44f35a53f7aa4f1b8621c99164d35ae3d21f",
+      "hash": "sha256:7135e4a9275ad4221af0354c690c96584f5bbba2bd9fa60130f57a4b8a46088d",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/breakdown.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "9866832e4374de89494c8dde80540ead7557121c",
+      "hash": "sha256:9dc0075a52f00c9b1146934e89c76598cc1e7072fb1e3235e7f2c55445bc4e4f",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/classic.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "e39df8cc98a317bf4fca5e4ab9bcc7b66724e633",
+      "hash": "sha256:d8bb2d3a51612fc36013396cb3d02270b18df1aebbb3401750f2f446338d3a0d",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/decision.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b6fcb14b6deacac74d0970cee50efc90ffce34bd",
+      "hash": "sha256:bced3cdad11d68236f45e48a4826e931cddecea39c48b5757b5e36dda35e1148",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/resample.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "7d65a0ceab42da0ee76e8f1b8f717a0d1b843050",
+      "hash": "sha256:6c70d0069cd676ca62622782e23a83a1a9dce0357c28f4a6e9c4c820955f5bc8",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/window.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "43363776b9104f315f649ce2fb86b84feea77e8a",
+      "hash": "sha256:e1bcb55f9fbd9d9fdf247c9411eeb1b9df0bf22e42edb352377517a45f98009e",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/cusum.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "421fd75616b6fca5bc6bb7f4ad969527536c9a9c",
+      "hash": "sha256:bf3e17d27fb47e5a5965e2bb546fa071e81c0f336d5d651331c49865d6f731d5",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/xmr.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "46a47d5e4b999f9eee41cff673de3c70ab8f7d43",
+      "hash": "sha256:c7cde5523b22d13431bcefdcf5c1324b053d96393b1fbcfc263758a0d5052386",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/compare.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b2ebb472b1e485102fa9f750e591468b7cecf45d",
+      "hash": "sha256:1f4cd2e928f61f0d14a0c7e87d853eef206b75cfc0833f1237e825b3af8d501d",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "27049480cf83c03372579d6ff146abd740187653",
+      "hash": "sha256:886ca8dbc2441949af9b0d69909f027a03f6d489ff8fda06b32b0f0b4525cbb1",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "14c70ea1251839db97de7cc9f59970664aa9b80f",
+      "hash": "sha256:850e7e639a28c67898d6d51c8f4443f1869432c72e13ccc2be23e416384a634f",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797242479436,
+  "expires": null,
+  "frame": [
+    {
+      "address": "9448f092f83910031ba454b0e590862a93bdcb20",
+      "hash": "sha256:583f73673b2c14ad882d0efd8e2b1fa0b295556e7666a6ac10d7cd3921b3f326",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "11"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26d7f-3dca-7668-810f-5265be403960"
+    }
+  ],
+  "id": "01a273ff-e3e5-73b8-9877-44866e604c0c",
+  "kind": "decision",
+  "reason": "The files these documents name changed for fix/cells-and-costs; the one sentence the change makes different (the form of the usage export and the price table) was brought in line, and the tests they describe pass on that tree.",
+  "revision": "a570b4e9c4860f6b87bf22979d0cb3ca54025ea0",
+  "seen": "sha256:f3b6b58e97cd52c8ec71aa4652f706833ce59dabb18dd84d7b54f9178cb1e3f8",
+  "seen_address": "d80b8be77a53e24d044fe96862ea3e0edb56e839",
+  "subject": "01a26d7f-3dca-7668-810f-5266581fedf9",
+  "v": 1,
+  "verb": "approve"
+}

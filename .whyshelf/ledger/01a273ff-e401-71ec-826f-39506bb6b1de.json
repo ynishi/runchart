@@ -1,0 +1,83 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "c129d074e089b1f958f40131d8cf4f88b44a7e0e",
+      "hash": "sha256:383c6d407c9e344c6751f60ec678bac5c20755c262c32fbc4727e3dcdb8f9640",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "46a47d5e4b999f9eee41cff673de3c70ab8f7d43",
+      "hash": "sha256:c7cde5523b22d13431bcefdcf5c1324b053d96393b1fbcfc263758a0d5052386",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/compare.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "0ec4c758d54f7959264f77071fe904c093e5967b",
+      "hash": "sha256:8ac5f1cb9af8e1f63e8e58e4e33aa654051cb62268c12b8938df84ceb2f5b6ab",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "45539351c7261d1f131074208285e3afa8039089",
+      "hash": "sha256:c57754f2ca107825ec56c1143661be475b5e4a6065afd7277fcbe177e483ddd4",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/period.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b2ebb472b1e485102fa9f750e591468b7cecf45d",
+      "hash": "sha256:1f4cd2e928f61f0d14a0c7e87d853eef206b75cfc0833f1237e825b3af8d501d",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "14c70ea1251839db97de7cc9f59970664aa9b80f",
+      "hash": "sha256:850e7e639a28c67898d6d51c8f4443f1869432c72e13ccc2be23e416384a634f",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797242479436,
+  "expires": null,
+  "frame": [
+    {
+      "address": "0515e054482e1193b3f4fe8dba284fcd95046d45",
+      "hash": "sha256:127e9081397e31cd27b74e69d9c9d793375d322e268412f42b6825fa5a0c3eb4",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "16"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26f10-f757-7176-b714-cc0bc16af602"
+    }
+  ],
+  "id": "01a273ff-e401-71ec-826f-39506bb6b1de",
+  "kind": "decision",
+  "reason": "The files these documents name changed for fix/cells-and-costs; the one sentence the change makes different (the form of the usage export and the price table) was brought in line, and the tests they describe pass on that tree.",
+  "revision": "a570b4e9c4860f6b87bf22979d0cb3ca54025ea0",
+  "seen": "sha256:010321e49ccf442c9c315cb16d09f4b226ff8c17125b8eeca287958c6a6bff50",
+  "seen_address": "1f20532d52fcb35345e27a4a69beeae80f9e654a",
+  "subject": "01a26f10-f757-7176-b714-cc0ca51a62bc",
+  "v": 1,
+  "verb": "approve"
+}

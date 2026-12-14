@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797242479280,
+  "expires": null,
+  "frame": [
+    {
+      "address": "c8ea96e4f97504a77daaf96d8d757b662f1cd597",
+      "hash": "sha256:d6ee7cf785f80c97c402c8fa4b99b1133ec7827ae1e85c2a4827cb5bd9b58d5e",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "24"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a273e9-9fa5-7549-8da1-4b80e50965a0"
+    }
+  ],
+  "id": "01a273ff-e32f-70ab-b53e-56566c090ddc",
+  "kind": "decision",
+  "reason": "Read against the code of fix/cells-and-costs: the documents state the cells a lens judges no unit of as `analyse` and `agree` name them, the prices asked for by the tokens used, the usage line without a model, and the figures of a small value as they are implemented, and `just check` passes on that tree.",
+  "revision": "a570b4e9c4860f6b87bf22979d0cb3ca54025ea0",
+  "seen": "sha256:c836349af3a20935d15afbb9c703a08e32897a5897ff4a85be3c12baf8dd4155",
+  "seen_address": "cf47e0b230f3c56ca7acbe29562c88ac540e1715",
+  "subject": "01a273e9-9fa5-7549-8da1-4b813a28ecd7",
+  "v": 1,
+  "verb": "approve"
+}
