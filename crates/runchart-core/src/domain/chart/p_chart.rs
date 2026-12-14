@@ -127,8 +127,12 @@ impl PeriodSpec {
     ///
     /// # Errors
     ///
-    /// `min_units` is 0.
+    /// `min_units` is 0, or `period` is a derived key that is no period
+    /// (`@hour`, `@weekday`).
     pub fn new(period: DerivedKey, min_units: u64) -> Result<Self, ChartError> {
+        if !period.is_period() {
+            return Err(ChartError::NotAPeriod { key: period.name() });
+        }
         if min_units == 0 {
             return Err(ChartError::MinUnits);
         }
@@ -156,7 +160,7 @@ impl PeriodSpec {
     }
 
     /// Takes the keys of a p chart, `period` (`"@day"`, `"@week"` or
-    /// `"@month"`, read by [`DerivedKey::from_name`]), `min_units` (at
+    /// `"@month"`, read by [`DerivedKey::period_from_name`]), `min_units` (at
     /// least 1, [`DEFAULT_MIN_UNITS`] when left out) and `limits`
     /// (`"auto"`, the default, `"binomial"` or `"laney"`, read by
     /// [`LimitsChoice::from_name`]): the one place they are read, for a
@@ -171,7 +175,8 @@ impl PeriodSpec {
         let name = params
             .text("period")?
             .ok_or_else(|| params.missing("period"))?;
-        let period = DerivedKey::from_name(&name)
+        // A key that recurs (`@hour`, `@weekday`) is no period to chart over.
+        let period = DerivedKey::period_from_name(&name)
             .ok_or_else(|| params.invalid("period", "\"@day\", \"@week\" or \"@month\""))?;
         let min_units = params.whole("min_units", 1)?;
         let limits = match params.text("limits")? {

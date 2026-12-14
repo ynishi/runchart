@@ -13,6 +13,12 @@
 //! [`grouping`]: `by-factor`, `value-by-factor`, `by-reason` with `keys`
 //! and `report --by`. Their headings are [`Group::heading`].
 //!
+//! The values of a key that recurs in time, the hour of the day and the day
+//! of the week, are shown in their own order instead ([`GroupOrder::of`]):
+//! `00` to `23`, Monday to Sunday. Their count says when the work happens,
+//! and a reader looks for the shape over the day or the week, which an order
+//! by count would break up.
+//!
 //! Invariants:
 //!
 //! - each value of the key is in exactly one group, and a unit without the
@@ -21,6 +27,34 @@
 //! - the order and the folding are decided here and nowhere else.
 
 use std::collections::{BTreeMap, BTreeSet};
+
+use super::fact::ConditionKey;
+use super::period::DerivedKey;
+
+/// The order the values of a key are shown in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum GroupOrder {
+    /// Most units first, a tie in the order of the values.
+    #[default]
+    MostUnitsFirst,
+    /// In the order of a key that recurs in time ([`DerivedKey::turn`]):
+    /// the hours from `00`, the weekdays from Monday. A value with no turn
+    /// comes after those that have one, in the order of the values.
+    InTurn(DerivedKey),
+}
+
+impl GroupOrder {
+    /// The order of the values of a key: in turn for `@hour` and
+    /// `@weekday`, most units first for every other key. The one place the
+    /// order of a key is decided.
+    #[must_use]
+    pub fn of(key: &ConditionKey) -> Self {
+        match DerivedKey::of(key) {
+            Some(derived) if !derived.is_period() => Self::InTurn(derived),
+            Some(_) | None => Self::MostUnitsFirst,
+        }
+    }
+}
 
 /// One group of the units split by a condition.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,12 +98,17 @@ impl Group {
 }
 
 /// The groups of a key, in the order they are shown: each value with at
-/// least `min_units` units, most units first (a tie in the order of the
-/// values); then `not recorded` when `not_recorded` is above 0; then one
-/// group folding every value with fewer units, when there is one. A
-/// `min_units` of 0 or 1 folds nothing.
+/// least `min_units` units, in the `order` given (most units first with a
+/// tie in the order of the values, or in turn); then `not recorded` when
+/// `not_recorded` is above 0; then one group folding every value with fewer
+/// units, when there is one. A `min_units` of 0 or 1 folds nothing.
 #[must_use]
-pub fn grouping(counts: &BTreeMap<String, u64>, not_recorded: u64, min_units: u64) -> Vec<Group> {
+pub fn grouping(
+    counts: &BTreeMap<String, u64>,
+    not_recorded: u64,
+    min_units: u64,
+    order: GroupOrder,
+) -> Vec<Group> {
     let mut shown: Vec<(&String, u64)> = Vec::new();
     let mut folded = BTreeSet::new();
     for (value, count) in counts {
@@ -79,7 +118,16 @@ pub fn grouping(counts: &BTreeMap<String, u64>, not_recorded: u64, min_units: u6
             folded.insert(value.clone());
         }
     }
-    shown.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    match order {
+        GroupOrder::MostUnitsFirst => {
+            shown.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+        }
+        GroupOrder::InTurn(key) => {
+            // A value with no turn sorts after every value that has one.
+            let turn = |value: &str| key.turn(value).map_or((1, 0), |turn| (0, turn));
+            shown.sort_by(|a, b| turn(a.0).cmp(&turn(b.0)).then_with(|| a.0.cmp(b.0)));
+        }
+    }
     let mut groups: Vec<Group> = shown
         .into_iter()
         .map(|(value, _)| Group::Value(value.clone()))
@@ -107,14 +155,20 @@ mod tests {
 
     #[test]
     fn the_values_are_ordered_by_count_then_not_recorded_then_folded() {
-        let groups = grouping(&counts(&[("a", 1), ("b", 3), ("c", 1), ("d", 2)]), 1, 2);
+        let most = GroupOrder::MostUnitsFirst;
+        let groups = grouping(
+            &counts(&[("a", 1), ("b", 3), ("c", 1), ("d", 2)]),
+            1,
+            2,
+            most,
+        );
         let headings: Vec<String> = groups.iter().map(|group| group.heading("m")).collect();
         assert_eq!(
             headings,
             ["m = b", "m = d", "m: not recorded", "m: other (2 values)"]
         );
         // Nothing folded, a tie in the order of the values, nothing missing.
-        let groups = grouping(&counts(&[("z", 2), ("y", 2)]), 0, 1);
+        let groups = grouping(&counts(&[("z", 2), ("y", 2)]), 0, 1, most);
         assert_eq!(
             groups,
             [Group::Value("y".to_owned()), Group::Value("z".to_owned())]
@@ -122,9 +176,73 @@ mod tests {
     }
 
     #[test]
+    fn the_hours_and_the_weekdays_are_shown_in_their_own_order() {
+        let key = |text: &str| ConditionKey::new(text).unwrap();
+        // Only the two keys that recur are shown in turn.
+        assert_eq!(
+            GroupOrder::of(&key("@weekday")),
+            GroupOrder::InTurn(DerivedKey::Weekday)
+        );
+        assert_eq!(
+            GroupOrder::of(&key("@hour")),
+            GroupOrder::InTurn(DerivedKey::Hour)
+        );
+        for other in ["@day", "@week", "@month", "model"] {
+            assert_eq!(GroupOrder::of(&key(other)), GroupOrder::MostUnitsFirst);
+        }
+
+        // The week in its order, whatever the counts; a day of too few
+        // units is folded, and the units without a value keep their place.
+        let week = counts(&[
+            ("Sunday", 9),
+            ("Friday", 2),
+            ("Monday", 5),
+            ("Wednesday", 7),
+            ("Saturday", 1),
+        ]);
+        let groups = grouping(&week, 3, 2, GroupOrder::of(&key("@weekday")));
+        let headings: Vec<String> = groups
+            .iter()
+            .map(|group| group.heading("@weekday"))
+            .collect();
+        assert_eq!(
+            headings,
+            [
+                "@weekday = Monday",
+                "@weekday = Wednesday",
+                "@weekday = Friday",
+                "@weekday = Sunday",
+                "@weekday: not recorded",
+                "@weekday: other (1 value)",
+            ]
+        );
+        // The hours by the clock, where the order of the counts differs.
+        let hours = counts(&[("23", 1), ("09", 5), ("00", 2), ("14", 9)]);
+        let groups = grouping(&hours, 0, 1, GroupOrder::of(&key("@hour")));
+        let values: Vec<&str> = groups
+            .iter()
+            .filter_map(|group| match group {
+                Group::Value(value) => Some(value.as_str()),
+                Group::NotRecorded | Group::Folded(_) => None,
+            })
+            .collect();
+        assert_eq!(values, ["00", "09", "14", "23"]);
+        // A value that is no hour comes after the hours.
+        let odd = counts(&[("later", 9), ("07", 1)]);
+        let groups = grouping(&odd, 0, 1, GroupOrder::InTurn(DerivedKey::Hour));
+        assert_eq!(
+            groups,
+            [
+                Group::Value("07".to_owned()),
+                Group::Value("later".to_owned())
+            ]
+        );
+    }
+
+    #[test]
     fn each_value_is_held_by_one_group_only() {
         let all = counts(&[("a", 1), ("b", 3), ("c", 1)]);
-        let groups = grouping(&all, 1, 2);
+        let groups = grouping(&all, 1, 2, GroupOrder::MostUnitsFirst);
         for value in [Some("a"), Some("b"), Some("c"), None] {
             let holding = groups.iter().filter(|group| group.holds(value)).count();
             assert_eq!(holding, 1, "{value:?}");

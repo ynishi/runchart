@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797258163169,
+  "expires": null,
+  "frame": [
+    {
+      "address": "098694533685efb1b7bda06be6213ec708d24894",
+      "hash": "sha256:6c245684f17fd5cd97135147bebb87f94b6a80835521f11a125e01391e93cc80",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "12"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a26dd1-2906-734a-bb8a-f5a3174f9dec"
+    }
+  ],
+  "id": "01a274ef-34ab-74e0-bda9-a1edf1a366f5",
+  "kind": "decision",
+  "reason": "The files these documents name changed for feat/hour-and-weekday; the one sentence the change makes different (the derived keys there are) was brought in line, and the tests they describe pass on that tree.",
+  "revision": "5e2a771e703236bd923f95ff3463c883728f6887",
+  "seen": "sha256:5f722429874ab4c1dc4a4d7f85a94488085caffc977a03012aa9e7f6fc4b365e",
+  "seen_address": "521cc7d82e584bee9c101c21546a671db14f2e49",
+  "subject": "01a26dd1-2906-734a-bb8a-f5a404212b0c",
+  "v": 1,
+  "verb": "approve"
+}

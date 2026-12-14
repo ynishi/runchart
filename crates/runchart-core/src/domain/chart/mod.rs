@@ -1016,6 +1016,14 @@ pub enum ChartError {
     /// The units a period of a p chart needs to be judged is 0; give at
     /// least 1.
     MinUnits,
+    /// The key a p chart was given to group by is derived from the time and
+    /// is no period: the hour of the day and the day of the week recur, so
+    /// their values do not follow each other in time. Give `@day`, `@week`
+    /// or `@month`.
+    NotAPeriod {
+        /// The key given, as it is written.
+        key: &'static str,
+    },
     /// Laney's p′ limits were asked of a p chart whose reference holds
     /// fewer judged periods (periods of at least `min_units` units) than
     /// they need: give a longer baseline, a smaller `min_units`, or other
@@ -1052,6 +1060,7 @@ impl ChartError {
             | Self::LimitNotFound
             | Self::NoReferenceValue { .. }
             | Self::MinUnits
+            | Self::NotAPeriod { .. }
             | Self::WrongKind => &[],
         }
     }
@@ -1101,6 +1110,10 @@ impl fmt::Display for ChartError {
             Self::MinUnits => {
                 f.write_str("the units a period needs to be judged must be at least 1")
             }
+            Self::NotAPeriod { key } => write!(
+                f,
+                "{key} is no period to chart over: its values recur and do not follow each other in time; a p chart takes @day, @week or @month"
+            ),
             Self::TooFewForLaney { judged, need } => write!(
                 f,
                 "Laney's limits need at least {need} reference periods of at least min_units units each, and the baseline holds {judged}"

@@ -278,6 +278,15 @@ and this project adheres to
   line as before. The exit code and the JSON `input.unread` do not change.
   A reason is its text word for word, so reasons that carry a trial id or
   a column stay one a line.
+- Two derived keys: `@hour`, the hour of the day (`00` to `23`), and
+  `@weekday`, the day of the week (`Monday` to `Sunday`), read at
+  `--utc-offset` like `@day`, `@week` and `@month` and used wherever a
+  condition key is (`--where`, `--by`, the `keys` of a breakdown, a factor
+  of `logit`). A breakdown shows their values in clock and week order,
+  whatever the counts; the values of every other key stay ordered by their
+  count. They recur, so they are no period: the `period` of a p chart
+  takes `@day`, `@week` or `@month` only, and an experiment refuses them
+  as its condition as it refuses a period.
 - `report --by <KEY> --compact`: one row a group with the metrics as
   columns (a rate: good/total, rate and 95% interval; a value: n, median,
   p90 and sum, each as the long form prints it), then the line `over every
@@ -303,6 +312,13 @@ and this project adheres to
 
 ### Changed
 
+- The refusal of an unknown key that starts with `@`, and of a recorded
+  condition that starts with it, lists the five derived keys (`@day,
+  @week, @month, @hour and @weekday`) where it listed three.
+- `domain::group::grouping` takes a `GroupOrder`; `DerivedKey` gained
+  `Hour`, `Weekday`, `PERIODS`, `is_period`, `period_from_name`, `turn`
+  and `listed`, and `DerivedKey::ALL` holds five keys; `ChartError` gained
+  `NotAPeriod`.
 - `infra::view` and `app::usecase` are each a directory with one file a
   command (`report`, `chart`, `compare`, `analyse`, `agree`), one for what
   the commands share, and one for the tests. No item, output or public path

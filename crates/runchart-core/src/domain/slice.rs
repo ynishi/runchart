@@ -31,7 +31,7 @@
 //! before. What is read from the time of a unit, and the group of a
 //! breakdown, are matched once a unit, at its latest trial among those the
 //! cell and the recorded conditions select: a derived key (`@day`, `@week`,
-//! `@month`), a [`Group`] of [`Slice::with_group`], and the bounds
+//! `@month`, `@hour`, `@weekday`), a [`Group`] of [`Slice::with_group`], and the bounds
 //! [`Slice::within`] (since included, until excluded). The offset of the
 //! slice ([`Slice::with_offset`]) is the one every derived key is read at,
 //! for the slice and for the selection of the metric alike.

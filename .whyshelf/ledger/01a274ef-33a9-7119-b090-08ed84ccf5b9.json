@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797258163011,
+  "expires": null,
+  "frame": [],
+  "id": "01a274ef-33a9-7119-b090-08ed84ccf5b9",
+  "kind": "decision",
+  "reason": "Read against the code of feat/hour-and-weekday: the documents state the derived keys of the hour and the weekday, their refusal where a period is asked for, and the order a breakdown shows them in as they are implemented, and `just check` passes on that tree.",
+  "revision": "5e2a771e703236bd923f95ff3463c883728f6887",
+  "seen": "sha256:9c91705f1688ef163496727278a24833b1a3d051308ba4828eeaf21ee78f2e71",
+  "seen_address": "fe40a52613c32c5a1172bd5d2f2d220d5b92ecc8",
+  "subject": "01a274e7-b275-7147-8eee-308277711c64",
+  "v": 1,
+  "verb": "approve"
+}

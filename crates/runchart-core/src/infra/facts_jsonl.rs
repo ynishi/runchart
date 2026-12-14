@@ -97,8 +97,8 @@
 //!   on a good verdict, make their line unread with the reason;
 //! - a condition whose key starts with `@` makes its line unread: that mark
 //!   is kept for the keys derived from the time of a trial (`@day`,
-//!   `@week`, `@month`), so a derived key never collides with a recorded
-//!   one;
+//!   `@week`, `@month`, `@hour`, `@weekday`), so a derived key never
+//!   collides with a recorded one;
 //! - an empty line is neither read nor unread.
 
 use std::collections::BTreeMap;
@@ -113,7 +113,7 @@ use crate::domain::fact::{
     RunKey, Subject, Trial, TrialId, UnitId, ValueName, Verdict,
 };
 use crate::domain::metric::{ValueOf, ValueOfError};
-use crate::domain::period::DERIVED_MARK;
+use crate::domain::period::{DERIVED_MARK, DerivedKey};
 
 /// The version of the form this adapter reads.
 pub const VERSION: u64 = 1;
@@ -305,8 +305,9 @@ impl TrialDto {
             let key = ConditionKey::new(key).map_err(text)?;
             if key.is_derived() {
                 return Err(format!(
-                    "the condition {:?} starts with {DERIVED_MARK}, which marks a key derived from the time of a trial (@day, @week, @month); rename the condition",
-                    key.as_str()
+                    "the condition {:?} starts with {DERIVED_MARK}, which marks a key derived from the time of a trial ({}); rename the condition",
+                    key.as_str(),
+                    DerivedKey::listed(&DerivedKey::ALL, "and")
                 ));
             }
             conditions.insert(key, value);

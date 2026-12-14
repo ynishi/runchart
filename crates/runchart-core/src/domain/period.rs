@@ -1,28 +1,39 @@
 //! Periods from the time of a trial: the day, the ISO week and the month of a
-//! moment, read at an offset from UTC.
+//! moment, and the hour of the day and the day of the week it falls on, read
+//! at an offset from UTC.
 //!
 //! A condition key that starts with [`DERIVED_MARK`] is derived from the time
 //! of a trial instead of being recorded with it:
 //!
 //! ```text
-//! key      value          example (2026-12-13T01:30:00Z at +09:00)
-//! @day     YYYY-MM-DD     2026-12-13
-//! @week    YYYY-Www       2026-W50   (ISO 8601: weeks start on Monday, and
-//!                                     week 1 holds the year's first Thursday)
-//! @month   YYYY-MM        2026-12
+//! key        value          example (2026-12-13T01:30:00Z at +09:00)
+//! @day       YYYY-MM-DD     2026-12-13
+//! @week      YYYY-Www       2026-W50   (ISO 8601: weeks start on Monday, and
+//!                                       week 1 holds the year's first Thursday)
+//! @month     YYYY-MM        2026-12
+//! @hour      HH             10         (00 to 23)
+//! @weekday   the day        Sunday     (Monday to Sunday)
 //! ```
 //!
+//! The first three are periods: each moment lies in one, and they follow
+//! each other in time ([`DerivedKey::is_period`]). The last two recur: the
+//! same hour comes every day, the same weekday every week. A chart over
+//! periods takes a period; a breakdown takes any of the five, and shows the
+//! hours and the weekdays in their own order ([`DerivedKey::turn`]), not by
+//! their count.
+//!
 //! ```text
-//! Timestamp ──(+ offset in minutes)──► local day count ──► day / ISO week / month
+//! Timestamp ──(+ offset in minutes)──► local day count ──► day / ISO week / month / weekday
+//!                                 └──► minutes into the local day ──► hour
 //! ```
 //!
 //! Invariants:
 //!
-//! - the key of a period is decided by [`DerivedKey::value`] and nowhere
-//!   else; it takes the moment and the offset as values, and reads no clock
-//!   and no time zone database;
-//! - a moment is in exactly one day, one week and one month at a given
-//!   offset;
+//! - the value of a derived key is decided by [`DerivedKey::value`] and
+//!   nowhere else; it takes the moment and the offset as values, and reads
+//!   no clock and no time zone database;
+//! - a moment is in exactly one day, one week and one month, and has one
+//!   hour and one weekday, at a given offset;
 //! - a key starting with [`DERIVED_MARK`] never names a recorded condition:
 //!   the records reader refuses such a key, so a derived key cannot collide
 //!   with one of the records;
@@ -42,7 +53,18 @@ use super::fact::{ConditionKey, Timestamp};
 pub const DERIVED_MARK: char = '@';
 
 const MILLIS_A_DAY: i64 = 86_400_000;
+const MILLIS_AN_HOUR: i64 = 3_600_000;
 const MILLIS_A_MINUTE: i64 = 60_000;
+/// The days of the week as `@weekday` writes them, Monday first (ISO 8601).
+const WEEKDAYS: [&str; 7] = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+];
 /// The largest offset either way: 23:59.
 const MOST_MINUTES: i32 = 23 * 60 + 59;
 
@@ -98,6 +120,12 @@ impl UtcOffset {
         (at.millis() + i64::from(self.0) * MILLIS_A_MINUTE).div_euclid(MILLIS_A_DAY)
     }
 
+    /// The hour (0 to 23) of the local time of a moment.
+    fn local_hour(self, at: Timestamp) -> i64 {
+        (at.millis() + i64::from(self.0) * MILLIS_A_MINUTE).rem_euclid(MILLIS_A_DAY)
+            / MILLIS_AN_HOUR
+    }
+
     /// The moment the local day `days` (counted from 1970-01-01) starts at
     /// this offset.
     #[must_use]
@@ -124,10 +152,14 @@ pub enum DerivedKey {
     Week,
     /// `@month`: `YYYY-MM`.
     Month,
+    /// `@hour`: the hour of the day, `00` to `23`.
+    Hour,
+    /// `@weekday`: the day of the week, `Monday` to `Sunday`.
+    Weekday,
 }
 
 /// A key starts with [`DERIVED_MARK`] and is none of the derived keys. Use
-/// `@day`, `@week` or `@month`, or a key without the mark.
+/// one of [`DerivedKey::ALL`], or a key without the mark.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnknownDerivedKey {
     /// The key given.
@@ -138,8 +170,9 @@ impl fmt::Display for UnknownDerivedKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "{:?} starts with {DERIVED_MARK}, which marks a key derived from the time of a trial; the derived keys are @day, @week and @month",
-            self.key
+            "{:?} starts with {DERIVED_MARK}, which marks a key derived from the time of a trial; the derived keys are {}",
+            self.key,
+            DerivedKey::listed(&DerivedKey::ALL, "and")
         )
     }
 }
@@ -147,17 +180,79 @@ impl fmt::Display for UnknownDerivedKey {
 impl std::error::Error for UnknownDerivedKey {}
 
 impl DerivedKey {
-    /// Every derived key, in the order of their periods' length.
-    pub const ALL: [Self; 3] = [Self::Day, Self::Week, Self::Month];
+    /// Every derived key: the periods in the order of their length, then
+    /// the two that recur.
+    pub const ALL: [Self; 5] = [
+        Self::Day,
+        Self::Week,
+        Self::Month,
+        Self::Hour,
+        Self::Weekday,
+    ];
 
-    /// The key as written: `@day`, `@week` or `@month`. The one place the
-    /// names are written.
+    /// The derived keys that are periods, in the order of their length.
+    pub const PERIODS: [Self; 3] = [Self::Day, Self::Week, Self::Month];
+
+    /// The key as written: `@day`, `@week`, `@month`, `@hour` or
+    /// `@weekday`. The one place the names are written.
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
             Self::Day => "@day",
             Self::Week => "@week",
             Self::Month => "@month",
+            Self::Hour => "@hour",
+            Self::Weekday => "@weekday",
+        }
+    }
+
+    /// The names of some derived keys as a message lists them: `@day,
+    /// @week and @month` with `last` as the word before the last one.
+    #[must_use]
+    pub fn listed(keys: &[Self], last: &str) -> String {
+        let names: Vec<&str> = keys.iter().map(|key| key.name()).collect();
+        match names.split_last() {
+            Some((end, rest)) if !rest.is_empty() => {
+                format!("{} {last} {end}", rest.join(", "))
+            }
+            Some((end, _)) => (*end).to_owned(),
+            None => String::new(),
+        }
+    }
+
+    /// Whether the key is a period: each moment lies in one, and they follow
+    /// each other in time (`@day`, `@week`, `@month`). The hour of the day
+    /// and the day of the week recur, and are not.
+    #[must_use]
+    pub fn is_period(self) -> bool {
+        match self {
+            Self::Day | Self::Week | Self::Month => true,
+            Self::Hour | Self::Weekday => false,
+        }
+    }
+
+    /// The period of a name as [`DerivedKey::name`] writes it; `None` for
+    /// any other name, a derived key that is not a period included.
+    #[must_use]
+    pub fn period_from_name(name: &str) -> Option<Self> {
+        Self::from_name(name).filter(|key| key.is_period())
+    }
+
+    /// The place of a value of a key that recurs in its own order: the hour
+    /// (`00` first) and the day of the week (`Monday` first). `None` for a
+    /// period, whose values a breakdown shows by their count, and for a
+    /// text that is no value of the key.
+    #[must_use]
+    pub fn turn(self, value: &str) -> Option<usize> {
+        match self {
+            Self::Day | Self::Week | Self::Month => None,
+            // Two digits, as `value` writes the hour: `9` and `+9` are no
+            // value of the key.
+            Self::Hour => Some(value)
+                .filter(|text| text.len() == 2 && text.bytes().all(|byte| byte.is_ascii_digit()))
+                .and_then(|text| text.parse::<usize>().ok())
+                .filter(|hour| *hour < 24),
+            Self::Weekday => WEEKDAYS.iter().position(|day| *day == value),
         }
     }
 
@@ -168,9 +263,8 @@ impl DerivedKey {
         Self::from_name(key.as_str())
     }
 
-    /// The derived key of a name as [`DerivedKey::name`] writes it (`@day`,
-    /// `@week`, `@month`); `None` for any other. The one place a derived key
-    /// is read from its name.
+    /// The derived key of a name as [`DerivedKey::name`] writes it; `None`
+    /// for any other. The one place a derived key is read from its name.
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|derived| derived.name() == name)
@@ -192,12 +286,18 @@ impl DerivedKey {
         }
     }
 
-    /// The key of the period that holds the moment, read at the offset:
-    /// the one place a period is decided.
+    /// The value of the key for the moment, read at the offset: the period
+    /// that holds it, or its hour or its weekday. The one place a derived
+    /// key is given its value.
     #[must_use]
     pub fn value(self, at: Timestamp, offset: UtcOffset) -> String {
         let day = offset.local_day(at);
         match self {
+            Self::Hour => format!("{:02}", offset.local_hour(at)),
+            Self::Weekday => {
+                let place = usize::try_from(weekday(day) - 1).unwrap_or(0);
+                WEEKDAYS.get(place).copied().unwrap_or_default().to_owned()
+            }
             Self::Day => {
                 let (year, month, day) = civil_from_days(day);
                 format!("{year:04}-{month:02}-{day:02}")
@@ -262,12 +362,16 @@ impl TimeRange {
     }
 }
 
+/// The day of the week of a day count, Monday 1 to Sunday 7 (ISO 8601).
+fn weekday(day: i64) -> i64 {
+    // 1970-01-01 was a Thursday: day 0 has weekday 4.
+    (day + 3).rem_euclid(7) + 1
+}
+
 /// The ISO year and week of a day count: the week of the Thursday of the
 /// day's week (Monday to Sunday) is the week of the year that Thursday is in.
 fn iso_week(day: i64) -> (i64, i64) {
-    // 1970-01-01 was a Thursday: day 0 has weekday 4 (Monday 1 .. Sunday 7).
-    let weekday = (day + 3).rem_euclid(7) + 1;
-    let thursday = day - weekday + 4;
+    let thursday = day - weekday(day) + 4;
     let (year, _, _) = civil_from_days(thursday);
     let first = days_from_civil(year, 1, 1);
     (year, (thursday - first) / 7 + 1)
@@ -457,6 +561,93 @@ mod tests {
         assert!(DerivedKey::check(&key("@week")).is_ok());
         assert!(DerivedKey::check(&key("model")).is_ok());
         assert!(DerivedKey::check(&key("@year")).is_err());
+        assert_eq!(DerivedKey::of(&key("@hour")), Some(DerivedKey::Hour));
+        assert_eq!(DerivedKey::of(&key("@weekday")), Some(DerivedKey::Weekday));
+        let error = DerivedKey::check(&key("@year")).unwrap_err().to_string();
+        assert!(
+            error.ends_with("the derived keys are @day, @week, @month, @hour and @weekday"),
+            "{error}"
+        );
+        assert_eq!(
+            DerivedKey::listed(&DerivedKey::PERIODS, "or"),
+            "@day, @week or @month"
+        );
+        assert_eq!(DerivedKey::listed(&[DerivedKey::Day], "or"), "@day");
+    }
+
+    #[test]
+    fn the_hour_and_the_weekday_follow_the_offset_and_are_not_periods() {
+        let tokyo = UtcOffset::from_minutes(9 * 60).unwrap();
+        let west = UtcOffset::from_minutes(-5 * 60).unwrap();
+        // 2026-12-13 is a Sunday. 2026-12-13T16:30Z is 01:30 on Monday the
+        // 14th at +09:00, and 11:30 on Sunday at -05:00.
+        let moment = at(2026, 12, 13, 16, 30);
+        assert_eq!(DerivedKey::Hour.value(moment, UtcOffset::UTC), "16");
+        assert_eq!(DerivedKey::Hour.value(moment, tokyo), "01");
+        assert_eq!(DerivedKey::Hour.value(moment, west), "11");
+        assert_eq!(DerivedKey::Weekday.value(moment, UtcOffset::UTC), "Sunday");
+        assert_eq!(DerivedKey::Weekday.value(moment, tokyo), "Monday");
+        assert_eq!(DerivedKey::Weekday.value(moment, west), "Sunday");
+        // An offset of half an hour moves the hour at the half hour.
+        let half = UtcOffset::from_minutes(5 * 60 + 30).unwrap();
+        assert_eq!(DerivedKey::Hour.value(at(2026, 12, 13, 18, 29), half), "23");
+        assert_eq!(DerivedKey::Hour.value(at(2026, 12, 13, 18, 30), half), "00");
+        // 1970-01-01 was a Thursday; the day before it, a Wednesday at 23h.
+        assert_eq!(
+            DerivedKey::Weekday.value(Timestamp::from_millis(0), UtcOffset::UTC),
+            "Thursday"
+        );
+        let before = Timestamp::from_millis(-1);
+        assert_eq!(
+            DerivedKey::Weekday.value(before, UtcOffset::UTC),
+            "Wednesday"
+        );
+        assert_eq!(DerivedKey::Hour.value(before, UtcOffset::UTC), "23");
+        // The seven days of a week come out in the order of the week.
+        let week: Vec<String> = (14..21)
+            .map(|day| DerivedKey::Weekday.value(at(2026, 12, day, 12, 0), UtcOffset::UTC))
+            .collect();
+        assert_eq!(
+            week,
+            [
+                "Monday",
+                "Tuesday",
+                "Wednesday",
+                "Thursday",
+                "Friday",
+                "Saturday",
+                "Sunday"
+            ]
+        );
+
+        assert!(DerivedKey::PERIODS.iter().all(|key| key.is_period()));
+        assert!(!DerivedKey::Hour.is_period() && !DerivedKey::Weekday.is_period());
+        assert_eq!(
+            DerivedKey::period_from_name("@week"),
+            Some(DerivedKey::Week)
+        );
+        assert_eq!(DerivedKey::period_from_name("@hour"), None);
+        assert_eq!(DerivedKey::period_from_name("@weekday"), None);
+    }
+
+    #[test]
+    fn the_hours_and_the_weekdays_have_a_turn_and_a_period_has_none() {
+        assert_eq!(DerivedKey::Hour.turn("00"), Some(0));
+        assert_eq!(DerivedKey::Hour.turn("23"), Some(23));
+        assert_eq!(DerivedKey::Hour.turn("24"), None);
+        assert_eq!(DerivedKey::Hour.turn("noon"), None);
+        assert_eq!(DerivedKey::Hour.turn("9"), None);
+        assert_eq!(DerivedKey::Hour.turn("+9"), None);
+        assert_eq!(DerivedKey::Hour.turn("009"), None);
+        assert_eq!(DerivedKey::Weekday.turn("Monday"), Some(0));
+        assert_eq!(DerivedKey::Weekday.turn("Sunday"), Some(6));
+        assert_eq!(DerivedKey::Weekday.turn("monday"), None);
+        assert_eq!(DerivedKey::Day.turn("2026-12-13"), None);
+        // Every value the key gives has a turn.
+        for hour in 0..24 {
+            let value = DerivedKey::Hour.value(at(2026, 12, 13, hour, 0), UtcOffset::UTC);
+            assert_eq!(DerivedKey::Hour.turn(&value), usize::try_from(hour).ok());
+        }
     }
 
     #[test]
