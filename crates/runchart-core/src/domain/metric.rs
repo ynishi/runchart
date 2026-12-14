@@ -60,10 +60,10 @@ use std::fmt;
 use super::analysis::FactorUnit;
 use super::estimate::{Baseline, RateEstimate, Standing, ValueSummary};
 use super::fact::{
-    Amount, Conditions, Judgement, Lens, Measure, Records, Subject, TextError, Timestamp, Trial,
-    TrialId, UnitId, ValueName, Verdict, checked_text,
+    Amount, Cell, Conditions, Judgement, Lens, Measure, Records, Subject, TextError, Timestamp,
+    Trial, TrialId, UnitId, ValueName, Verdict, checked_text,
 };
-use super::slice::{Slice, SlicedUnits};
+use super::slice::{Slice, SlicedUnit, SlicedUnits, latest_trial};
 
 checked_text!(
     /// The id of a metric.
@@ -457,6 +457,26 @@ impl Metric {
         }
     }
 
+    /// The units of the slices together in a cell where the lens of a rate
+    /// judges no unit ([`NeverJudged`]), over the units the series of the
+    /// rate reads in each; empty for a value, which reads no lens. One slice
+    /// for a series, or the slices of the two groups of a split, which share
+    /// no unit: their cells are read together.
+    #[must_use]
+    pub fn never_judged(&self, records: &Records, slices: &[&Slice]) -> NeverJudged {
+        match &self.kind {
+            MetricKind::Rate { lens, .. } => {
+                let groups: Vec<Units<'_>> = slices
+                    .iter()
+                    .map(|slice| self.units(records, slice))
+                    .collect();
+                let groups: Vec<&Units<'_>> = groups.iter().collect();
+                never_judged(records, &groups, &[lens])
+            }
+            MetricKind::Value { .. } => NeverJudged::default(),
+        }
+    }
+
     /// The counted units of a rate over a slice, in the order of its series,
     /// with what may explain each verdict, and the counts they rest on;
     /// `None` when the metric is a value.
@@ -753,6 +773,114 @@ pub fn judged_by_both(
         .filter(|unit| !first.contains_key(*unit))
         .count() as u64;
     judged
+}
+
+/// The units of a slice that lie in a cell where a lens judges no unit.
+///
+/// A records file often holds the units of several cells, and a lens is
+/// judged on the units of one of them. Read over all of them, the units of
+/// the other cells count as `no judgement` of the lens, though the lens was
+/// never applied there: this tells them from the units of a judged cell that
+/// have no judgement. The cell of a unit is the cell of the latest of its
+/// trials that the slice and the metric select
+/// ([`SlicedUnit::trials`](super::slice::SlicedUnit::trials)), so a slice or
+/// a metric narrowed to a cell reads one cell.
+///
+/// It is empty when the units lie in one cell, and when the lens judges no
+/// unit in any cell: narrowing to a cell would then change nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct NeverJudged {
+    cells: BTreeMap<Cell, u64>,
+}
+
+impl NeverJudged {
+    /// Each cell where the lens judges no unit, with the count of its units,
+    /// in the order of the cells.
+    pub fn cells(&self) -> impl Iterator<Item = (&Cell, u64)> {
+        self.cells.iter().map(|(cell, units)| (cell, *units))
+    }
+
+    /// How many units lie in those cells. Each of them is a unit with no
+    /// judgement of the lens.
+    #[must_use]
+    pub fn units(&self) -> u64 {
+        self.cells.values().sum()
+    }
+
+    /// Whether there is no such cell.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.cells.is_empty()
+    }
+
+    /// Whether more than half of `selected` units lie in those cells: the
+    /// reading is then mostly of cells the lens is not applied to.
+    #[must_use]
+    pub fn most_of(&self, selected: u64) -> bool {
+        self.units().saturating_mul(2) > selected
+    }
+}
+
+/// The cell a unit is read in: that of the latest of its selected trials.
+fn cell_of<'a>(unit: &SlicedUnit<'a>) -> &'a Cell {
+    &latest_trial(&unit.trials).unwrap_or(unit.latest).cell
+}
+
+/// The cells of the units of `groups` together where one of `lenses` judges
+/// no unit, with their units. The groups share no unit (one slice, or the
+/// two groups of a split), and the cells are read over all of them at once:
+/// a group of one cell beside a group of another is two cells. With two
+/// lenses a cell counts when either judges none of its units, as no unit of
+/// it can be judged by both.
+fn never_judged(records: &Records, groups: &[&Units<'_>], lenses: &[&Lens]) -> NeverJudged {
+    let mut by_cell: BTreeMap<&Cell, u64> = BTreeMap::new();
+    for unit in groups.iter().flat_map(|units| units.values()) {
+        *by_cell.entry(cell_of(unit)).or_default() += 1;
+    }
+    if by_cell.len() < 2 {
+        return NeverJudged::default();
+    }
+    let mut unjudged: BTreeSet<&Cell> = BTreeSet::new();
+    for lens in lenses {
+        let judged: BTreeSet<&Cell> = groups
+            .iter()
+            .flat_map(|units| {
+                judgements_by_unit(records, units, lens)
+                    .into_keys()
+                    .filter_map(move |unit| units.get(unit))
+                    .map(cell_of)
+            })
+            .collect();
+        unjudged.extend(
+            by_cell
+                .keys()
+                .copied()
+                .filter(|cell| !judged.contains(cell)),
+        );
+    }
+    if unjudged.len() == by_cell.len() {
+        return NeverJudged::default();
+    }
+    NeverJudged {
+        cells: by_cell
+            .into_iter()
+            .filter(|(cell, _)| unjudged.contains(cell))
+            .map(|(cell, units)| (cell.clone(), units))
+            .collect(),
+    }
+}
+
+/// The units of the slice in a cell where one of two lenses judges no unit
+/// ([`NeverJudged`]), over the units [`judged_by_both`] reads.
+#[must_use]
+pub fn never_judged_by_either(
+    records: &Records,
+    slice: &Slice,
+    first: &Lens,
+    second: &Lens,
+) -> NeverJudged {
+    let units = slice.units(records, &Slice::whole());
+    never_judged(records, &[&units], &[first, second])
 }
 
 /// The standing judgement of the lens for each selected unit that has one.
@@ -1446,5 +1574,102 @@ pub(crate) mod tests {
                 .map(|t| t.id.as_str()),
             Some("t2")
         );
+    }
+
+    /// Calls (never judged by `review`), tasks (two of three judged) and
+    /// runs (judged by `tests` alone).
+    fn cells_records() -> Records {
+        Records::new(
+            vec![
+                trial("c1", "call-1", "call", 1),
+                trial("c2", "call-2", "call", 2),
+                trial("k1", "task-1", "task", 3),
+                trial("k2", "task-2", "task", 4),
+                trial("k3", "task-3", "task", 5),
+                trial("r1", "run-1", "run", 6),
+            ],
+            vec![
+                judgement("review", "task-1", true, 7),
+                judgement("review", "task-2", false, 8),
+                judgement("tests", "task-1", true, 9),
+                judgement("tests", "run-1", true, 10),
+            ],
+        )
+        .unwrap()
+    }
+
+    fn cells_of(never: &NeverJudged) -> Vec<(String, u64)> {
+        never
+            .cells()
+            .map(|(cell, units)| (cell.to_string(), units))
+            .collect()
+    }
+
+    #[test]
+    fn the_units_of_a_cell_a_lens_never_judges_are_told_from_those_it_left_unjudged() {
+        let records = cells_records();
+        let metric = rate_metric("pass");
+        let counts = metric.series(&records, &Slice::whole()).counts();
+        assert_eq!(
+            (counts.selected, counts.counted, counts.no_judgement),
+            (6, 2, 4)
+        );
+        // Of the 4 with no judgement, 3 lie in cells review never judges;
+        // task-3 lies in a judged cell and is the one left unjudged.
+        let whole = Slice::whole();
+        let never = metric.never_judged(&records, &[&whole]);
+        assert_eq!(
+            cells_of(&never),
+            [("call".to_owned(), 2), ("run".to_owned(), 1)]
+        );
+        assert_eq!(never.units(), 3);
+        assert!(!never.most_of(counts.selected));
+        assert!(never.most_of(5));
+
+        // Narrowed to a cell there is nothing to tell apart, whether the
+        // lens judges it or not.
+        let of = |cell: &str| Slice::whole().with_cell(Cell::new(cell).unwrap());
+        for cell in ["task", "call"] {
+            assert!(
+                metric.never_judged(&records, &[&of(cell)]).is_empty(),
+                "{cell}"
+            );
+        }
+        // Two groups are read together: a group of calls beside a group of
+        // tasks is two cells, and the calls are never judged.
+        let apart = metric.never_judged(&records, &[&of("call"), &of("task")]);
+        assert_eq!(cells_of(&apart), [("call".to_owned(), 2)]);
+        // A metric narrowed to a cell reads that cell, also for a unit whose
+        // latest trial lies in another.
+        let mut tasks = rate_metric("pass");
+        tasks.selection = of("task");
+        let mut trials = vec![trial("late", "task-3", "call", 99)];
+        trials.extend(records.trials().iter().cloned());
+        let moved = Records::new(trials, records.judgements().to_vec()).unwrap();
+        assert!(tasks.never_judged(&moved, &[&whole]).is_empty());
+        // A lens that judges no unit anywhere: a cell would not help.
+        let mut unused = rate_metric("pass");
+        unused.kind = MetricKind::Rate {
+            lens: Lens::new("audit").unwrap(),
+            standing: Which::Last,
+            baseline: Baseline::default(),
+        };
+        assert!(unused.never_judged(&records, &[&whole]).is_empty());
+        // A value reads no lens.
+        assert!(cost_metric().never_judged(&records, &[&whole]).is_empty());
+    }
+
+    #[test]
+    fn with_two_lenses_a_cell_counts_when_either_judges_none_of_its_units() {
+        let records = cells_records();
+        let (review, tests) = (Lens::new("review").unwrap(), Lens::new("tests").unwrap());
+        // call: neither; run: tests alone; task: both.
+        let never = never_judged_by_either(&records, &Slice::whole(), &review, &tests);
+        assert_eq!(
+            cells_of(&never),
+            [("call".to_owned(), 2), ("run".to_owned(), 1)]
+        );
+        let judged = judged_by_both(&records, &Slice::whole(), &review, &tests);
+        assert!(never.units() <= judged.counts().no_judgement);
     }
 }

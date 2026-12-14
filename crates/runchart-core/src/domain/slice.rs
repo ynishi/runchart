@@ -89,7 +89,7 @@ pub type SlicedUnits<'a> = BTreeMap<&'a UnitId, SlicedUnit<'a>>;
 
 /// The latest of a unit's trials, the last read of equal moments; `None`
 /// for none. The one rule for the latest trial of a unit.
-fn latest_trial<'a>(trials: &[&'a Trial]) -> Option<&'a Trial> {
+pub(super) fn latest_trial<'a>(trials: &[&'a Trial]) -> Option<&'a Trial> {
     trials.iter().copied().max_by_key(|trial| trial.at)
 }
 

@@ -1542,6 +1542,156 @@ fn agree_gives_the_table_the_agreement_and_kappa_of_two_lenses() {
     );
 }
 
+/// Records of two cells: four calls that no lens judges, and three tasks of
+/// which `review` judges two and `tests` one.
+fn two_cells() -> String {
+    let mut text = String::new();
+    for unit in 0..4 {
+        writeln!(
+            text,
+            r#"{{"v":1,"kind":"trial","id":"c{unit}","unit":"call-{unit}","cell":"call","at":"2026-12-01T00:0{unit}:00Z"}}"#
+        )
+        .unwrap();
+    }
+    for unit in 0..3 {
+        writeln!(
+            text,
+            r#"{{"v":1,"kind":"trial","id":"k{unit}","unit":"task-{unit}","cell":"task","at":"2026-12-01T01:0{unit}:00Z"}}"#
+        )
+        .unwrap();
+    }
+    for (lens, unit, verdict) in [
+        ("review", 0, "good"),
+        ("review", 1, "bad"),
+        ("tests", 0, "good"),
+    ] {
+        writeln!(
+            text,
+            r#"{{"v":1,"kind":"judgement","lens":"{lens}","unit":"task-{unit}","verdict":"{verdict}","at":"2026-12-01T02:0{unit}:00Z"}}"#
+        )
+        .unwrap();
+    }
+    text
+}
+
+#[test]
+fn the_units_of_a_cell_a_lens_never_judges_are_named_by_analyse_and_agree() {
+    let dir = workdir("never-judged");
+    let file = write(&dir, "records.jsonl", &two_cells());
+    let analyse = ["analyse", "--method", "wilson", "--metric", "review"];
+
+    // Seven units, two judged: of the five with no judgement, four are the
+    // calls, a cell review judges no unit of, and they are most of the slice.
+    let output = runchart(&analyse, &[&file]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(
+        text.contains(
+            "    (units 7: counted 2, no judgement 5, absent value 0)\n    of the 5 with no judgement, 4 are units of a cell where the lens of the metric judges no unit: call 4\n    most units of the slice are in such cells: give --cell to read the cell that is judged\n"
+        ),
+        "{text}"
+    );
+    let compact = runchart(
+        &[
+            "analyse",
+            "--compact",
+            "--method",
+            "wilson",
+            "--metric",
+            "review",
+        ],
+        &[&file],
+    );
+    assert!(
+        stdout(&compact).contains("of the 5 with no judgement, 4 are units of a cell"),
+        "{}",
+        stdout(&compact)
+    );
+    let json = runchart(
+        &[
+            "analyse", "--json", "--method", "wilson", "--metric", "review",
+        ],
+        &[&file],
+    );
+    let json: serde_json::Value = serde_json::from_str(&stdout(&json)).unwrap();
+    assert_eq!(
+        json["rows"][0]["never_judged_cells"],
+        serde_json::json!([{"cell": "call", "units": 4}]),
+        "{json}"
+    );
+    assert_eq!(json["rows"][0]["counts"]["no_judgement"], 5, "{json}");
+
+    // With --cell the output is as before: no line, no key.
+    let narrowed = runchart(
+        &[
+            "analyse", "--cell", "task", "--method", "wilson", "--metric", "review",
+        ],
+        &[&file],
+    );
+    let text = stdout(&narrowed);
+    assert!(
+        text.contains("    (units 3: counted 2, no judgement 1, absent value 0)\n"),
+        "{text}"
+    );
+    assert!(!text.contains("judges no unit"), "{text}");
+    let narrowed = runchart(
+        &[
+            "analyse", "--json", "--cell", "task", "--method", "wilson", "--metric", "review",
+        ],
+        &[&file],
+    );
+    let json: serde_json::Value = serde_json::from_str(&stdout(&narrowed)).unwrap();
+    assert!(
+        json["rows"][0].get("never_judged_cells").is_none(),
+        "{json}"
+    );
+
+    // `agree`: one unit judged by both; the calls are judged by neither lens.
+    let output = runchart(&["agree", "--lens", "review", "--lens", "tests"], &[&file]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(
+        text.contains(
+            "    (units 7: counted 1, no judgement 6, absent value 0)\n    of the 6 with no judgement, 4 are units of a cell where one of the two lenses judges no unit: call 4\n    most units of the slice are in such cells: give --cell to read the cell that is judged\n"
+        ),
+        "{text}"
+    );
+    let narrowed = runchart(
+        &[
+            "agree", "--cell", "task", "--lens", "review", "--lens", "tests",
+        ],
+        &[&file],
+    );
+    assert!(
+        !stdout(&narrowed).contains("judges no unit"),
+        "{}",
+        stdout(&narrowed)
+    );
+}
+
+#[test]
+fn small_costs_that_differ_do_not_print_alike() {
+    let dir = workdir("small-costs");
+    let mut text = String::new();
+    for (unit, cost) in [(0, "0.0004"), (1, "0.0004"), (2, "0.004")] {
+        writeln!(
+            text,
+            r#"{{"v":1,"kind":"trial","id":"t{unit}","unit":"u{unit}","cell":"implement","at":"2026-12-01T00:0{unit}:00Z","cost":{cost}}}"#
+        )
+        .unwrap();
+    }
+    let file = write(&dir, "records.jsonl", &text);
+    let output = runchart(&["report"], &[&file]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report = stdout(&output);
+    // The median is 0.0004 and the largest 0.004: three significant figures
+    // each, where three decimals printed both as 0.000.
+    assert!(
+        report.contains("cost v1: n 3  median 0.000400  max 0.00400  sum 0.00480  "),
+        "{report}"
+    );
+}
+
 #[test]
 fn analyse_rounds_counts_the_units_by_the_round_of_their_first_good_verdict() {
     let dir = workdir("rounds");
