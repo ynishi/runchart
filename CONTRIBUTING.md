@@ -164,6 +164,34 @@ in the commit message.
 A decision that outlives a single change is written in the doc of the code it
 constrains, with the measurement that settled it.
 
+## Results of running the tool
+
+Running the tool on real records is how most of its faults are found. What is
+written down from such a run — in a finding, an issue, a pull request, a commit
+message or the changelog — is preferably what helps the next change of the
+tool:
+
+- **Say what the tool did and why that is a fault.** "The default baseline is a
+  fixed count whatever the length of the series, so on a long one its centre
+  can be off and nothing says so" can be acted on. "The series had so many
+  points" cannot.
+- **Prefer a figure a reader can get again.** A figure is worth writing when a
+  test or an example of the repository reproduces it; name the test. Where a
+  fault was seen on real records, a small case built in the repository that
+  shows the same fault is better grounds than the figures of the run.
+- **A measurement comes with its conditions.** A figure of speed, size or
+  accuracy is useful when it says what was measured, on what input and how that
+  input was made, in what setting, with what limits, and how to run it again
+  from the repository. Without those a reader can neither compare it nor check
+  it.
+- **The figures of the records themselves need not be written.** How many
+  units, how long a period, what rate, how many signals: these describe the
+  records, not the tool, and they may say more about a private run than was
+  meant ([PUBLIC_DEVELOPMENT.md](PUBLIC_DEVELOPMENT.md)).
+- **The output of a run need not be committed.** A worked example meant to be
+  read as one, with its data in the repository, is a different thing and is
+  welcome.
+
 ## Preferred commit format
 
 ```text
