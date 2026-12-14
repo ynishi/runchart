@@ -260,8 +260,8 @@ and this project adheres to
 - The default baseline of `chart --metric` grows with the series: a tenth
   of it, held between 100 and 1000 points for a CUSUM and between 20 and
   100 for XmR, and 12 periods for a p chart (it was 100 points, 20 and 4
-  periods whatever the series; on a series of about 100,000 points the first
-  100 were its first 17 minutes). The line `baseline:` says how the count was chosen
+  periods whatever the series, a sliver of a long one). The line `baseline:`
+  says how the count was chosen
   (`(a tenth of the series)`, `(a tenth of the series, at least 100)`,
   `(a tenth of the series, at most 1000)`, `(the default)`; JSON
   `baseline.chosen`). When the rate of failure after the default baseline
