@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797260445564,
+  "expires": null,
+  "frame": [],
+  "id": "01a27512-07f7-7026-a348-c5a0efec446b",
+  "kind": "decision",
+  "reason": "Read against the code of feat/value-slices: the documents state the comparison of a unit's value as a condition of a slice, the function it reads the value with, and the count of the units left out for want of the value as they are implemented, and `just check` passes on that tree.",
+  "revision": "bc172e6276834bd5cd7b33a2ffddf2771393e49b",
+  "seen": "sha256:dc76808af5c3a32564cd670fc82452f2237a25a114de66e0b12660b2e4fbe867",
+  "seen_address": "927444cdab81966ba58fcb3124df4987c8f21e47",
+  "subject": "01a2750a-bf50-70fd-b892-3d017af4779e",
+  "v": 1,
+  "verb": "approve"
+}

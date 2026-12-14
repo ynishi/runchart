@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "2b062b5346e2ead6ecd6b322338754444fc8b9db",
+      "hash": "sha256:b2d2c9174730cab948b50a8b342c01e9a33453318413ddf3f4b5e6aa4c91551a",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/usage_prices.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "f2e29af940ed129163515c2a3691e5489aeb9385",
+      "hash": "sha256:d5d8a11a8fa17d7e1179fe419be740edaddbd76720da321c142ceeecf40f01a4",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2caff5b44cf42ba45c883dc886bc611c40bb929d",
+      "hash": "sha256:001fc94dacac84462dc02d9f5729e6ac29daf162a3802a9228430085b541527e",
+      "link": "tests",
+      "name": "crates/runchart/src/lib.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "98fc9607bfc04d419d3ff8add9c2282f1d3448c2",
+      "hash": "sha256:704889b85f1dd45dca5cf5286da5b9bee3a39f7a7477a7b9da110fc65adc4e61",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797260445730,
+  "expires": null,
+  "frame": [
+    {
+      "address": "cf47e0b230f3c56ca7acbe29562c88ac540e1715",
+      "hash": "sha256:c836349af3a20935d15afbb9c703a08e32897a5897ff4a85be3c12baf8dd4155",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "26"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a273e9-9fa5-7549-8da1-4b813a28ecd7"
+    }
+  ],
+  "id": "01a27512-0955-73e4-94e2-afe24cc0962c",
+  "kind": "decision",
+  "reason": "The files these documents name changed for feat/value-slices; no sentence of them is made different by the change, and the tests they describe pass on that tree.",
+  "revision": "bc172e6276834bd5cd7b33a2ffddf2771393e49b",
+  "seen": "sha256:a51b1f92b5fbc12ed1a0f31fd3aa5cfe3865312e3e2d5c66b26587497904202a",
+  "seen_address": "3b58980a7155e2f51b8d4531e37603b27b39b89f",
+  "subject": "01a273e9-9fa5-7549-8da1-4b8250d1bcfa",
+  "v": 1,
+  "verb": "approve"
+}
