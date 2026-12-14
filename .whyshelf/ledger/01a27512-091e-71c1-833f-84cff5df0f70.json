@@ -1,0 +1,83 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "b8b6cb4ec3c8ee56fbdaa204ff8c19d27a6f7a55",
+      "hash": "sha256:833da0bab8a3fc6b0feac850d7048de200d3a5696e112491c754f2b5052e9ea3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "cb44472b2d94d8ae22da8bfb44c3e4b8c1bbdba3",
+      "hash": "sha256:4fb9eb712d3808d50f6cca9da793345412376dbc059ea07d44ecd65a1efaffe2",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/event.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "02e2b2930025c2c3c88fddfd899f23e4c0563688",
+      "hash": "sha256:cedbab04edc97c33be95a1b15216416db550dcc573aaf7258924141c98ecaac4",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/slice.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "0bedc8adfb209c67fd89a4c5963ec6e2127c242e",
+      "hash": "sha256:6cf4c1e7ae8a5bc92bd1d6d37a40caa33f2c2ba54875b4f6df1ead637a472ad4",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/events.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "606b403955dca7d76383ca5c887da2ea76c3ec41",
+      "hash": "sha256:44c8fd6e1164474c0f41d121ce0cb7cc98becac1408a64d84643ea1fbef40c5e",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/time.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "98fc9607bfc04d419d3ff8add9c2282f1d3448c2",
+      "hash": "sha256:704889b85f1dd45dca5cf5286da5b9bee3a39f7a7477a7b9da110fc65adc4e61",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797260445730,
+  "expires": null,
+  "frame": [
+    {
+      "address": "4121f9299621e4d8078455812ee614165c500f19",
+      "hash": "sha256:0264e19686a050fc2cbe8ab49a5e362f500d69751a00ece26730c82c75cc0164",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "20"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26f10-f757-7176-b714-cc15ba91c6d0"
+    }
+  ],
+  "id": "01a27512-091e-71c1-833f-84cff5df0f70",
+  "kind": "decision",
+  "reason": "The files these documents name changed for feat/value-slices; no sentence of them is made different by the change, and the tests they describe pass on that tree.",
+  "revision": "bc172e6276834bd5cd7b33a2ffddf2771393e49b",
+  "seen": "sha256:de9b2269399ca72be169273f722f8e3aea705df380064f01729aaffec5db6bb1",
+  "seen_address": "f63b3d16c55681c00a7ceb7a917ebd4925958aca",
+  "subject": "01a26f10-f757-7176-b714-cc1607b312d0",
+  "v": 1,
+  "verb": "approve"
+}

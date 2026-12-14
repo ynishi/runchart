@@ -292,6 +292,16 @@ and this project adheres to
   p90 and sum, each as the long form prints it), then the line `over every
   group: …` with the counts of each metric added over its groups. It needs
   `--by` and is text only.
+- `--where-value NAME>=N` (and `>`, `<=`, `<`) on every command that reads
+  records: only the units whose value is on that side of the bound, with
+  `cost`, `duration`, `@trials` or the name of a value. The value of a
+  unit is the one a metric of that name reads, the sum over the unit's
+  trials (`@trials` is their count). Every comparison given must hold, and
+  the line `slice:` names them (`value cost>=10`). A unit with no such
+  value is left out, and every command says how many under its line
+  `input:`, `units with no value cost to compare, left out by value
+  cost>=10: 3`; the JSON gains `input.units_without_value` (`value`,
+  `comparison`, `units`), left out when there is none.
 - `analyse` on a rate and `agree` name the units of a cell the lens never
   judges. When the units of the slice lie in several cells and the lens
   judges no unit of some of them, a line under the counts says how many of
@@ -312,6 +322,10 @@ and this project adheres to
 
 ### Changed
 
+- `domain::slice` gained `ValueBound`, `Relation`, `ValueBoundError`,
+  `Slice::with_value` and `Slice::without_value`; `InputSummary` gained
+  the field `without_value`, and a use case takes the account of its
+  result from `Input::account`.
 - The refusal of an unknown key that starts with `@`, and of a recorded
   condition that starts with it, lists the five derived keys (`@day,
   @week, @month, @hour and @weekday`) where it listed three.

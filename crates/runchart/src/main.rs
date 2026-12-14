@@ -31,7 +31,7 @@ use runchart::domain::event::DEFAULT_DISTANCE;
 use runchart::domain::fact::{Cell, ConditionKey, Lens, Reason, Timestamp, Verdict};
 use runchart::domain::metric::MetricId;
 use runchart::domain::period::{DerivedKey, UtcOffset};
-use runchart::domain::slice::{Judged, Slice};
+use runchart::domain::slice::{Judged, Slice, ValueBound};
 use runchart::infra::definitions::{TomlDefinitions, command_line_param};
 use runchart::infra::events::TomlEvents;
 use runchart::infra::facts_jsonl::JsonlFacts;
@@ -133,6 +133,13 @@ struct Common {
     /// is bad with this reason; may be given several times.
     #[arg(long, value_name = "LENS=REASON")]
     reason: Vec<String>,
+    /// Only units whose value is on this side of a bound: NAME>=N, NAME>N,
+    /// NAME<=N or NAME<N, with cost, duration, @trials or the name of a
+    /// value, summed over the unit's trials as a metric of it reads it
+    /// (@trials is their count); may be given several times. A unit without
+    /// the value is left out, and the output says how many.
+    #[arg(long = "where-value", value_name = "NAME>=N")]
+    values: Vec<String>,
     /// Only units whose latest trial is at or after this moment (RFC 3339)
     /// or the start of this date (YYYY-MM-DD, at --utc-offset).
     #[arg(long, value_name = "MOMENT|DATE")]
@@ -701,6 +708,12 @@ fn slice(common: &Common) -> anyhow::Result<Slice> {
     }
     for given in &common.reason {
         slice = slice.with_judged(judged_reason(given)?);
+    }
+    for given in &common.values {
+        let bound = ValueBound::read(given).with_context(|| {
+            format!("--where-value takes NAME>=N, NAME>N, NAME<=N or NAME<N, not {given:?}")
+        })?;
+        slice = slice.with_value(bound);
     }
     Ok(slice)
 }

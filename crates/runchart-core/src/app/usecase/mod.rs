@@ -129,7 +129,7 @@ use crate::domain::metric::{
     never_judged_by_either,
 };
 use crate::domain::period::TimeRange;
-use crate::domain::slice::{Judged, PeriodError, Slice};
+use crate::domain::slice::{Judged, PeriodError, Slice, ValueBound};
 use std::collections::BTreeMap;
 
 mod agree;

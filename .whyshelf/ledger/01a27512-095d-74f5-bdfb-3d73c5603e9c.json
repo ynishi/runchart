@@ -1,0 +1,179 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "82d672e250378d775fc9a77e2f05ad12b1653c52",
+      "hash": "sha256:d7f5ad9647020f638640e1d133e4705e19c128263d4d24607dbca13957f0a711",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/agree.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "72ac8339c2610236c710861a9664b67205f0a538",
+      "hash": "sha256:717873f1e14d21037d48fd141684e33048c6eaeef53cc3fae26524b27ab2b9da",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/analyse.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "006e8d66198ab95607bdb09c7e060e2050aff105",
+      "hash": "sha256:73d0ca12702814aad5d37ef21327a511299016c3af04750e05289fc5759978ab",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/chart.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "280e8c24a4e7b1023ce996ad79d5895f88e2e006",
+      "hash": "sha256:f3924f5389f9d7f82e59e0d440c761b443060e6f7a3a6c5a363fb5b699add676",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/compare.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "88bcc053f8b574fa2bda00d4cdaa9dca47980697",
+      "hash": "sha256:f235b62705c6308a60eb6c331dbff886676d45de624661cc94e606c6551ee007",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/input.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "ac292c291124ec967b83584ad8bbd8b9fa6402d2",
+      "hash": "sha256:8edfa1693b68ccd356e4cfe5fef971ba77925ce46c89fa955705f0d51692d928",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/mod.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "8d0908beaf64d52a168fad94be6a4b38d7fafd09",
+      "hash": "sha256:2977931f86dccf9ef5631cb01d99101b401cd34e7cd0e78b3e1d07fb0f14a9e0",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/report.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b8b6cb4ec3c8ee56fbdaa204ff8c19d27a6f7a55",
+      "hash": "sha256:833da0bab8a3fc6b0feac850d7048de200d3a5696e112491c754f2b5052e9ea3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "acc0231ebc3853cff95fd1ca5603243b3f5a9b37",
+      "hash": "sha256:3737b75d27991dcdfeabc7464eb72036f93ff260c74f5a29c912744a2828b3a9",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/agree.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "5c36c96f3b83f3e0cdef9ec0731985c53c51fe6f",
+      "hash": "sha256:dad700f41ce66a75f23c007fd61b328fce8af22e2b84d06c01386012aac42f34",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/analyse.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "9d3e12f7c583f7b249976a583c1642b2ca566592",
+      "hash": "sha256:c8bcb63420b843989532188ead06ab2d48b036f7af916c692ce770be1c3b9abb",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/chart.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "725aa401c2ee67da221f2b759ab81a37458ffe1b",
+      "hash": "sha256:d4966cb0a924cf6b7b72d864333e4030493000df8631758b95f6ae3d2c9812d1",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/compare.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "d25f6b87555d1374b15e634cffd55220c63c6111",
+      "hash": "sha256:17112be517e3b26478fa9c226f24e39681bdab21a3edef1c0cfef01013cc8999",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/finding.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "62dc76efc5869cd428e18d5bfaf20af2c66c21ed",
+      "hash": "sha256:f7e5bd4b191f6fb3449e1d539066455e6452a2ebef0b438eeb5096ef38ca8a8e",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/mod.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b0860cd172f032cbc324c847c80c3ba1d14f3702",
+      "hash": "sha256:b943712944686a3fc5422e60948e4127da26eefed045ae32a8ac0bbd2f6cc0b9",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/report.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "e995df55b49f611627a5619f37c86775118f8702",
+      "hash": "sha256:9651710f2d755ca0f1a5f55e0577b59e43845fc7df14c04fc361882e7b3e12db",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/shared.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "f2e29af940ed129163515c2a3691e5489aeb9385",
+      "hash": "sha256:d5d8a11a8fa17d7e1179fe419be740edaddbd76720da321c142ceeecf40f01a4",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "98fc9607bfc04d419d3ff8add9c2282f1d3448c2",
+      "hash": "sha256:704889b85f1dd45dca5cf5286da5b9bee3a39f7a7477a7b9da110fc65adc4e61",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797260445730,
+  "expires": null,
+  "frame": [
+    {
+      "address": "ca77e09a04567ed44cd618132144b2812bfd4043",
+      "hash": "sha256:0232fe56c389fcebaec5275f4bfba084bf594eca14b8e650cfdcd71552b97e5e",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "27"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27421-3522-73c6-a3c5-6088463731ab"
+    }
+  ],
+  "id": "01a27512-095d-74f5-bdfb-3d73c5603e9c",
+  "kind": "decision",
+  "reason": "The files these documents name changed for feat/value-slices; no sentence of them is made different by the change, and the tests they describe pass on that tree.",
+  "revision": "bc172e6276834bd5cd7b33a2ffddf2771393e49b",
+  "seen": "sha256:6a92d755c98b38b252162af96c8b3849bc06099bbe3fd1387c13d67b9b1a3c73",
+  "seen_address": "2ff6ad06f5bd6ebd022a4562e14281b8fee00cbe",
+  "subject": "01a27421-3522-73c6-a3c5-60890a4b7f1d",
+  "v": 1,
+  "verb": "approve"
+}
