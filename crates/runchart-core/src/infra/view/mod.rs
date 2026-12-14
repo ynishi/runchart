@@ -176,6 +176,14 @@
 //! by no unit of the slice adds the line `no unit of the slice was judged
 //! so: <condition>` after the header.
 //!
+//! A slice that selects by a value (`value <name>>=<n>`) names its
+//! comparisons in the line `slice:` too. In the text of every command, each
+//! comparison that some units have no value for adds the line `units with
+//! no value <name> to compare, left out by <comparison>: <n>` at the end of
+//! the header: those units are not in the slice. The JSON of every command
+//! gains `input.units_without_value` (`value`, `comparison`, `units`), left
+//! out when there is none.
+//!
 //! A metric with no counted unit in the whole slice is left out of the text
 //! of `report` (of `report --by`: no counted unit in any group), and one
 //! closing line names the metrics left out, `metrics left out, no unit of
@@ -293,7 +301,7 @@ use crate::domain::event::{Distance, Event};
 use crate::domain::group::Group;
 use crate::domain::metric::{Counts, Figure, Measurement, NeverJudged, SeriesKey};
 use crate::domain::period::TimeRange;
-use crate::domain::slice::Judged;
+use crate::domain::slice::{Judged, ValueBound};
 use serde::Serialize;
 use std::collections::HashMap;
 

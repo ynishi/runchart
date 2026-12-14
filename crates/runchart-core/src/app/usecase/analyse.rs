@@ -73,7 +73,7 @@ pub fn analyse(
         .collect::<Result<Vec<_>, _>>()?;
     Ok(AnalysisReport {
         slice: slice.clone(),
-        input: input.summary.clone(),
+        input: input.account(slice),
         rows,
     })
 }
@@ -121,7 +121,7 @@ pub fn analyse_one(
     };
     Ok(AnalysisReport {
         slice: slice.clone(),
-        input: input.summary.clone(),
+        input: input.account(slice),
         rows: vec![row],
     })
 }

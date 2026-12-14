@@ -106,6 +106,7 @@ pub(super) fn header(slice: &impl std::fmt::Display, input: &InputSummary) -> St
             run.run, run.reason
         ));
     }
+    text.push_str(&without_value_text(&input.without_value));
     text
 }
 
@@ -244,6 +245,21 @@ pub(super) fn unheld_text(unheld: &[Judged]) -> String {
         .collect()
 }
 
+/// One line for each comparison of a value of the slice that some units
+/// have no value for: how many were left out, and by which comparison. The
+/// header of every command ends with these lines.
+fn without_value_text(without_value: &[(ValueBound, u64)]) -> String {
+    without_value
+        .iter()
+        .map(|(bound, units)| {
+            format!(
+                "units with no value {} to compare, left out by {bound}: {units}\n",
+                bound.of().name()
+            )
+        })
+        .collect()
+}
+
 // The JSON form. Every type below is private: it exists to be serialised,
 // and a mapper function fills it from a result value.
 
@@ -271,6 +287,20 @@ pub(super) struct InputDto<'a> {
     pub(super) unattributed_costs: Vec<UnattributedDto<'a>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) unpriced_runs: Vec<UnpricedDto<'a>>,
+    /// For each comparison of a value of the slice that some units have no
+    /// value for, how many it left out; added to version 1, left out when
+    /// there is none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) units_without_value: Vec<WithoutValueDto<'a>>,
+}
+
+/// A comparison of a value of the slice and the units it left out for want
+/// of the value.
+#[derive(Serialize)]
+pub(super) struct WithoutValueDto<'a> {
+    pub(super) value: &'a str,
+    pub(super) comparison: String,
+    pub(super) units: u64,
 }
 
 #[derive(Serialize)]
@@ -367,6 +397,15 @@ pub(super) fn input_dto(input: &InputSummary) -> InputDto<'_> {
             .map(|run| UnpricedDto {
                 run: run.run.as_str(),
                 reason: &run.reason,
+            })
+            .collect(),
+        units_without_value: input
+            .without_value
+            .iter()
+            .map(|(bound, units)| WithoutValueDto {
+                value: bound.of().name(),
+                comparison: bound.to_string(),
+                units: *units,
             })
             .collect(),
     }

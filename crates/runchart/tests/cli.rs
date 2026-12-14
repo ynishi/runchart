@@ -1213,6 +1213,104 @@ fn the_hour_and_the_weekday_are_keys_shown_in_clock_and_week_order() {
 }
 
 #[test]
+fn where_value_selects_units_by_a_value_and_counts_those_without_it() {
+    let dir = workdir("where-value");
+    let mut text = String::new();
+    // u0 costs 1, u1 costs 3 over two trials, u2 costs 5, u3 has no cost.
+    for (trial, unit, cost) in [
+        (0, 0, Some("1.0")),
+        (1, 1, Some("1.0")),
+        (2, 1, Some("2.0")),
+        (3, 2, Some("5.0")),
+        (4, 3, None),
+    ] {
+        let cost = cost.map_or_else(String::new, |cost| format!(r#","cost":{cost}"#));
+        writeln!(
+            text,
+            r#"{{"v":1,"kind":"trial","id":"t{trial}","unit":"u{unit}","cell":"implement","at":"2026-12-01T00:0{trial}:00Z"{cost}}}"#
+        )
+        .unwrap();
+    }
+    let file = write(&dir, "records.jsonl", &text);
+
+    let output = runchart(&["report", "--where-value", "cost>=3"], &[&file]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report = stdout(&output);
+    assert!(report.starts_with("slice: value cost>=3\n"), "{report}");
+    assert!(
+        report.contains("units with no value cost to compare, left out by value cost>=3: 1\n"),
+        "{report}"
+    );
+    // The unit of two trials is compared by their sum.
+    assert!(report.contains("cost v1: n 2  median 4.000  "), "{report}");
+
+    // Two comparisons both hold; every unit has a count of trials.
+    let both = stdout(&runchart(
+        &[
+            "report",
+            "--where-value",
+            "cost<5",
+            "--where-value",
+            "@trials>=2",
+        ],
+        &[&file],
+    ));
+    assert!(
+        both.starts_with("slice: value cost<5, value @trials>=2\n"),
+        "{both}"
+    );
+    assert!(both.contains("cost v1: n 1  median 3.000  "), "{both}");
+    // The other commands take the option and name it in their slice.
+    let by = stdout(&runchart(
+        &["report", "--by", "@day", "--where-value", "cost>1"],
+        &[&file],
+    ));
+    assert!(by.starts_with("slice: value cost>1\n"), "{by}");
+    assert!(
+        by.contains("units with no value cost to compare, left out by value cost>1: 1\n"),
+        "{by}"
+    );
+
+    // Every command states the units left out, and the JSON carries them.
+    let chart = stdout(&runchart(
+        &["chart", "--metric", "cost", "--where-value", "cost>=3"],
+        &[&file],
+    ));
+    assert!(
+        chart.starts_with("slice: value cost>=3\n")
+            && chart
+                .contains("units with no value cost to compare, left out by value cost>=3: 1\n"),
+        "{chart}"
+    );
+    let json = stdout(&runchart(
+        &["report", "--json", "--where-value", "cost>=3"],
+        &[&file],
+    ));
+    let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(json["slice"], "value cost>=3", "{json}");
+    assert_eq!(
+        json["input"]["units_without_value"],
+        serde_json::json!([{"value": "cost", "comparison": "value cost>=3", "units": 1}]),
+        "{json}"
+    );
+    // Without a comparison the key is left out.
+    let plain = stdout(&runchart(&["report", "--json"], &[&file]));
+    let plain: serde_json::Value = serde_json::from_str(&plain).unwrap();
+    assert!(
+        plain["input"].get("units_without_value").is_none(),
+        "{plain}"
+    );
+
+    let bad = runchart(&["report", "--where-value", "cost=3"], &[&file]);
+    assert_eq!(bad.status.code(), Some(1));
+    assert!(
+        stderr(&bad).contains("--where-value takes NAME>=N, NAME>N, NAME<=N or NAME<N"),
+        "{}",
+        stderr(&bad)
+    );
+}
+
+#[test]
 fn compare_by_month_compares_two_periods_as_two_groups() {
     let dir = workdir("compare-month");
     let file = write(&dir, "records.jsonl", &two_months());

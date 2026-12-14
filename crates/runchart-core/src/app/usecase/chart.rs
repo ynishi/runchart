@@ -68,7 +68,7 @@ pub struct ChartReport {
 pub fn chart(input: &Input, definitions: &Definitions, slice: &Slice) -> ChartReport {
     ChartReport {
         slice: slice.clone(),
-        input: input.summary.clone(),
+        input: input.account(slice),
         rows: definitions
             .charts()
             .map(|(chart, metric)| chart.draw(metric, &input.records, slice))
@@ -104,7 +104,7 @@ pub fn chart_of_metric(
     let chart = ChartDefinition::for_metric(found, reference, given)?;
     Ok(ChartReport {
         slice: slice.clone(),
-        input: input.summary.clone(),
+        input: input.account(slice),
         rows: vec![chart.draw(found, &input.records, slice)],
         listing: None,
         events: None,

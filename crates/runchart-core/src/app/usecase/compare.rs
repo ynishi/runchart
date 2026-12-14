@@ -112,7 +112,7 @@ pub fn compare_experiments(
     }
     Ok(CompareReport {
         slice: slice.clone(),
-        input: input.summary.clone(),
+        input: input.account(slice),
         rows,
     })
 }
@@ -133,7 +133,7 @@ pub fn compare_groups(
 ) -> Result<CompareReport, UseCaseError> {
     Ok(CompareReport {
         slice: slice.clone(),
-        input: input.summary.clone(),
+        input: input.account(slice),
         rows: vec![CompareRow {
             kind: CompareKind::AfterTheFact,
             split: split.clone(),
@@ -350,7 +350,7 @@ pub fn compare_before_after(
     }
     Ok(BeforeAfterReport {
         slice: slice.clone(),
-        input: input.summary.clone(),
+        input: input.account(slice),
         cost: cost.cloned(),
         rows,
     })

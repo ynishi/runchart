@@ -54,7 +54,7 @@ pub fn agree(
     });
     Ok(AgreementReport {
         slice: slice.clone(),
-        input: input.summary.clone(),
+        input: input.account(slice),
         first: first.clone(),
         second: second.clone(),
         counts: judged.counts(),

@@ -1023,6 +1023,22 @@ fn unit_conditions(units: &Units<'_>, slice: &Slice) -> BTreeMap<UnitId, Conditi
         .collect()
 }
 
+/// The value of each unit that has one, as a value metric of `of` reads it
+/// over these units: the sum over the unit's trials, a count for a count,
+/// and no entry for a unit whose value is absent. A slice that selects
+/// units by a value reads it here ([`Slice::units`]), so the rule is
+/// written once.
+pub(super) fn values_by_unit(
+    records: &Records,
+    units: &Units<'_>,
+    of: &ValueOf,
+) -> BTreeMap<UnitId, f64> {
+    value_points(records, units, of, &mut Counts::default())
+        .into_iter()
+        .map(|point| (point.unit, point.value.get()))
+        .collect()
+}
+
 fn value_points(
     records: &Records,
     units: &Units<'_>,

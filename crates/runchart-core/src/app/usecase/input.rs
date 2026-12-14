@@ -104,6 +104,11 @@ pub struct InputSummary {
     pub unattributed: Vec<UnattributedCost>,
     /// Runs the source of costs could give no cost for, each with why.
     pub unpriced: Vec<Unpriced>,
+    /// The units the slice of a result left out for want of a value: for
+    /// each comparison of a value of the slice, how many units have no such
+    /// value ([`Slice::without_value`]). Empty as the input is loaded; the
+    /// account of a result ([`Input::account`]) fills it for its slice.
+    pub without_value: Vec<(ValueBound, u64)>,
 }
 
 /// The records, with the account of how they were read.
@@ -113,6 +118,20 @@ pub struct Input {
     pub records: Records,
     /// What was read and what was not.
     pub summary: InputSummary,
+}
+
+impl Input {
+    /// The account a result over `slice` carries: what was read and what
+    /// was not, and the units the slice left out for want of a value it
+    /// compares. Every use case takes its account here, so every command
+    /// states those units.
+    #[must_use]
+    pub fn account(&self, slice: &Slice) -> InputSummary {
+        InputSummary {
+            without_value: slice.without_value(&self.records),
+            ..self.summary.clone()
+        }
+    }
 }
 
 /// Reads the facts and, when a source of costs is given, joins each cost to

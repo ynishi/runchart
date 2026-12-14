@@ -21,7 +21,7 @@ pub struct Report {
 pub fn report(input: &Input, definitions: &Definitions, slice: &Slice) -> Report {
     Report {
         slice: slice.clone(),
-        input: input.summary.clone(),
+        input: input.account(slice),
         unheld: slice.unheld(&input.records),
         rows: definitions
             .metrics()
@@ -96,7 +96,7 @@ pub fn report_by(
     }
     Ok(ByReport {
         slice: slice.clone(),
-        input: input.summary.clone(),
+        input: input.account(slice),
         unheld: slice.unheld(&input.records),
         key: key.clone(),
         min_units,

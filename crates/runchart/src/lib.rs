@@ -180,6 +180,11 @@
 //!   --reason <LENS=REASON> only units whose standing judgement of the lens
 //!                          (always the latest) is bad with this reason
 //!                          (repeatable)
+//!   --where-value <NAME>=N>
+//!                          only units whose value is on this side of a
+//!                          bound: NAME>=N, NAME>N, NAME<=N or NAME<N, with
+//!                          cost, duration, @trials or a named value
+//!                          (repeatable)
 //!   --since <MOMENT|DATE>  only units whose latest trial is at or after this
 //!                          RFC 3339 moment, or the start of this date
 //!   --until <MOMENT|DATE>  only units whose latest trial is before it
@@ -222,6 +227,19 @@
 //! a line `no unit of the slice was judged so: <condition>`, and every
 //! metric, counted over no unit, is left out of the text and named in its
 //! closing line (`--json` gives the rows with units 0).
+//!
+//! `--where-value` selects the units by a value: `--where-value 'cost>=10'`
+//! keeps the units that cost 10 or more (quote it, a shell reads `>` and
+//! `<`). The name is `cost`, `duration`, `@trials` or the name of a value,
+//! and the value of a unit is the one a metric of that name reads: the sum
+//! over the unit's trials the slice selects, absent when one of them does
+//! not hold it; `@trials` is their count, a number for every unit. Every
+//! comparison given must hold, and the line `slice:` names them (`value
+//! cost>=10`). A unit with no such value is neither above nor below a
+//! bound and is left out; every command prints, under its line `input:`,
+//! `units with no value <name> to compare, left out by <comparison>: <n>`
+//! when there are some, and the JSON gives them as
+//! `input.units_without_value` (`value`, `comparison`, `units`).
 //!
 //! - `report` prints each metric's figure over the slice: a rate with its
 //!   count and interval, a value with its count, median, largest, sum, mean
@@ -457,6 +475,11 @@
 //! - `--judged` and `--reason` read the standing judgement by the default
 //!   rule, the latest stands, even for a metric whose definition says
 //!   `first`.
+//! - `--where-value` reads the value of a unit over the trials the slice
+//!   selects, before the selection of a metric (its `where`) narrows them,
+//!   so for a metric defined on a part of the trials the value compared and
+//!   the value the metric reports can differ. `@judgements` cannot be
+//!   compared: it needs a lens.
 //! - `by-factor` splits each named value at its median. It does not split a
 //!   condition that holds numbers: a condition is read as text, one row a
 //!   value, listed by their count; `min_units` folds the values with fewer

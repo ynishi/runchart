@@ -13,6 +13,8 @@
 //!                                                        │
 //!   the standing judgement of each lens named ──(judged, reason)──► kept or left out
 //!                                                        │
+//!   the value of the unit over its trials ──(value NAME>=N)──► kept or left out
+//!                                                        │
 //!   the unit's trials ──(the metric's own selection: each trial)──► the unit's trials
 //! ```
 //!
@@ -26,6 +28,15 @@
 //! Several conditions must all hold. A condition that no unit of the slice
 //! holds is told by [`Slice::unheld`], so a result can say why it holds no
 //! unit.
+//!
+//! A slice can select the units by a value ([`ValueBound`],
+//! [`Slice::with_value`]): `value cost>=10` keeps the units whose cost is 10
+//! or more. The value of a unit is the one a value metric of that name
+//! reads, found by the same function of [`metric`](super::metric): the sum
+//! over the unit's trials, a count for a count. A unit that has no such
+//! value is neither above nor below a bound and is left out;
+//! [`Slice::without_value`] counts those units, so a result can say how many
+//! the comparison left out for want of the value.
 //!
 //! A recorded condition (`--where model=m`) is matched trial by trial, as
 //! before. What is read from the time of a unit, and the group of a
@@ -67,7 +78,7 @@ use super::fact::{
     Verdict,
 };
 use super::group::Group;
-use super::metric::{Which, standing_judgements};
+use super::metric::{ValueOf, Which, standing_judgements, values_by_unit};
 use super::period::UtcOffset;
 
 /// The trials of one unit a slice selects, with the unit's latest trial.
@@ -173,6 +184,176 @@ impl fmt::Display for Judged {
     }
 }
 
+/// How the value of a unit is set against a bound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Relation {
+    /// At or above the bound, `>=`.
+    AtLeast,
+    /// At or below the bound, `<=`.
+    AtMost,
+    /// Above the bound, `>`.
+    Above,
+    /// Below the bound, `<`.
+    Below,
+}
+
+impl Relation {
+    /// Every relation, those of two characters first: the order a text is
+    /// searched in, so `>=` is not read as `>`.
+    pub const ALL: [Self; 4] = [Self::AtLeast, Self::AtMost, Self::Above, Self::Below];
+
+    /// The relation as written: `>=`, `<=`, `>` or `<`. The one place the
+    /// symbols are written.
+    #[must_use]
+    pub fn symbol(self) -> &'static str {
+        match self {
+            Self::AtLeast => ">=",
+            Self::AtMost => "<=",
+            Self::Above => ">",
+            Self::Below => "<",
+        }
+    }
+
+    fn holds(self, value: f64, bound: f64) -> bool {
+        match self {
+            Self::AtLeast => value >= bound,
+            Self::AtMost => value <= bound,
+            Self::Above => value > bound,
+            Self::Below => value < bound,
+        }
+    }
+}
+
+/// What the value of a unit must be for a slice to keep it: a value of the
+/// unit, a relation and a bound (`cost>=10`). The value of a unit is the one
+/// a value metric of that name reads: the sum over the unit's trials, a
+/// count for a count. A unit that has no such value is left out.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ValueBound {
+    of: ValueOf,
+    relation: Relation,
+    bound: f64,
+}
+
+// The bound is a finite number (checked by `ValueBound::new`), so equality
+// is total.
+impl Eq for ValueBound {}
+
+/// A comparison of a value refused. Write it as `NAME>=N`, `NAME>N`,
+/// `NAME<=N` or `NAME<N`, with `cost`, `duration`, `@trials` or the name of
+/// a value, and a number.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ValueBoundError {
+    /// The text holds none of `>=`, `<=`, `>` and `<`.
+    NoRelation,
+    /// The name before the relation is not the name of a value.
+    Name(String),
+    /// The count of the judgements of a lens needs its lens, and a
+    /// comparison names none.
+    NeedsLens,
+    /// The text after the relation is not a number, or not a finite one.
+    Bound(String),
+}
+
+impl fmt::Display for ValueBoundError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoRelation => f.write_str("no relation: one of >=, <=, > and < is needed"),
+            Self::Name(why) => write!(f, "the name of the value: {why}"),
+            Self::NeedsLens => f.write_str(
+                "\"@judgements\" counts the judgements of one lens, and a comparison names none; compare \"@trials\" or a value",
+            ),
+            Self::Bound(text) => write!(f, "{text:?} is not a number to compare with"),
+        }
+    }
+}
+
+impl std::error::Error for ValueBoundError {}
+
+impl ValueBound {
+    /// The comparison of a value with a bound.
+    ///
+    /// # Errors
+    ///
+    /// The bound is not a finite number.
+    pub fn new(of: ValueOf, relation: Relation, bound: f64) -> Result<Self, ValueBoundError> {
+        if bound.is_finite() {
+            Ok(Self {
+                of,
+                relation,
+                bound,
+            })
+        } else {
+            Err(ValueBoundError::Bound(bound.to_string()))
+        }
+    }
+
+    /// Reads `NAME>=N`, `NAME>N`, `NAME<=N` or `NAME<N`: the text before the
+    /// first relation is the name of the value, the text after it the bound.
+    ///
+    /// # Errors
+    ///
+    /// The text holds no relation, the name is not the name of a value, or
+    /// the bound is not a finite number.
+    pub fn read(text: &str) -> Result<Self, ValueBoundError> {
+        let at = text.find(['<', '>']).ok_or(ValueBoundError::NoRelation)?;
+        let (name, rest) = text.split_at(at);
+        let (relation, bound) = Relation::ALL
+            .into_iter()
+            .find_map(|relation| {
+                rest.strip_prefix(relation.symbol())
+                    .map(|bound| (relation, bound.trim()))
+            })
+            .ok_or(ValueBoundError::NoRelation)?;
+        let name = name.trim();
+        // `cost=>10` would read as a value named `cost=` that no unit has.
+        if name.ends_with('=') {
+            return Err(ValueBoundError::Name(format!(
+                "{name:?} ends with =; write >= or <=, with the = after the sign"
+            )));
+        }
+        let of = match ValueOf::from_name(name, None) {
+            Ok(of) => of,
+            Err(super::metric::ValueOfError::NeedsLens) => return Err(ValueBoundError::NeedsLens),
+            Err(error) => return Err(ValueBoundError::Name(error.to_string())),
+        };
+        // A number too large to hold reads as infinity: refused with the
+        // text as it was written.
+        let number = bound
+            .parse::<f64>()
+            .ok()
+            .filter(|number| number.is_finite())
+            .ok_or_else(|| ValueBoundError::Bound(bound.to_owned()))?;
+        Self::new(of, relation, number)
+    }
+
+    /// The value compared.
+    #[must_use]
+    pub fn of(&self) -> &ValueOf {
+        &self.of
+    }
+
+    /// Whether a value of a unit is kept.
+    #[must_use]
+    pub fn holds(&self, value: f64) -> bool {
+        self.relation.holds(value, self.bound)
+    }
+}
+
+impl fmt::Display for ValueBound {
+    /// `value <name>>=<bound>`, the bound as the shortest decimal of the
+    /// number (`10` for `10.0`, `1000` for `1e3`).
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "value {}{}{}",
+            self.of.name(),
+            self.relation.symbol(),
+            self.bound
+        )
+    }
+}
+
 /// A filter on trials. The empty slice selects every trial.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Slice {
@@ -180,6 +361,7 @@ pub struct Slice {
     conditions: Conditions,
     group: Option<(ConditionKey, Group)>,
     judged: Vec<Judged>,
+    values: Vec<ValueBound>,
     since: Option<Timestamp>,
     until: Option<Timestamp>,
     offset: UtcOffset,
@@ -224,6 +406,18 @@ impl Slice {
     pub fn with_judged(mut self, judged: Judged) -> Self {
         if !self.judged.contains(&judged) {
             self.judged.push(judged);
+        }
+        self
+    }
+
+    /// This slice, narrowed to the units whose value is on the asked side of
+    /// a bound. Every comparison given must hold; one given twice is kept
+    /// once. A unit without the value is left out
+    /// ([`Slice::without_value`] counts them).
+    #[must_use]
+    pub fn with_value(mut self, bound: ValueBound) -> Self {
+        if !self.values.contains(&bound) {
+            self.values.push(bound);
         }
         self
     }
@@ -321,7 +515,10 @@ impl Slice {
     /// keys, the group and the period of this slice and of the selection,
     /// both read at this slice's offset, and when its standing judgement of
     /// each lens named by a [`Judged`] of either says what it asks (read from
-    /// the judgements of the records); then the unit's trials the selection
+    /// the judgements of the records), and when its value is on the asked
+    /// side of each [`ValueBound`] (the value a metric of that name reads
+    /// over these trials; a unit with none is left out); then the unit's
+    /// trials the selection
     /// selects, and a unit with none left out. The one place a slice selects
     /// trials, and the one place the latest trial of a unit is decided.
     #[must_use]
@@ -352,6 +549,12 @@ impl Slice {
                     .get(unit)
                     .is_some_and(|judgement| judged.holds(judgement))
             });
+        }
+        // The value of a unit is read over the trials this slice selects,
+        // before the selection of a metric narrows them, as the judgement is.
+        for bound in self.values.iter().chain(&selection.values) {
+            let values = values_by_unit(records, &units, bound.of());
+            units.retain(|unit, _| values.get(*unit).is_some_and(|value| bound.holds(*value)));
         }
         units.retain(|_, unit| {
             unit.trials
@@ -384,6 +587,33 @@ impl Slice {
             .collect()
     }
 
+    /// For each comparison of a value of this slice, in the order given,
+    /// how many units have no such value among those the slice selects
+    /// without its comparisons; a comparison every unit has a value for is
+    /// left out. Those units are not in the slice, and a result carries the
+    /// counts to say so: a unit with no value is neither above nor below a
+    /// bound.
+    #[must_use]
+    pub fn without_value(&self, records: &Records) -> Vec<(ValueBound, u64)> {
+        if self.values.is_empty() {
+            return Vec::new();
+        }
+        let mut without = self.clone();
+        without.values.clear();
+        let units = without.units(records, &Slice::whole());
+        self.values
+            .iter()
+            .filter_map(|bound| {
+                let values = values_by_unit(records, &units, bound.of());
+                let missing = units
+                    .keys()
+                    .filter(|unit| !values.contains_key(**unit))
+                    .count() as u64;
+                (missing > 0).then(|| (bound.clone(), missing))
+            })
+            .collect()
+    }
+
     /// How many units of this slice have each value of a key at their
     /// latest trial, and how many do not record it: the counts the groups
     /// of a breakdown by the key are ordered by.
@@ -408,14 +638,15 @@ impl Slice {
             || self.group.as_ref().is_some_and(|(fixed, _)| fixed == key)
     }
 
-    /// Whether this is the whole: no cell, condition, group, judgement or
-    /// period. The offset alone selects nothing.
+    /// Whether this is the whole: no cell, condition, group, judgement,
+    /// comparison of a value or period. The offset alone selects nothing.
     #[must_use]
     pub fn is_whole(&self) -> bool {
         self.cell.is_none()
             && self.conditions.is_empty()
             && self.group.is_none()
             && self.judged.is_empty()
+            && self.values.is_empty()
             && self.since.is_none()
             && self.until.is_none()
     }
@@ -423,7 +654,7 @@ impl Slice {
 
 impl fmt::Display for Slice {
     /// `whole`, or `cell=…, key=value, <group heading>, judged lens=bad,
-    /// reason lens=…, since=…, until=…`; an offset other than UTC is added
+    /// reason lens=…, value name>=n, since=…, until=…`; an offset other than UTC is added
     /// as `utc offset=+hh:mm`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut parts = Vec::new();
@@ -438,6 +669,9 @@ impl fmt::Display for Slice {
         }
         for judged in &self.judged {
             parts.push(judged.to_string());
+        }
+        for bound in &self.values {
+            parts.push(bound.to_string());
         }
         if let Some(since) = self.since {
             parts.push(format!("since={since}"));
@@ -760,5 +994,120 @@ mod tests {
         let (sliced, counts) = metric.factor_units(&records, &slice).unwrap();
         assert_eq!(counts.counted, 3);
         assert!(sliced.iter().all(|unit| unit.verdict == Verdict::Bad));
+    }
+
+    /// u1: two trials of cost 1 each (a cost of 2). u2: one trial of cost 1.
+    /// u3: one trial whose cost is absent. u4: one trial of cost 5, with the
+    /// value `lines` of 12.
+    fn costed_records() -> Records {
+        use crate::domain::fact::{AbsentReason, Amount, Measure, ValueName};
+        let mut absent = trial("t4", "u3", "c", 4);
+        absent.cost = Measure::Absent(AbsentReason::new("not reported").unwrap());
+        let mut dear = trial("t5", "u4", "c", 5);
+        dear.cost = Measure::Present(Amount::new(5.0).unwrap());
+        dear.values.insert(
+            ValueName::new("lines").unwrap(),
+            Measure::Present(Amount::new(12.0).unwrap()),
+        );
+        records(vec![
+            trial("t1", "u1", "c", 1),
+            trial("t2", "u1", "c", 2),
+            trial("t3", "u2", "c", 3),
+            absent,
+            dear,
+        ])
+    }
+
+    fn bound(text: &str) -> ValueBound {
+        ValueBound::read(text).unwrap()
+    }
+
+    fn kept(records: &Records, bounds: &[&str]) -> Vec<String> {
+        let slice = bounds
+            .iter()
+            .fold(Slice::whole(), |slice, text| slice.with_value(bound(text)));
+        unit_ids(&slice.units(records, &Slice::whole()))
+    }
+
+    #[test]
+    fn a_slice_selects_the_units_whose_value_is_on_the_asked_side_of_a_bound() {
+        let records = costed_records();
+        // The value of a unit is the sum over its trials: u1 costs 2.
+        assert_eq!(kept(&records, &["cost>=2"]), ["u1", "u4"]);
+        assert_eq!(kept(&records, &["cost>2"]), ["u4"]);
+        assert_eq!(kept(&records, &["cost<=2"]), ["u1", "u2"]);
+        assert_eq!(kept(&records, &["cost<2"]), ["u2"]);
+        // Every comparison must hold; one given twice is kept once.
+        assert_eq!(kept(&records, &["cost>=2", "cost<5"]), ["u1"]);
+        let twice = Slice::whole()
+            .with_value(bound("cost>=2"))
+            .with_value(bound("cost>=2"));
+        assert_eq!(twice.to_string(), "value cost>=2");
+        // A count is a number for every unit.
+        assert_eq!(kept(&records, &["@trials>=2"]), ["u1"]);
+        // A named value only u4 carries.
+        assert_eq!(kept(&records, &["lines>=10"]), ["u4"]);
+        assert!(kept(&records, &["lines<10"]).is_empty());
+        // A slice with a comparison is not the whole, and says so.
+        let slice = Slice::whole().with_value(bound("duration < 0.5"));
+        assert!(!slice.is_whole());
+        assert_eq!(slice.to_string(), "value duration<0.5");
+    }
+
+    #[test]
+    fn the_units_with_no_value_to_compare_are_left_out_and_counted() {
+        let records = costed_records();
+        // u3 has no cost: it is neither above nor below a bound.
+        for text in ["cost>=0", "cost<100"] {
+            assert_eq!(kept(&records, &[text]), ["u1", "u2", "u4"], "{text}");
+            let slice = Slice::whole().with_value(bound(text));
+            assert_eq!(slice.without_value(&records), [(bound(text), 1)]);
+        }
+        // Three units carry no `lines`; every unit has a count of trials.
+        let slice = Slice::whole()
+            .with_value(bound("lines>=1"))
+            .with_value(bound("@trials>=1"));
+        assert_eq!(slice.without_value(&records), [(bound("lines>=1"), 3)]);
+        // The count is over the units of the rest of the slice.
+        let cell = Slice::whole()
+            .with_cell(Cell::new("other").unwrap())
+            .with_value(bound("cost>=0"));
+        assert!(cell.without_value(&records).is_empty());
+        assert!(Slice::whole().without_value(&records).is_empty());
+    }
+
+    #[test]
+    fn a_comparison_of_a_value_is_read_from_its_text_or_refused_with_why() {
+        let read = ValueBound::read;
+        assert_eq!(read("cost>=10").unwrap().to_string(), "value cost>=10");
+        assert_eq!(read("cost >= 10").unwrap(), read("cost>=10").unwrap());
+        assert_eq!(read("lines<0.5").unwrap().to_string(), "value lines<0.5");
+        assert_eq!(read("@trials>1").unwrap().to_string(), "value @trials>1");
+        assert!(read("cost>=10").unwrap().holds(10.0));
+        assert!(!read("cost>10").unwrap().holds(10.0));
+        assert!(read("cost<=10").unwrap().holds(10.0));
+        assert!(!read("cost<10").unwrap().holds(10.0));
+        assert_eq!(read("cost=10"), Err(ValueBoundError::NoRelation));
+        assert_eq!(read("cost"), Err(ValueBoundError::NoRelation));
+        assert_eq!(
+            read("cost>=many"),
+            Err(ValueBoundError::Bound("many".to_owned()))
+        );
+        assert_eq!(read("cost>="), Err(ValueBoundError::Bound(String::new())));
+        // A number that is not finite is no bound, and is named as written.
+        assert!(matches!(read("cost<inf"), Err(ValueBoundError::Bound(_))));
+        assert!(matches!(read("cost<NaN"), Err(ValueBoundError::Bound(_))));
+        assert_eq!(
+            read("cost<1e400"),
+            Err(ValueBoundError::Bound("1e400".to_owned()))
+        );
+        // The = of >= and <= comes after the sign.
+        assert!(matches!(read("cost=>10"), Err(ValueBoundError::Name(_))));
+        assert!(matches!(read("cost=<10"), Err(ValueBoundError::Name(_))));
+        // The bound prints as the shortest decimal of the number.
+        assert_eq!(read("cost>=10.0").unwrap().to_string(), "value cost>=10");
+        assert_eq!(read("cost>=1e3").unwrap().to_string(), "value cost>=1000");
+        assert!(matches!(read(">=3"), Err(ValueBoundError::Name(_))));
+        assert_eq!(read("@judgements>=1"), Err(ValueBoundError::NeedsLens));
     }
 }
