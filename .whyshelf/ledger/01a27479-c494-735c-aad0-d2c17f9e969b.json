@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "b8b6cb4ec3c8ee56fbdaa204ff8c19d27a6f7a55",
+      "hash": "sha256:833da0bab8a3fc6b0feac850d7048de200d3a5696e112491c754f2b5052e9ea3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "bcfc9f6805a11afa57ea258cbe560696d459b2a1",
+      "hash": "sha256:f53713ac8327a4871c8a7c77ea533036dc6da9f37e2cd18edee55624ea264536",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/metric.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "f2e29af940ed129163515c2a3691e5489aeb9385",
+      "hash": "sha256:d5d8a11a8fa17d7e1179fe419be740edaddbd76720da321c142ceeecf40f01a4",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "14c70ea1251839db97de7cc9f59970664aa9b80f",
+      "hash": "sha256:850e7e639a28c67898d6d51c8f4443f1869432c72e13ccc2be23e416384a634f",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797250466748,
+  "expires": null,
+  "frame": [
+    {
+      "address": "0b832f6e8db86566f06b702f55c71bd147bc362b",
+      "hash": "sha256:4b8bf2b2ceb3389ab51fde1592cfa0d9536031e95b5f883df1f382b0e49664cc",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "25"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a273e9-9fa5-7549-8da1-4b7dd0e5018d"
+    }
+  ],
+  "id": "01a27479-c494-735c-aad0-d2c17f9e969b",
+  "kind": "decision",
+  "reason": "The tests these documents name moved, word for word, to `tests.rs` of `infra/view/` and `app/usecase/`; the path each names was brought in line, and the tests pass on that tree.",
+  "revision": "caa5fabba8b9b6cbc881521cce156902447aeddc",
+  "seen": "sha256:7231944bcc16c89101674e39260b00c462be3a90061e356a66e9a764587c7589",
+  "seen_address": "0efcc3ca7fc50c9794c495fc39e7dc421d5911d8",
+  "subject": "01a273e9-9fa5-7549-8da1-4b7e693f9659",
+  "v": 1,
+  "verb": "approve"
+}

@@ -1,0 +1,83 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "b8b6cb4ec3c8ee56fbdaa204ff8c19d27a6f7a55",
+      "hash": "sha256:833da0bab8a3fc6b0feac850d7048de200d3a5696e112491c754f2b5052e9ea3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "cb44472b2d94d8ae22da8bfb44c3e4b8c1bbdba3",
+      "hash": "sha256:4fb9eb712d3808d50f6cca9da793345412376dbc059ea07d44ecd65a1efaffe2",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/event.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "cf6bf5485ad38be95bc6bf75f871ff95cb7c92b0",
+      "hash": "sha256:e417d65eb39cd5f31eb0d375a6b8a17de6af8df2000525bbc935ec174025d8fd",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/slice.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "0bedc8adfb209c67fd89a4c5963ec6e2127c242e",
+      "hash": "sha256:6cf4c1e7ae8a5bc92bd1d6d37a40caa33f2c2ba54875b4f6df1ead637a472ad4",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/events.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "606b403955dca7d76383ca5c887da2ea76c3ec41",
+      "hash": "sha256:44c8fd6e1164474c0f41d121ce0cb7cc98becac1408a64d84643ea1fbef40c5e",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/time.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "14c70ea1251839db97de7cc9f59970664aa9b80f",
+      "hash": "sha256:850e7e639a28c67898d6d51c8f4443f1869432c72e13ccc2be23e416384a634f",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797250466748,
+  "expires": null,
+  "frame": [
+    {
+      "address": "4121f9299621e4d8078455812ee614165c500f19",
+      "hash": "sha256:0264e19686a050fc2cbe8ab49a5e362f500d69751a00ece26730c82c75cc0164",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "20"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26f10-f757-7176-b714-cc15ba91c6d0"
+    }
+  ],
+  "id": "01a27479-c46e-718b-b53a-4a6442adcba9",
+  "kind": "decision",
+  "reason": "The tests these documents name moved, word for word, to `tests.rs` of `infra/view/` and `app/usecase/`; the path each names was brought in line, and the tests pass on that tree.",
+  "revision": "caa5fabba8b9b6cbc881521cce156902447aeddc",
+  "seen": "sha256:de9b2269399ca72be169273f722f8e3aea705df380064f01729aaffec5db6bb1",
+  "seen_address": "f63b3d16c55681c00a7ceb7a917ebd4925958aca",
+  "subject": "01a26f10-f757-7176-b714-cc1607b312d0",
+  "v": 1,
+  "verb": "approve"
+}
