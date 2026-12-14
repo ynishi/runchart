@@ -1,0 +1,10 @@
+---
+id: "01a27421-3522-73c6-a3c5-6088463731ab"
+key: "DEC-27"
+rejected: ["Splitting by form (one file for the text of every command, one for the JSON): a change to a command touches its text and its JSON together, and they would lie in two files", "A file of its own for the shared DTO types of the JSON, apart from the shared text: what the commands share is small, and one file for it is found sooner than two", "Moving the tests beside the command they test: most tests of the views and the use cases build one input and read several commands from it, so the fixtures would have to be shared across files anyway", "Private items made visible to the whole crate: a sibling file needs them, the rest of the crate does not, and `pub(super)` says so", "Rewriting the code while moving it: a move that changes no item can be checked by the tests as they are, and a rewrite could not"]
+serves: ["REQ-25"]
+title: "`infra/view/` and `app/usecase/` hold one file a command; the module root keeps the docs and the imports and gives every name out again"
+---
+`infra/view/`: `shared` (the header, the notice of unread lines, the counts, a value of a metric, the envelope of the JSON), `report`, `chart`, `compare`, `finding` (a finding as `analyse` and `agree` print it), `analyse`, `agree`, and `tests`. `app/usecase/`: `input` (the errors, the input loaded through the ports, the costs joined to the trials, the definitions), `report`, `chart`, `compare`, `analyse`, `agree`, and `tests`. Each command file of the views holds the text and the JSON of that command.
+
+`mod.rs` of each keeps the module doc and the imports, declares the files, and gives their names out again (`pub use <file>::*`), so every public path is as it was; a file starts with `use super::*`. An item that was private to the old file is `pub(super)`, and so are the fields of its structs, so the sibling files can use it and nothing outside the module can. No item is changed otherwise. The tests are `tests.rs` of each directory, word for word.

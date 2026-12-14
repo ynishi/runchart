@@ -303,6 +303,10 @@ and this project adheres to
 
 ### Changed
 
+- `infra::view` and `app::usecase` are each a directory with one file a
+  command (`report`, `chart`, `compare`, `analyse`, `agree`), one for what
+  the commands share, and one for the tests. No item, output or public path
+  changed: the module root gives every name out as before.
 - A value of a metric below 0.1 is printed with three significant figures
   (`0.00400`, `0.000400`) where it had three decimals (`0.004`, `0.000`):
   the median, the largest, the sum, the mean and the 90th percentile of

@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797250466602,
+  "expires": null,
+  "frame": [
+    {
+      "address": "ee8eb2c15e7c96bea4805bd74ec993bd11882a0b",
+      "hash": "sha256:7eb0359d7df32347ae3969a8b130dfd0005682948b8eb00c466e935883f2f103",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "25"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a27421-3522-73c6-a3c5-6087cdbe0970"
+    }
+  ],
+  "id": "01a27479-c399-776b-b4b4-e0737fb01c92",
+  "kind": "decision",
+  "reason": "Read against the tree of refactor/split-view-usecase: the documents state the split of the views and the use cases into one file a command as it is made, with no item changed, and `just check` passes on that tree with the tests as they were.",
+  "revision": "caa5fabba8b9b6cbc881521cce156902447aeddc",
+  "seen": "sha256:0232fe56c389fcebaec5275f4bfba084bf594eca14b8e650cfdcd71552b97e5e",
+  "seen_address": "ca77e09a04567ed44cd618132144b2812bfd4043",
+  "subject": "01a27421-3522-73c6-a3c5-6088463731ab",
+  "v": 1,
+  "verb": "approve"
+}

@@ -1,0 +1,179 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "771ae16be084d256f232d314efc005bb30347b7a",
+      "hash": "sha256:2a7d236d3649b01b9056ba19f93d9a0ac33732ccbeab76db59696bd0c165ce1a",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/agree.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "cb6229b378cb1491c2632e474270e79998752d23",
+      "hash": "sha256:b4db82fd6386f0ed60472c6348c9e5622c1f62827f0c96d4e57d7b020f7b5362",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/analyse.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "957d27e331f34d296a9818209909222d9d7656f3",
+      "hash": "sha256:58652c036adaf97e7f8ce31ed114add92335e4109e62323f76817ce5122d9579",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/chart.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "8d29a5d9e2d4f8cde3223956d03f65dfb5eb4262",
+      "hash": "sha256:c50316bd188946313ad3d03fd66510d698db1ddf8a3f91bfec794208600a0164",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/compare.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "ab087f7a1396988108d8a684bc2c4ec4cde6740e",
+      "hash": "sha256:383fddb183b788d953ade6a541017e535a5019c0d92368ad6bf14d589c0ad75b",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/input.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "649a2eb0d32505593d7460b3d4d842fd8bf91103",
+      "hash": "sha256:40240d46f92f8e1d73add0f9ec21e0e742b9b17b8556a1469b2b0074844ccbbc",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/mod.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "5bc992312f341d5afcb501b1abdd896342a92dc9",
+      "hash": "sha256:959120ca0bd6417aecfc4720cfd58ba54f643a5ca9d998036ec3124e70e0216b",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/report.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b8b6cb4ec3c8ee56fbdaa204ff8c19d27a6f7a55",
+      "hash": "sha256:833da0bab8a3fc6b0feac850d7048de200d3a5696e112491c754f2b5052e9ea3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "acc0231ebc3853cff95fd1ca5603243b3f5a9b37",
+      "hash": "sha256:3737b75d27991dcdfeabc7464eb72036f93ff260c74f5a29c912744a2828b3a9",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/agree.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "5c36c96f3b83f3e0cdef9ec0731985c53c51fe6f",
+      "hash": "sha256:dad700f41ce66a75f23c007fd61b328fce8af22e2b84d06c01386012aac42f34",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/analyse.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "9d3e12f7c583f7b249976a583c1642b2ca566592",
+      "hash": "sha256:c8bcb63420b843989532188ead06ab2d48b036f7af916c692ce770be1c3b9abb",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/chart.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "725aa401c2ee67da221f2b759ab81a37458ffe1b",
+      "hash": "sha256:d4966cb0a924cf6b7b72d864333e4030493000df8631758b95f6ae3d2c9812d1",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/compare.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "d25f6b87555d1374b15e634cffd55220c63c6111",
+      "hash": "sha256:17112be517e3b26478fa9c226f24e39681bdab21a3edef1c0cfef01013cc8999",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/finding.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "3f09f99cde00abca63c7916678da80d2e43e3b37",
+      "hash": "sha256:f258c1b4a974fae5dc23a040b6ab454ddeacb80f8d93e06c5203971a1066f83b",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/mod.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b0860cd172f032cbc324c847c80c3ba1d14f3702",
+      "hash": "sha256:b943712944686a3fc5422e60948e4127da26eefed045ae32a8ac0bbd2f6cc0b9",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/report.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b26cc2c61c484e2a6c5f87a7665f9bcb85c03cc0",
+      "hash": "sha256:d8e0c138e4d8d8b855b384f093e8a6783c31b6061609339cd2a1c63c6dddad6f",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/shared.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "f2e29af940ed129163515c2a3691e5489aeb9385",
+      "hash": "sha256:d5d8a11a8fa17d7e1179fe419be740edaddbd76720da321c142ceeecf40f01a4",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "14c70ea1251839db97de7cc9f59970664aa9b80f",
+      "hash": "sha256:850e7e639a28c67898d6d51c8f4443f1869432c72e13ccc2be23e416384a634f",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797250466602,
+  "expires": null,
+  "frame": [
+    {
+      "address": "ca77e09a04567ed44cd618132144b2812bfd4043",
+      "hash": "sha256:0232fe56c389fcebaec5275f4bfba084bf594eca14b8e650cfdcd71552b97e5e",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "27"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27421-3522-73c6-a3c5-6088463731ab"
+    }
+  ],
+  "id": "01a27479-c3a1-7147-8c7c-1a050b1b4e11",
+  "kind": "decision",
+  "reason": "Read against the tree of refactor/split-view-usecase: the documents state the split of the views and the use cases into one file a command as it is made, with no item changed, and `just check` passes on that tree with the tests as they were.",
+  "revision": "caa5fabba8b9b6cbc881521cce156902447aeddc",
+  "seen": "sha256:6a92d755c98b38b252162af96c8b3849bc06099bbe3fd1387c13d67b9b1a3c73",
+  "seen_address": "2ff6ad06f5bd6ebd022a4562e14281b8fee00cbe",
+  "subject": "01a27421-3522-73c6-a3c5-60890a4b7f1d",
+  "v": 1,
+  "verb": "approve"
+}
