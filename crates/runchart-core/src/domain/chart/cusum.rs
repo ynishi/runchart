@@ -164,6 +164,7 @@ impl CusumSpec {
             | ChartError::TooFewForLaney { .. }
             | ChartError::NoScale
             | ChartError::MinUnits
+            | ChartError::NotAPeriod { .. }
             | ChartError::WrongKind => params.invalid("p0", error.to_string()),
         })
     }

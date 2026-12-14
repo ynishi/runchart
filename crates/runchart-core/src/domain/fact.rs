@@ -15,7 +15,7 @@
 //!   be paired by it.
 //! - A condition is read by its key through [`Trial::condition`]: a recorded
 //!   condition, or a key derived from the trial's time (`@day`, `@week`,
-//!   `@month`, see [`super::period`]).
+//!   `@month`, `@hour`, `@weekday`, see [`super::period`]).
 //!
 //! Two ways put [`Records`] together, and they differ only on a trial id
 //! seen twice:
@@ -354,7 +354,7 @@ pub struct Trial {
 
 impl Trial {
     /// The value of a condition key for this trial: a recorded condition, or
-    /// for a derived key (`@day`, `@week`, `@month`) the period of the
+    /// for a derived key (one of [`DerivedKey::ALL`]) its value for the
     /// trial's time read at the offset. `None` when the trial does not
     /// record the key, or the key starts with the mark and is none of the
     /// derived keys. Every lookup of a condition by its key goes through
@@ -630,13 +630,17 @@ pub(crate) mod tests {
         let unknown = ConditionKey::new("@year").unwrap();
         assert_eq!(one.condition(&unknown, UtcOffset::UTC), None);
         assert!(month.is_derived() && !model.is_derived());
+        // The one recorded condition, and every derived key.
         let all = one.conditions_with_derived(tokyo);
-        assert_eq!(all.len(), 4);
-        assert_eq!(
-            all.get(&ConditionKey::new("@day").unwrap())
-                .map(String::as_str),
-            Some("2026-12-01")
-        );
+        assert_eq!(all.len(), 1 + DerivedKey::ALL.len());
+        let derived = |key: &str| {
+            all.get(&ConditionKey::new(key).unwrap())
+                .map(String::as_str)
+        };
+        assert_eq!(derived("@day"), Some("2026-12-01"));
+        // 2026-11-30T20:00Z is 05:00 on Tuesday the 1st at +09:00.
+        assert_eq!(derived("@hour"), Some("05"));
+        assert_eq!(derived("@weekday"), Some("Tuesday"));
     }
 
     #[test]

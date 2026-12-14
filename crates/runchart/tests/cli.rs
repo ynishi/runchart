@@ -1073,6 +1073,145 @@ fn two_months() -> String {
     text
 }
 
+/// Eight units, all judged good: three on a Monday (two at 09h, one at
+/// 23h), one on a Wednesday at 09h, four on a Sunday at 14h (UTC).
+fn a_week_of_work() -> String {
+    let mut text = String::new();
+    for (unit, at) in [
+        "2026-12-14T09:10:00Z",
+        "2026-12-14T09:50:00Z",
+        "2026-12-14T23:30:00Z",
+        "2026-12-16T09:00:00Z",
+        "2026-12-20T14:00:00Z",
+        "2026-12-20T14:30:00Z",
+        "2026-12-20T14:40:00Z",
+        "2026-12-20T14:50:00Z",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        writeln!(
+            text,
+            r#"{{"v":1,"kind":"trial","id":"t{unit}","unit":"u{unit}","cell":"implement","at":"{at}"}}"#
+        )
+        .unwrap();
+        writeln!(
+            text,
+            r#"{{"v":1,"kind":"judgement","lens":"review","unit":"u{unit}","verdict":"good","at":"{at}"}}"#
+        )
+        .unwrap();
+    }
+    text
+}
+
+/// Whether the texts are found in this order, each after the one before.
+fn in_order(text: &str, wanted: &[&str]) -> bool {
+    let mut from = 0;
+    wanted.iter().all(|part| match text[from..].find(part) {
+        Some(at) => {
+            from += at + part.len();
+            true
+        }
+        None => false,
+    })
+}
+
+#[test]
+fn the_hour_and_the_weekday_are_keys_shown_in_clock_and_week_order() {
+    let dir = workdir("hour-weekday");
+    let file = write(&dir, "records.jsonl", &a_week_of_work());
+
+    // By count the order would be Sunday (4), Monday (3), Wednesday (1).
+    let output = runchart(&["report", "--by", "@weekday"], &[&file]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(
+        in_order(
+            &text,
+            &[
+                "review v1, @weekday = Monday: 3/3",
+                "review v1, @weekday = Wednesday: 1/1",
+                "review v1, @weekday = Sunday: 4/4",
+            ]
+        ),
+        "{text}"
+    );
+    // By count the order would be 14 (4), 09 (3), 23 (1).
+    let text = stdout(&runchart(&["report", "--by", "@hour"], &[&file]));
+    assert!(
+        in_order(
+            &text,
+            &[
+                "review v1, @hour = 09: 3/3",
+                "review v1, @hour = 14: 4/4",
+                "review v1, @hour = 23: 1/1",
+            ]
+        ),
+        "{text}"
+    );
+    // At +09:00 the Monday evening is Tuesday morning, at 08h.
+    let shifted = stdout(&runchart(
+        &["report", "--by", "@weekday", "--utc-offset", "+09:00"],
+        &[&file],
+    ));
+    assert!(
+        in_order(
+            &shifted,
+            &[
+                "@weekday = Monday: 2/2",
+                "@weekday = Tuesday: 1/1",
+                "@weekday = Wednesday: 1/1",
+                "@weekday = Sunday: 4/4",
+            ]
+        ),
+        "{shifted}"
+    );
+    // The keys select as the other derived keys do.
+    let monday = stdout(&runchart(
+        &["report", "--where", "@weekday=Monday"],
+        &[&file],
+    ));
+    assert!(monday.contains("review v1: 3/3  "), "{monday}");
+    let morning = stdout(&runchart(&["report", "--where", "@hour=09"], &[&file]));
+    assert!(morning.contains("review v1: 3/3  "), "{morning}");
+    // A method takes them as a factor, in the same order.
+    let by_factor = stdout(&runchart(
+        &[
+            "analyse",
+            "--method",
+            "by-factor",
+            "--metric",
+            "review",
+            "--param",
+            r#"keys=["@weekday"]"#,
+        ],
+        &[&file],
+    ));
+    assert!(
+        in_order(
+            &by_factor,
+            &[
+                "@weekday = Monday:",
+                "@weekday = Wednesday:",
+                "@weekday = Sunday:"
+            ]
+        ),
+        "{by_factor}"
+    );
+
+    // An hour or a weekday recurs: it is no period to chart a rate over.
+    let chart = runchart(
+        &["chart", "--metric", "review", "--param", "period=@hour"],
+        &[&file],
+    );
+    assert_ne!(chart.status.code(), Some(0), "{}", stdout(&chart));
+    assert!(
+        stderr(&chart).contains("\"@day\", \"@week\" or \"@month\""),
+        "{}",
+        stderr(&chart)
+    );
+}
+
 #[test]
 fn compare_by_month_compares_two_periods_as_two_groups() {
     let dir = workdir("compare-month");
@@ -1108,7 +1247,7 @@ fn compare_by_month_compares_two_periods_as_two_groups() {
     let unknown = runchart(&["report", "--by", "@year"], &[&file]);
     assert_eq!(unknown.status.code(), Some(1));
     assert!(
-        stderr(&unknown).contains("@day, @week and @month"),
+        stderr(&unknown).contains("@day, @week, @month, @hour and @weekday"),
         "{}",
         stderr(&unknown)
     );

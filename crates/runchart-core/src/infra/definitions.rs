@@ -146,8 +146,9 @@
 //! a moment.
 //!
 //! An experiment whose condition is a key derived from the time (`@day`,
-//! `@week`, `@month`) is refused by [`Definitions::new`]: its groups came one
-//! after the other and were not assigned.
+//! `@week`, `@month`, `@hour`, `@weekday`) is refused by
+//! [`Definitions::new`]: its groups came one after the other, or differ by
+//! the time a unit was worked at, and were not assigned.
 //!
 //! Invariants:
 //!

@@ -24,8 +24,10 @@
 //! The rows of a key are ordered and folded by
 //! [`grouping`], as every breakdown by a
 //! condition is. A key derived from the time of a trial (`@day`, `@week`,
-//! `@month`) is read when it is named in `keys`; the default keys are those
-//! the units record.
+//! `@month`, `@hour`, `@weekday`) is read when it is named in `keys`; the
+//! default keys are those the units record. The values of `@hour` and
+//! `@weekday` are shown in clock and week order
+//! ([`GroupOrder`]), not by their count.
 //!
 //! Invariants:
 //!
@@ -51,7 +53,7 @@
 //! |---|---|
 //! | `by-factor` | `keys`: a list of condition keys (default: every key a unit has); `split`: a list of value names, each split at its median; `min_units` (a whole number of at least 1, default 1: nothing folded): the values of a key with fewer units are folded into one part |
 //! | `value-by-factor` | `keys` and `min_units`, as for `by-factor` |
-//! | `by-reason` | `latest`: only the latest N units (default: every unit); `keys`: a list of condition keys, a derived key (`@day`, `@week`, `@month`) allowed, each broken down under every reason (default: none); `min_units` (only with `keys`), as for `by-factor`, over the units of one reason |
+//! | `by-reason` | `latest`: only the latest N units (default: every unit); `keys`: a list of condition keys, any derived key allowed, each broken down under every reason (default: none); `min_units` (only with `keys`), as for `by-factor`, over the units of one reason |
 //!
 //! # Labels
 //!
@@ -94,7 +96,7 @@ use super::{
 };
 use crate::domain::estimate::{RateEstimate, ValueSummary, median};
 use crate::domain::fact::{ConditionKey, Conditions, Verdict};
-use crate::domain::group::{Group, grouping};
+use crate::domain::group::{Group, GroupOrder, grouping};
 use crate::domain::period::DerivedKey;
 
 /// The rate for each value of each condition.
@@ -276,7 +278,8 @@ impl ByFactor {
             .map(|(value, tally)| (value.clone(), tally.total))
             .collect();
         // The order and the folding are those of every breakdown.
-        let parts = grouping(&counts, not_recorded.total, self.min_units)
+        let order = GroupOrder::of(key);
+        let parts = grouping(&counts, not_recorded.total, self.min_units, order)
             .into_iter()
             .map(|group| {
                 let tally = match &group {
@@ -397,7 +400,8 @@ impl ValueByFactor {
             .collect();
         let mut medians = Vec::new();
         let mut folded = false;
-        for group in grouping(&counts, not_recorded.len() as u64, self.min_units) {
+        let order = GroupOrder::of(key);
+        for group in grouping(&counts, not_recorded.len() as u64, self.min_units, order) {
             let values: Vec<f64> = match &group {
                 Group::Value(condition) => by_value.get(condition).cloned().unwrap_or_default(),
                 Group::NotRecorded => not_recorded.clone(),
@@ -506,7 +510,7 @@ fn reason_key_parts(
             None => not_recorded += 1,
         }
     }
-    grouping(&counts, not_recorded, min_units)
+    grouping(&counts, not_recorded, min_units, GroupOrder::of(key))
         .into_iter()
         .map(|group| {
             let count = match &group {

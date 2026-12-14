@@ -630,9 +630,11 @@ pub enum DefinitionsError {
         /// The metric named.
         metric: MetricId,
     },
-    /// An experiment splits its groups by a key derived from the time
-    /// (`@day`, `@week`, `@month`): such groups came one after the other and
-    /// were not assigned. Compare them as groups split after the fact
+    /// An experiment splits its groups by a key derived from the time. The
+    /// groups of a period (`@day`, `@week`, `@month`) came one after the
+    /// other; those of an hour or a weekday (`@hour`, `@weekday`) differ by
+    /// the time a unit was worked at. In neither case was a unit assigned
+    /// to its group. Compare them as groups split after the fact
     /// (`compare --by @week`), or give the experiment a recorded condition.
     PeriodCondition {
         /// The experiment.
@@ -684,10 +686,19 @@ impl fmt::Display for DefinitionsError {
                 f,
                 "{named_by} reads the metric {metric} as a value, and it is a rate: name a value metric"
             ),
-            Self::PeriodCondition { experiment, key } => write!(
-                f,
-                "the experiment {experiment} splits its groups by {key}, a period of time: groups that came one after the other were not assigned, and everything else that changed between the periods is in the difference; compare them as groups split after the fact (compare --by {key}), or give the experiment a recorded condition"
-            ),
+            Self::PeriodCondition { experiment, key } => {
+                // A period follows another; an hour or a weekday recurs. In
+                // neither case was a unit assigned to its group.
+                let why = if DerivedKey::of(key).is_some_and(DerivedKey::is_period) {
+                    "a period of time: groups that came one after the other were not assigned, and everything else that changed between the periods is in the difference"
+                } else {
+                    "a key derived from the time: the time a unit was worked at was not assigned, and everything else that differs between those times is in the difference"
+                };
+                write!(
+                    f,
+                    "the experiment {experiment} splits its groups by {key}, {why}; compare them as groups split after the fact (compare --by {key}), or give the experiment a recorded condition"
+                )
+            }
         }
     }
 }

@@ -8,8 +8,9 @@
 //!
 //! ```text
 //! fact         trials (with named values) and judgements (with the reason
-//!   │          of a bad verdict): what happened; period: the day, week and
-//!   │          month of a trial's time, read as conditions (`@day` ...)
+//!   │          of a bad verdict): what happened; period: the day, week,
+//!   │          month, hour and weekday of a trial's time, read as
+//!   │          conditions (`@day` ...)
 //!   ▼ a definition is applied            (slice: the whole, or a part;
 //!   │                                     group: the groups of one key)
 //! metric       a series: one point for each unit of work, with its counts;

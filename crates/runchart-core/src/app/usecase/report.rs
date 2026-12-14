@@ -83,7 +83,7 @@ pub fn report_by(
         return Err(UseCaseError::SplitInSlice(key.clone()));
     }
     let (counts, not_recorded) = slice.count_by(&input.records, key);
-    let groups = grouping(&counts, not_recorded, min_units);
+    let groups = grouping(&counts, not_recorded, min_units, GroupOrder::of(key));
     let mut rows = Vec::new();
     for metric in definitions.metrics() {
         for group in &groups {

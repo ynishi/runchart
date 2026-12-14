@@ -430,7 +430,7 @@ pub struct FactorUnit {
     /// The reason of a bad verdict, when the judgement gives one.
     pub reason: Option<Reason>,
     /// The conditions of the unit's latest trial, with the keys derived
-    /// from its time (`@day`, `@week`, `@month`).
+    /// from its time (`@day`, `@week`, `@month`, `@hour`, `@weekday`).
     pub conditions: Conditions,
     /// The measured values of the unit: the sum over its trials of each
     /// named value, with `cost` and `duration` under those names. A value

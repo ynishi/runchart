@@ -120,8 +120,8 @@ struct Common {
     #[arg(long, value_name = "CELL")]
     cell: Option<String>,
     /// Only trials with this condition; may be given several times. A key
-    /// derived from the time (@day, @week, @month) is read at the unit's
-    /// latest trial.
+    /// derived from the time (@day, @week, @month, @hour, @weekday) is read
+    /// at the unit's latest trial.
     #[arg(long = "where", value_name = "KEY=VALUE")]
     conditions: Vec<String>,
     /// Only units whose standing judgement of the lens (always the latest of

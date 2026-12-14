@@ -41,9 +41,11 @@
 //! - **Slice**: the whole, or the part of it with a given cell, conditions
 //!   and period of time.
 //! - **Derived key**: `@day` (`YYYY-MM-DD`), `@week` (the ISO week,
-//!   `YYYY-Www`) and `@month` (`YYYY-MM`), read from the time of a unit's
-//!   latest trial at an offset from UTC (`--utc-offset`, UTC by default),
-//!   and used wherever a condition key is ([`domain::period`]).
+//!   `YYYY-Www`) and `@month` (`YYYY-MM`), which are periods, and `@hour`
+//!   (the hour of the day, `00` to `23`) and `@weekday` (`Monday` to
+//!   `Sunday`), which recur. Each is read from the time of a unit's latest
+//!   trial at an offset from UTC (`--utc-offset`, UTC by default), and used
+//!   wherever a condition key is ([`domain::period`]).
 //! - **Baseline** and **standing**: the line a rate is read against, and
 //!   where the rate's interval lies: at or above, below, or cannot tell.
 //! - **Chart**: whether a series is in control or shows a signal, against
@@ -107,7 +109,7 @@
 //! |---|---|
 //! | trials, judgements, absent values | [`domain::fact`] |
 //! | the whole and its parts | [`domain::slice`] |
-//! | the day, week and month of a trial, offsets from UTC | [`domain::period`] |
+//! | the day, week and month of a trial, its hour and weekday, offsets from UTC | [`domain::period`] |
 //! | the groups of a condition, their order and folding | [`domain::group`] |
 //! | metric definitions and series | [`domain::metric`] |
 //! | the interval of a rate, the standing against a baseline | [`domain::estimate`] |
@@ -170,8 +172,8 @@
 //!   --prices <FILE>        with this price table; both or neither, not with --costs
 //!   --cell <CELL>          only trials of this cell
 //!   --where <KEY=VALUE>    only trials with this condition (repeatable); a
-//!                          derived key (@day, @week, @month) is read at the
-//!                          unit's latest trial
+//!                          derived key (@day, @week, @month, @hour,
+//!                          @weekday) is read at the unit's latest trial
 //!   --judged <LENS=good|bad>
 //!                          only units whose standing judgement of the lens
 //!                          (always the latest) has this verdict (repeatable)
@@ -191,11 +193,15 @@
 //!
 //! A unit is in a period whole: its time is that of its latest trial in the
 //! slice, so it is in exactly one day, week and month, and `--since` and
-//! `--until` keep or leave out all its trials. The keys `@day`, `@week` and
-//! `@month` are derived from that time and can be used wherever a condition
-//! key is: `--where`, `--by` of `report`, `compare` and `analyse`, the `keys`
-//! of `by-factor`, `value-by-factor` and `by-reason`, the `period` of a p
-//! chart. They are not the condition of an experiment: groups that are
+//! `--until` keep or leave out all its trials. The keys `@day`, `@week`,
+//! `@month`, `@hour` and `@weekday` are derived from that time and can be
+//! used wherever a condition key is: `--where`, `--by` of `report`,
+//! `compare` and `analyse`, the `keys` of `by-factor`, `value-by-factor` and
+//! `by-reason`. The `period` of a p chart takes one of the first three, the
+//! periods; the hour and the weekday recur and are no period to chart over.
+//! A breakdown shows the hours and the weekdays in clock and week order,
+//! whatever their counts, and the values of every other key by their count.
+//! They are not the condition of an experiment: groups that are
 //! periods came one after the other and were not assigned, so the
 //! definitions are refused with the reason; compare two periods with
 //! `compare --by @month`, as groups split after the fact. A

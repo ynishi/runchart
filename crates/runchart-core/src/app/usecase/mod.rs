@@ -123,7 +123,7 @@ use crate::domain::fact::{
     AbsentReason, Amount, ConditionKey, DuplicateTrial, Lens, Measure, Records, RejectedTrial,
     RunKey, SeenAgain, Timestamp, Trial, TrialId, Verdict,
 };
-use crate::domain::group::{Group, grouping};
+use crate::domain::group::{Group, GroupOrder, grouping};
 use crate::domain::metric::{
     Counts, Measurement, Metric, MetricId, NeverJudged, Series, SeriesKey, judged_by_both,
     never_judged_by_either,

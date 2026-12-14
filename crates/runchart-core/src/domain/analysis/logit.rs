@@ -64,7 +64,8 @@
 //!   has this text, 0 otherwise.
 //!
 //! The key of a condition may be one derived from the time (`@day`, `@week`,
-//! `@month`); any other key starting with `@` is refused.
+//! `@month`, `@hour`, `@weekday`); any other key starting with `@` is
+//! refused.
 //!
 //! Figures: `units`, `units fitted`, `units left out missing a variable`,
 //! `good` (out of the units fitted), `variables left out with one value`,
@@ -200,7 +201,10 @@ fn variable(mut table: Params) -> Result<Variable, ParamError> {
         (None, Some(condition)) => {
             let refused = table.invalid(
                 "condition",
-                "a condition key (of those derived from the time: @day, @week or @month)",
+                format!(
+                    "a condition key (of those derived from the time: {})",
+                    DerivedKey::listed(&DerivedKey::ALL, "or")
+                ),
             );
             let condition = ConditionKey::new(condition)
                 .ok()
@@ -1114,8 +1118,8 @@ mod tests {
         assert!(build_method(NAME, given(vec![both])).is_err());
         let neither = table(&[("name", text("x"))]);
         assert!(build_method(NAME, given(vec![neither])).is_err());
-        // A derived key is one of @day, @week and @month; a misspelt one is
-        // refused.
+        // A derived key is one of those `DerivedKey` names; a misspelt one
+        // is refused.
         let week = |key: &str| {
             table(&[
                 ("name", text("w")),
