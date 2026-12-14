@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797219645228,
+  "expires": null,
+  "frame": [
+    {
+      "address": "cacfe1dd575e48909cf6aa4cfa71d2043fcbe959",
+      "hash": "sha256:3b140e07b74652b416bb316230b037c04405396649aa89629568dea12adbd637",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "20"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a2705c-37a8-7e1c-99a0-089e83a4662e"
+    }
+  ],
+  "id": "01a272a3-77a5-72a6-a36b-8d218289f0a0",
+  "kind": "decision",
+  "reason": "The findings were rewritten to state what the tool did and why it is a fault, and the figures that came with no conditions were taken out; what each finding asks for is unchanged, and the documents that follow them still hold.",
+  "revision": "c58585761c02843de88f06012a18124ff37ba9aa",
+  "seen": "sha256:177374bf0d07cdb88a41abb54eb6926e511190983ec616d5f48df31ca4338bf7",
+  "seen_address": "c5527a94dc89758175d6f3a98102582e5f090843",
+  "subject": "01a2705c-37ab-72d7-9e3f-a9e2c1b9f142",
+  "v": 1,
+  "verb": "approve"
+}

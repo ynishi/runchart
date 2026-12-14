@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797219645228,
+  "expires": null,
+  "frame": [],
+  "id": "01a272a3-777b-738c-9bcf-486b7a468e47",
+  "kind": "decision",
+  "reason": "The findings were rewritten to state what the tool did and why it is a fault, and the figures that came with no conditions were taken out; what each finding asks for is unchanged, and the documents that follow them still hold.",
+  "revision": "c58585761c02843de88f06012a18124ff37ba9aa",
+  "seen": "sha256:d69266ae6371b54e1c055c4f5486a2df5dc9ddbb4216b07b40ff122bda6dcbe4",
+  "seen_address": "edf823f26a2b4eeeb60a2c1641a6f07fda9066c0",
+  "subject": "01a26d7f-3dca-7668-810f-5263bdfe4190",
+  "v": 1,
+  "verb": "approve"
+}
