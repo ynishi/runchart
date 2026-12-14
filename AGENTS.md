@@ -16,6 +16,9 @@
   command usage and known limits are in the crate and module docs. Code
   documentation outranks stale issue text.
   [CONTRIBUTING.md](CONTRIBUTING.md#documentation) says what goes where.
+- What to write down from a run of the tool on real records, in a finding, an
+  issue, a pull request, a commit message or the changelog:
+  [CONTRIBUTING.md](CONTRIBUTING.md#results-of-running-the-tool).
 - Never work on `main`; one branch per issue, cut from `origin/main` after a
   fetch. `just worktree-new <type> <slug>` from the main checkout does that and
   runs `just branch-check`.
