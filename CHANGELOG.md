@@ -570,3 +570,13 @@ and this project adheres to
   is now the unit, and each stop is a trial of it with an id of its own
   (the agent's id, `@`, the time to the microsecond); a judgement of
   `review` names that trial.
+- A variable of `logit` given as a condition with `equals` left out every
+  unit that does not record the condition, where the doc said such a
+  variable is 1 for the text and 0 otherwise: a variable meant as "of this
+  kind or not" lost the units it was to be compared with. Such a unit now
+  counts as 0, as the doc said, and a note of the finding says how many of
+  the units fitted do not record the condition. `absent = "left out"` in
+  the variable leaves them out as before, counted with the units missing a
+  variable, for records where a unit without the condition is one whose
+  kind is not known. The figures of a `logit` with such a variable change
+  on records where some units do not record its condition.

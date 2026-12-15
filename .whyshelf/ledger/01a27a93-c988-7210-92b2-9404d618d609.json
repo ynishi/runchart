@@ -1,0 +1,43 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "b5d79ba4b95d43c379f05f4d9258204f7621fbbe",
+      "hash": "sha256:bed3039a3aaacd3112cf6fc43c44e72f1ffc8f8b13f3886b5f286976cc315b21",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/logit.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797352835269,
+  "expires": null,
+  "frame": [
+    {
+      "address": "7772088f8932b60f2ed9f98b5ba29474fd592e7b",
+      "hash": "sha256:15933fbbe0b3e9236f36c8d1e02274e15cacc585dbe1110b9759274ba6263913",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "36"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27a84-2d13-7338-8985-5896b5d64ef6"
+    }
+  ],
+  "id": "01a27a93-c988-7210-92b2-9404d618d609",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/logit-equals-absent: the documents state what an `equals` variable of `logit` is for a unit that does not record its condition, the key `absent` and the note as they are implemented, and `just check` passes on that tree.",
+  "revision": "4a32af48f72c91d2ebd8670950ed7ac27f9e50a7",
+  "seen": "sha256:369b1ccc775a891a3c52dd86dc59dd299af32ef028710c6aba4a62471003585e",
+  "seen_address": "3dd8680b21e410e6c4f1d555371963aa41827b13",
+  "subject": "01a27a84-2d13-7338-8985-5897496f483b",
+  "v": 1,
+  "verb": "approve"
+}
