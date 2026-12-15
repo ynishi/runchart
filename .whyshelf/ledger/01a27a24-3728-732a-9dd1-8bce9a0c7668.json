@@ -1,0 +1,51 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "02e2b2930025c2c3c88fddfd899f23e4c0563688",
+      "hash": "sha256:cedbab04edc97c33be95a1b15216416db550dcc573aaf7258924141c98ecaac4",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/slice.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "c7326187a915fcdf8eb88e68c40afc9476f9ef92",
+      "hash": "sha256:602bb55a9fcaf0a341c37f070de7d2181f4882121f966898c37754865996c838",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797345522957,
+  "expires": null,
+  "frame": [
+    {
+      "address": "00c8c7cd712828d2c647c0208cbb8b4493c5d6c7",
+      "hash": "sha256:10cb4e6797c0cd13716a40df061e1ab89f0af10faad815d8bce5e7a563682c04",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "29"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a2750a-bf50-70fd-b892-3d02abc458b4"
+    }
+  ],
+  "id": "01a27a24-3728-732a-9dd1-8bce9a0c7668",
+  "kind": "decision",
+  "reason": "The files these documents name changed for fix/unread-kinds, and DEC-24 gained one sentence that points to DEC-34; the tests they describe pass on that tree (the notice of one trial left out for its id reads the new wording).",
+  "revision": "f59f997941dd83d27edae5e08b2e79f90fda4520",
+  "seen": "sha256:b67bb47eca7c8841a9a79e2cca4bb567102319b644b8c66d7c52faf84e369bde",
+  "seen_address": "c1dc81f482699a52440b90cc3de2099345a4481b",
+  "subject": "01a2750a-bf50-70fd-b892-3d032726289c",
+  "v": 1,
+  "verb": "approve"
+}

@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "b46c6dba6ed6be669465015d1da63b3d2e935b36",
+      "hash": "sha256:ea58ee7930a84b71bb5dc9ceda47d9c84925d8bc9c417ed7e2b759bb811839ea",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "8f3b9ad9c0c990bcbdc873a76f46d673f1b3ce49",
+      "hash": "sha256:c01e6a3f157afbb3a01c5bb38479961e378defcd5d081e552f341e508e0dc988",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/metric.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "85a752286fe0bc45936cb937eff0f910cc1ff2e0",
+      "hash": "sha256:a44ce7208e8375a4c8fbf8b5d4c300ce17f033c607ef669ec7ecf1b8e8bb9f46",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "c7326187a915fcdf8eb88e68c40afc9476f9ef92",
+      "hash": "sha256:602bb55a9fcaf0a341c37f070de7d2181f4882121f966898c37754865996c838",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797345522957,
+  "expires": null,
+  "frame": [
+    {
+      "address": "0b832f6e8db86566f06b702f55c71bd147bc362b",
+      "hash": "sha256:4b8bf2b2ceb3389ab51fde1592cfa0d9536031e95b5f883df1f382b0e49664cc",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "25"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a273e9-9fa5-7549-8da1-4b7dd0e5018d"
+    }
+  ],
+  "id": "01a27a24-36ef-7312-ab0b-b411ee50f9a9",
+  "kind": "decision",
+  "reason": "The files these documents name changed for fix/unread-kinds, and DEC-24 gained one sentence that points to DEC-34; the tests they describe pass on that tree (the notice of one trial left out for its id reads the new wording).",
+  "revision": "f59f997941dd83d27edae5e08b2e79f90fda4520",
+  "seen": "sha256:7231944bcc16c89101674e39260b00c462be3a90061e356a66e9a764587c7589",
+  "seen_address": "0efcc3ca7fc50c9794c495fc39e7dc421d5911d8",
+  "subject": "01a273e9-9fa5-7549-8da1-4b7e693f9659",
+  "v": 1,
+  "verb": "approve"
+}

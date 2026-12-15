@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797345522957,
+  "expires": null,
+  "frame": [
+    {
+      "address": "c3d01bda3aa56743c64d83d79707b9c5ebbc4d13",
+      "hash": "sha256:cfa39d3e8fc74ee0770d6440fbb9c5b4a53d7425cb638677e0a8b9a0d9f69368",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "22"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a2705c-37aa-7d64-9332-868c0756ad9b"
+    }
+  ],
+  "id": "01a27a24-36ac-766e-a4ae-7bd88f93b734",
+  "kind": "decision",
+  "reason": "The files these documents name changed for fix/unread-kinds, and DEC-24 gained one sentence that points to DEC-34; the tests they describe pass on that tree (the notice of one trial left out for its id reads the new wording).",
+  "revision": "f59f997941dd83d27edae5e08b2e79f90fda4520",
+  "seen": "sha256:4fea38b48778f13af0a035b9dfea26dc49479a1fb62ba70cc1fbc6fc30e4da0f",
+  "seen_address": "0bd6cc5c401060d548a3da7a6186e5bd9af71b67",
+  "subject": "01a2705c-37ad-79cf-a981-8e95cb6f3a23",
+  "v": 1,
+  "verb": "approve"
+}
