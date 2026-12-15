@@ -580,3 +580,13 @@ and this project adheres to
   variable, for records where a unit without the condition is one whose
   kind is not known. The figures of a `logit` with such a variable change
   on records where some units do not record its condition.
+- A breakdown by `@day`, `@week` or `@month` (`report --by`, `by-factor`,
+  `value-by-factor`, `by-reason` with `keys`) showed its rows most units
+  first, so the dates were out of order and the figure could not be
+  followed from one period to the next. The rows of every key derived from
+  the time are now in the order of time: the periods from the earliest, as
+  the hours and the weekdays already were in theirs. A recorded condition
+  keeps its order, most units first, and so do `min_units` and the row of
+  the units without the key. `DerivedKey::turn` now gives a period its
+  place too and returns `Option<i64>`, and `GroupOrder::of` gives `InTurn`
+  for all five derived keys.
