@@ -1,0 +1,59 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "b46c6dba6ed6be669465015d1da63b3d2e935b36",
+      "hash": "sha256:ea58ee7930a84b71bb5dc9ceda47d9c84925d8bc9c417ed7e2b759bb811839ea",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "85a752286fe0bc45936cb937eff0f910cc1ff2e0",
+      "hash": "sha256:a44ce7208e8375a4c8fbf8b5d4c300ce17f033c607ef669ec7ecf1b8e8bb9f46",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "264d547923961737a274fffb925fe110adb6999f",
+      "hash": "sha256:ad68ce9ec4d1650df5ead08402c1bb68ad313ddb480105bf62eb09529d072a35",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797360211041,
+  "expires": null,
+  "frame": [
+    {
+      "address": "b07deb51d0e5203e695dbc400dcb859fdd26b8e1",
+      "hash": "sha256:06bf008f2ff7b18afc0e6b3de658d3df9f95dc962f414776ddcd5798fb0ce0d4",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "34"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27a1e-12cd-7662-a347-a96e8ccccb63"
+    }
+  ],
+  "id": "01a27b04-56e6-7061-95b8-1ea9afa497be",
+  "kind": "decision",
+  "reason": "The files of the order of a breakdown changed for fix/period-rows-order (`period.rs`, `group.rs`, the docs of `breakdown.rs`, `report.rs` and `lib.rs`, one more test in `tests/cli.rs`), and DEC-12, DEC-28, REQ-26 and V-26 gained pointers to the new documents (V-26 also the new name of one test); the tests the verifications describe pass on that tree.",
+  "revision": "e825fc1a1c058e214301450cc06b067bc5331361",
+  "seen": "sha256:5ca44431884cd5de717484a33fe159429155b258fb373c5f336d6e0f1681d073",
+  "seen_address": "1e6a6041e3df8260d1e3164cb0650251ef5fff2d",
+  "subject": "01a27a1e-12cd-7662-a347-a96f9c416cfc",
+  "v": 1,
+  "verb": "approve"
+}

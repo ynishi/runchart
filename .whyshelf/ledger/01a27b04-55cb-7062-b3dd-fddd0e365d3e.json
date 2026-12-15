@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "774d48e7ddee36fdb4829bceb2ad55bb07d8ffe5",
+      "hash": "sha256:fdabd47ece7da59b386dcaddf54d5f5e49a4943125d0a1a0e904279779de9900",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/decision.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "46a47d5e4b999f9eee41cff673de3c70ab8f7d43",
+      "hash": "sha256:c7cde5523b22d13431bcefdcf5c1324b053d96393b1fbcfc263758a0d5052386",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/compare.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "85a752286fe0bc45936cb937eff0f910cc1ff2e0",
+      "hash": "sha256:a44ce7208e8375a4c8fbf8b5d4c300ce17f033c607ef669ec7ecf1b8e8bb9f46",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "264d547923961737a274fffb925fe110adb6999f",
+      "hash": "sha256:ad68ce9ec4d1650df5ead08402c1bb68ad313ddb480105bf62eb09529d072a35",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797360211041,
+  "expires": null,
+  "frame": [
+    {
+      "address": "fa033e825f79057a694274dcb11a35717b963be0",
+      "hash": "sha256:d2d0949b37e066a20e6a07ec4d98bdbc028cf951d00b93e7c6afd10827461e9c",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "15"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26f10-f757-7176-b714-cc07f82ce6be"
+    }
+  ],
+  "id": "01a27b04-55cb-7062-b3dd-fddd0e365d3e",
+  "kind": "decision",
+  "reason": "The files of the order of a breakdown changed for fix/period-rows-order (`period.rs`, `group.rs`, the docs of `breakdown.rs`, `report.rs` and `lib.rs`, one more test in `tests/cli.rs`), and DEC-12, DEC-28, REQ-26 and V-26 gained pointers to the new documents (V-26 also the new name of one test); the tests the verifications describe pass on that tree.",
+  "revision": "e825fc1a1c058e214301450cc06b067bc5331361",
+  "seen": "sha256:2f4f582ccee95fba2ece4e6ec28465ca1407eab6fcba2d51d583437bd010751b",
+  "seen_address": "4e10466b98a0dd0e91c84340722a52e048d87d7d",
+  "subject": "01a26f10-f757-7176-b714-cc089653ed36",
+  "v": 1,
+  "verb": "approve"
+}

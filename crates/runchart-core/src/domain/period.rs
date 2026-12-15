@@ -19,8 +19,9 @@
 //! each other in time ([`DerivedKey::is_period`]). The last two recur: the
 //! same hour comes every day, the same weekday every week. A chart over
 //! periods takes a period; a breakdown takes any of the five, and shows the
-//! hours and the weekdays in their own order ([`DerivedKey::turn`]), not by
-//! their count.
+//! values of each in the order of time ([`DerivedKey::turn`]), not by their
+//! count: the periods from the earliest, the hours from `00`, the weekdays
+//! from Monday.
 //!
 //! ```text
 //! Timestamp ──(+ offset in minutes)──► local day count ──► day / ISO week / month / weekday
@@ -238,21 +239,44 @@ impl DerivedKey {
         Self::from_name(name).filter(|key| key.is_period())
     }
 
-    /// The place of a value of a key that recurs in its own order: the hour
-    /// (`00` first) and the day of the week (`Monday` first). `None` for a
-    /// period, whose values a breakdown shows by their count, and for a
-    /// text that is no value of the key.
+    /// The place of a value of the key among its values, in the order of
+    /// time: an earlier period before a later one, the hour from `00`, the
+    /// day of the week from `Monday`. Two values of one key compare by it;
+    /// the number itself means nothing more. `None` for a text that is no
+    /// value of the key as [`DerivedKey::value`] writes it.
     #[must_use]
-    pub fn turn(self, value: &str) -> Option<usize> {
+    pub fn turn(self, value: &str) -> Option<i64> {
         match self {
-            Self::Day | Self::Week | Self::Month => None,
+            Self::Day => {
+                let (rest, day) = value.rsplit_once('-')?;
+                let (year, month) = rest.rsplit_once('-')?;
+                let (year, month, day) = (year_of(year)?, digits(month, 2)?, digits(day, 2)?);
+                ((1..=12).contains(&month) && (1..=days_in(year, month)).contains(&day))
+                    .then(|| days_from_civil(year, month, day))
+            }
+            Self::Week => {
+                let (year, week) = value.rsplit_once("-W")?;
+                let (year, week) = (year_of(year)?, digits(week, 2)?);
+                // No year has more than 53 weeks, so a later week of any
+                // year has the larger number.
+                (1..=53)
+                    .contains(&week)
+                    .then(|| year.saturating_mul(100).saturating_add(week))
+            }
+            Self::Month => {
+                let (year, month) = value.rsplit_once('-')?;
+                let (year, month) = (year_of(year)?, digits(month, 2)?);
+                (1..=12)
+                    .contains(&month)
+                    .then(|| year.saturating_mul(12).saturating_add(month))
+            }
             // Two digits, as `value` writes the hour: `9` and `+9` are no
             // value of the key.
-            Self::Hour => Some(value)
-                .filter(|text| text.len() == 2 && text.bytes().all(|byte| byte.is_ascii_digit()))
-                .and_then(|text| text.parse::<usize>().ok())
-                .filter(|hour| *hour < 24),
-            Self::Weekday => WEEKDAYS.iter().position(|day| *day == value),
+            Self::Hour => digits(value, 2).filter(|hour| *hour < 24),
+            Self::Weekday => WEEKDAYS
+                .iter()
+                .position(|day| *day == value)
+                .and_then(|place| i64::try_from(place).ok()),
         }
     }
 
@@ -360,6 +384,29 @@ impl TimeRange {
     pub fn overlaps(self, other: Self) -> bool {
         self.first <= other.last && other.first <= self.last
     }
+}
+
+/// The number a text of exactly `count` digits writes; `None` for any other
+/// text (a sign, a space, fewer or more digits).
+fn digits(text: &str, count: usize) -> Option<i64> {
+    (text.len() == count && text.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| text.parse().ok())
+        .flatten()
+}
+
+/// The year a text writes as [`DerivedKey::value`] does: four characters
+/// or more, digits with `-` before them for a year before 0 (`2026`,
+/// `-001`). No more than nine digits: a moment holds no later year, and the
+/// calendar functions are not asked for one.
+fn year_of(text: &str) -> Option<i64> {
+    let (sign, number) = match text.strip_prefix('-') {
+        Some(number) => (-1, number),
+        None => (1, text),
+    };
+    (text.len() >= 4 && number.len() <= 9 && number.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| number.parse::<i64>().ok())
+        .flatten()
+        .map(|year| sign * year)
 }
 
 /// The day of the week of a day count, Monday 1 to Sunday 7 (ISO 8601).
@@ -631,7 +678,95 @@ mod tests {
     }
 
     #[test]
-    fn the_hours_and_the_weekdays_have_a_turn_and_a_period_has_none() {
+    fn a_period_has_its_turn_in_the_order_of_the_dates() {
+        let (day, week, month) = (DerivedKey::Day, DerivedKey::Week, DerivedKey::Month);
+        // Later is larger, across a month, a year and the turn of an era.
+        for (key, values) in [
+            (
+                day,
+                vec![
+                    "-001-12-31",
+                    "0000-01-01",
+                    "1999-12-31",
+                    "2026-01-31",
+                    "2026-02-01",
+                    "2026-12-13",
+                    "10000-01-01",
+                ],
+            ),
+            (
+                week,
+                vec![
+                    "-001-W52", "0000-W01", "2025-W52", "2026-W01", "2026-W53", "2027-W01",
+                ],
+            ),
+            (
+                month,
+                vec![
+                    "-001-12", "0000-01", "2025-12", "2026-01", "2026-12", "10000-01",
+                ],
+            ),
+        ] {
+            let turns: Vec<Option<i64>> = values.iter().map(|value| key.turn(value)).collect();
+            assert!(turns.iter().all(Option::is_some), "{values:?} {turns:?}");
+            assert!(turns.windows(2).all(|pair| pair[0] < pair[1]), "{turns:?}");
+        }
+        // The turn of a day is its day count.
+        assert_eq!(day.turn("1970-01-01"), Some(0));
+        assert_eq!(day.turn("2024-02-29"), Some(days_from_civil(2024, 2, 29)));
+        // A text that is no value of the key has none.
+        for odd in [
+            "2026-02-30",
+            "2025-02-29",
+            "2026-13-01",
+            "2026-1-01",
+            "26-01-01",
+            "2026-12",
+            "",
+        ] {
+            assert_eq!(day.turn(odd), None, "{odd}");
+        }
+        for odd in [
+            "2026-W00", "2026-W54", "2026-W1", "2026-12", "2026W01", "W01",
+        ] {
+            assert_eq!(week.turn(odd), None, "{odd}");
+        }
+        for odd in [
+            "2026-00",
+            "2026-13",
+            "2026-1",
+            "2026-12-13",
+            "+2026-01",
+            "2026",
+        ] {
+            assert_eq!(month.turn(odd), None, "{odd}");
+        }
+        // Every value the keys give has a turn, and a later moment never an
+        // earlier one.
+        let moments = [
+            at(-1, 12, 31, 23, 59),
+            at(0, 1, 1, 0, 0),
+            at(1969, 12, 31, 23, 59),
+            at(2024, 12, 29, 12, 0),
+            at(2024, 12, 30, 12, 0),
+            at(2026, 1, 1, 0, 0),
+            at(2026, 12, 13, 9, 30),
+        ];
+        for key in [day, week, month] {
+            let turns: Vec<Option<i64>> = moments
+                .iter()
+                .map(|moment| key.turn(&key.value(*moment, UtcOffset::UTC)))
+                .collect();
+            assert!(turns.iter().all(Option::is_some), "{key:?} {turns:?}");
+            assert!(
+                turns.windows(2).all(|pair| pair[0] <= pair[1]),
+                "{key:?} {turns:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_hours_and_the_weekdays_have_a_turn_in_their_own_order() {
         assert_eq!(DerivedKey::Hour.turn("00"), Some(0));
         assert_eq!(DerivedKey::Hour.turn("23"), Some(23));
         assert_eq!(DerivedKey::Hour.turn("24"), None);
@@ -642,11 +777,10 @@ mod tests {
         assert_eq!(DerivedKey::Weekday.turn("Monday"), Some(0));
         assert_eq!(DerivedKey::Weekday.turn("Sunday"), Some(6));
         assert_eq!(DerivedKey::Weekday.turn("monday"), None);
-        assert_eq!(DerivedKey::Day.turn("2026-12-13"), None);
         // Every value the key gives has a turn.
         for hour in 0..24 {
             let value = DerivedKey::Hour.value(at(2026, 12, 13, hour, 0), UtcOffset::UTC);
-            assert_eq!(DerivedKey::Hour.turn(&value), usize::try_from(hour).ok());
+            assert_eq!(DerivedKey::Hour.turn(&value), Some(hour));
         }
     }
 

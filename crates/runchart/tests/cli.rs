@@ -1190,6 +1190,79 @@ fn a_week_of_work() -> String {
     text
 }
 
+#[test]
+fn the_days_are_rows_in_the_order_of_the_date() {
+    // Three days, the middle one with the most units and the first with
+    // the fewest: by count the order would be 02, 03, 01.
+    let mut text = String::new();
+    for (unit, day) in [1, 2, 2, 2, 3, 3].into_iter().enumerate() {
+        let at = format!("2026-12-{day:02}T10:{unit:02}:00Z");
+        writeln!(
+            text,
+            r#"{{"v":1,"kind":"trial","id":"t{unit}","unit":"u{unit}","cell":"implement","at":"{at}","conditions":{{"model":"m{day}"}}}}"#
+        )
+        .unwrap();
+        writeln!(
+            text,
+            r#"{{"v":1,"kind":"judgement","lens":"review","unit":"u{unit}","verdict":"good","at":"{at}"}}"#
+        )
+        .unwrap();
+    }
+    let dir = workdir("days-in-order");
+    let file = write(&dir, "records.jsonl", &text);
+
+    let output = runchart(&["report", "--by", "@day"], &[&file]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let by_day = stdout(&output);
+    assert!(
+        in_order(
+            &by_day,
+            &[
+                "review v1, @day = 2026-12-01: 1/1",
+                "review v1, @day = 2026-12-02: 3/3",
+                "review v1, @day = 2026-12-03: 2/2",
+            ]
+        ),
+        "{by_day}"
+    );
+    let by_factor = stdout(&runchart(
+        &[
+            "analyse",
+            "--method",
+            "by-factor",
+            "--metric",
+            "review",
+            "--param",
+            r#"keys=["@day"]"#,
+        ],
+        &[&file],
+    ));
+    assert!(
+        in_order(
+            &by_factor,
+            &[
+                "@day = 2026-12-01:",
+                "@day = 2026-12-02:",
+                "@day = 2026-12-03:",
+            ]
+        ),
+        "{by_factor}"
+    );
+    // A recorded condition keeps its order: most units first.
+    let by_model = stdout(&runchart(&["report", "--by", "model"], &[&file]));
+    assert!(
+        in_order(
+            &by_model,
+            &[
+                "review v1, model = m2: 3/3",
+                "review v1, model = m3: 2/2",
+                "review v1, model = m1: 1/1",
+            ]
+        ),
+        "{by_model}"
+    );
+}
+
 /// Whether the texts are found in this order, each after the one before.
 fn in_order(text: &str, wanted: &[&str]) -> bool {
     let mut from = 0;

@@ -204,8 +204,10 @@
 //! `compare` and `analyse`, the `keys` of `by-factor`, `value-by-factor` and
 //! `by-reason`. The `period` of a p chart takes one of the first three, the
 //! periods; the hour and the weekday recur and are no period to chart over.
-//! A breakdown shows the hours and the weekdays in clock and week order,
-//! whatever their counts, and the values of every other key by their count.
+//! A breakdown shows the values of all five in the order of time, whatever
+//! their counts (the days, the weeks and the months from the earliest, the
+//! hours by the clock, the weekdays from Monday), and the values of every
+//! other key by their count.
 //! They are not the condition of an experiment: groups that are
 //! periods came one after the other and were not assigned, so the
 //! definitions are refused with the reason; compare two periods with
@@ -246,7 +248,8 @@
 //!   and 90th percentile, and from 10 units the share of the sum carried by
 //!   the largest tenth of the units. With `--by <KEY>` it prints every metric
 //!   for each value of the key, one line a metric and value, the values
-//!   listed by their count of units, then the units without the key, then
+//!   listed by their count of units (those of a key derived from the time
+//!   in the order of time), then the units without the key, then
 //!   with `--min-units <N>` one row folding the values of fewer units; the
 //!   heading says the groups were split after the fact, and for each metric
 //!   the rows add up to the units of the slice. `--compact` (with `--by`)

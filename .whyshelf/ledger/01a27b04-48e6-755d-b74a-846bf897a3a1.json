@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797360207938,
+  "expires": null,
+  "frame": [],
+  "id": "01a27b04-48e6-755d-b74a-846bf897a3a1",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/period-rows-order: the documents state the place in time `DerivedKey::turn` gives a period and the order of the rows of a breakdown by a derived key as they are implemented, and `just check` passes on that tree.",
+  "revision": "e825fc1a1c058e214301450cc06b067bc5331361",
+  "seen": "sha256:15b8c294a543713422eebf019765abfcbade57aa335127fa6edf4119bfbfde95",
+  "seen_address": "20d6db58a065d380a4d5446651a2b0e7d02858a4",
+  "subject": "01a27b00-b1ba-7484-8ff0-c263aef9754a",
+  "v": 1,
+  "verb": "approve"
+}

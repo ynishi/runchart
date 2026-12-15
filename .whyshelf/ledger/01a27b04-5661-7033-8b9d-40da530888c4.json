@@ -1,0 +1,179 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "82d672e250378d775fc9a77e2f05ad12b1653c52",
+      "hash": "sha256:d7f5ad9647020f638640e1d133e4705e19c128263d4d24607dbca13957f0a711",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/agree.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "72ac8339c2610236c710861a9664b67205f0a538",
+      "hash": "sha256:717873f1e14d21037d48fd141684e33048c6eaeef53cc3fae26524b27ab2b9da",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/analyse.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "006e8d66198ab95607bdb09c7e060e2050aff105",
+      "hash": "sha256:73d0ca12702814aad5d37ef21327a511299016c3af04750e05289fc5759978ab",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/chart.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "280e8c24a4e7b1023ce996ad79d5895f88e2e006",
+      "hash": "sha256:f3924f5389f9d7f82e59e0d440c761b443060e6f7a3a6c5a363fb5b699add676",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/compare.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "8f9feb366a788f64cc36a48bde3326c1a003b385",
+      "hash": "sha256:a78080d98bf579e56651c0770c7a1ff98fa58c5d4ccb3cd6a440979c8b01cf0f",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/input.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "86f46f8cc23c14dcc967ead9eb21ad3a9d96ef47",
+      "hash": "sha256:cb1073ef5e53532c0e9e21d6fcd9e478f777dd30e8bb873700aad4f244dfae86",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/mod.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "e13fd7c4875b6083f2ac336545657e2a7cb09804",
+      "hash": "sha256:cfece10b22bb67a74e177a336add1dd5690c37c42f02dfd549543699cb226b39",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/report.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b46c6dba6ed6be669465015d1da63b3d2e935b36",
+      "hash": "sha256:ea58ee7930a84b71bb5dc9ceda47d9c84925d8bc9c417ed7e2b759bb811839ea",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "acc0231ebc3853cff95fd1ca5603243b3f5a9b37",
+      "hash": "sha256:3737b75d27991dcdfeabc7464eb72036f93ff260c74f5a29c912744a2828b3a9",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/agree.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "5c36c96f3b83f3e0cdef9ec0731985c53c51fe6f",
+      "hash": "sha256:dad700f41ce66a75f23c007fd61b328fce8af22e2b84d06c01386012aac42f34",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/analyse.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "9d3e12f7c583f7b249976a583c1642b2ca566592",
+      "hash": "sha256:c8bcb63420b843989532188ead06ab2d48b036f7af916c692ce770be1c3b9abb",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/chart.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "725aa401c2ee67da221f2b759ab81a37458ffe1b",
+      "hash": "sha256:d4966cb0a924cf6b7b72d864333e4030493000df8631758b95f6ae3d2c9812d1",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/compare.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "a54877da5ffba1565cf4bdb8be86099e296c27dd",
+      "hash": "sha256:93e2476e6c057ba6190f2bc673119ad19c56239c61f476ec6cf1096ca834ba27",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/finding.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "530994f28378ae0fc480fc4f11eb8cdb6eac1265",
+      "hash": "sha256:c2cbf5d4ba608e41d56ef475335cda47106dfd3229de60c9561d4e866978e4ba",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/mod.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b0860cd172f032cbc324c847c80c3ba1d14f3702",
+      "hash": "sha256:b943712944686a3fc5422e60948e4127da26eefed045ae32a8ac0bbd2f6cc0b9",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/report.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "4659fa66357533b1286c07f03460189137f06d74",
+      "hash": "sha256:8c84ace92d4c82d4ddc2e9c718e40117af09805a2d297d75c8ce5b4de6c1f80f",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/shared.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "85a752286fe0bc45936cb937eff0f910cc1ff2e0",
+      "hash": "sha256:a44ce7208e8375a4c8fbf8b5d4c300ce17f033c607ef669ec7ecf1b8e8bb9f46",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "264d547923961737a274fffb925fe110adb6999f",
+      "hash": "sha256:ad68ce9ec4d1650df5ead08402c1bb68ad313ddb480105bf62eb09529d072a35",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797360211041,
+  "expires": null,
+  "frame": [
+    {
+      "address": "ca77e09a04567ed44cd618132144b2812bfd4043",
+      "hash": "sha256:0232fe56c389fcebaec5275f4bfba084bf594eca14b8e650cfdcd71552b97e5e",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "27"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27421-3522-73c6-a3c5-6088463731ab"
+    }
+  ],
+  "id": "01a27b04-5661-7033-8b9d-40da530888c4",
+  "kind": "decision",
+  "reason": "The files of the order of a breakdown changed for fix/period-rows-order (`period.rs`, `group.rs`, the docs of `breakdown.rs`, `report.rs` and `lib.rs`, one more test in `tests/cli.rs`), and DEC-12, DEC-28, REQ-26 and V-26 gained pointers to the new documents (V-26 also the new name of one test); the tests the verifications describe pass on that tree.",
+  "revision": "e825fc1a1c058e214301450cc06b067bc5331361",
+  "seen": "sha256:6a92d755c98b38b252162af96c8b3849bc06099bbe3fd1387c13d67b9b1a3c73",
+  "seen_address": "2ff6ad06f5bd6ebd022a4562e14281b8fee00cbe",
+  "subject": "01a27421-3522-73c6-a3c5-60890a4b7f1d",
+  "v": 1,
+  "verb": "approve"
+}
