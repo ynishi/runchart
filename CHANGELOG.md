@@ -604,3 +604,16 @@ and this project adheres to
   finds the offset there instead. `Timestamp::at_offset` is the one place a
   moment is written as text, `infra::time::format` takes the offset, and
   `PeriodError` gained `offset`.
+- A probability too small for its four decimals was printed `0.0000`, as
+  if it were none, and one too near 1 as `1.0000`, as if it were certain:
+  the p value of a `logit` coefficient far from zero read so. A probability
+  that would print `0.0000` is now `< 0.0001`, and one that would print
+  `1.0000` is `> 0.9999`, in every figure that is a probability and in the
+  ends of an interval of one. A number worked out as exactly 0 or 1 is
+  printed as the bound as well, since a tail too small for a number is
+  worked out as 0: a p value that is 1 because nothing differs now reads
+  `> 0.9999`. The words of the conclusion of `decision` name their
+  probability the same way, with four decimals where they had three. Every
+  other probability is printed as before, and the JSON holds the number as
+  it did. `domain::analysis::probability_text` is the one place a
+  probability is written as text.
