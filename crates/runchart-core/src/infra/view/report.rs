@@ -7,13 +7,14 @@ use super::*;
 pub fn report_text(report: &Report) -> String {
     let mut text = header(&report.slice, &report.input);
     text.push_str(&unheld_text(&report.unheld));
+    text.push_str(&units_of_slice_text(report.units));
     if report.rows.is_empty() {
         text.push_str("no metric is defined\n");
     }
     let mut left_out = Vec::new();
     for row in &report.rows {
         if counted_by_none([row.counts]) {
-            left_out.push(&row.key);
+            left_out.push((&row.key, row.counts));
         } else {
             text.push_str(&report_row_text(row));
         }
@@ -96,14 +97,19 @@ pub(super) fn by_counted_by_none(rows: &[ByRow]) -> bool {
     counted_by_none(rows.iter().map(|row| row.measurement.counts))
 }
 
-/// The metrics of `report --by` that [`counted_by_none`] leaves out.
-pub(super) fn by_left_out<'a>(metrics: &[&'a [ByRow]]) -> Vec<&'a SeriesKey> {
+/// The metrics of `report --by` that [`counted_by_none`] leaves out, each
+/// with its counts over every group.
+pub(super) fn by_left_out<'a>(metrics: &[&'a [ByRow]]) -> Vec<(&'a SeriesKey, Counts)> {
     metrics
         .iter()
         .copied()
         .filter(|rows| by_counted_by_none(rows))
-        .filter_map(<[ByRow]>::first)
-        .map(|row| &row.measurement.key)
+        .filter_map(|rows| {
+            let counts = rows
+                .iter()
+                .fold(Counts::default(), |sum, row| sum + row.measurement.counts);
+            Some((&rows.first()?.measurement.key, counts))
+        })
         .collect()
 }
 
@@ -113,8 +119,11 @@ pub(super) fn by_left_out<'a>(metrics: &[&'a [ByRow]]) -> Vec<&'a SeriesKey> {
 pub fn report_by_text(report: &ByReport) -> String {
     let mut text = header(&report.slice, &report.input);
     text.push_str(&unheld_text(&report.unheld));
+    text.push_str(&units_of_slice_text(report.units));
     text.push_str(&by_heading_text(report));
-    if report.rows.is_empty() {
+    // A slice that holds no unit has no group and so no row, whatever
+    // metrics are defined: the line of its units says so.
+    if report.rows.is_empty() && !report.groups.is_empty() {
         text.push_str("no metric is defined\n");
     }
     let metrics = by_metric(report);
@@ -196,8 +205,11 @@ pub(super) fn table_text(table: &[Vec<String>]) -> String {
 pub fn report_by_compact_text(report: &ByReport) -> String {
     let mut text = header(&report.slice, &report.input);
     text.push_str(&unheld_text(&report.unheld));
+    text.push_str(&units_of_slice_text(report.units));
     text.push_str(&by_heading_text(report));
-    if report.rows.is_empty() {
+    // A slice that holds no unit has no group and so no row, whatever
+    // metrics are defined: the line of its units says so.
+    if report.rows.is_empty() && !report.groups.is_empty() {
         text.push_str("no metric is defined\n");
     }
     let metrics = by_metric(report);
@@ -284,6 +296,8 @@ pub(super) struct ByDocumentDto<'a> {
     pub(super) v: u32,
     pub(super) command: &'static str,
     pub(super) slice: String,
+    /// The units the slice holds; added to version 1.
+    pub(super) units: u64,
     pub(super) input: InputDto<'a>,
     pub(super) by: ByDto<'a>,
     pub(super) rows: Vec<ByRowDto<'a>>,
@@ -383,6 +397,7 @@ pub fn report_by_json(report: &ByReport) -> Result<String, serde_json::Error> {
         v: JSON_VERSION,
         command: "report",
         slice: report.slice.to_string(),
+        units: report.units,
         input: input_dto(&report.input),
         by: ByDto {
             condition: key,
@@ -418,5 +433,15 @@ pub fn report_by_json(report: &ByReport) -> Result<String, serde_json::Error> {
 /// `serde_json` could not write the document.
 pub fn report_json(report: &Report) -> Result<String, serde_json::Error> {
     let rows: Vec<ReportRowDto<'_>> = report.rows.iter().map(report_row_dto).collect();
-    document("report", &report.slice, &report.input, rows)
+    let document = DocumentDto {
+        v: JSON_VERSION,
+        command: "report",
+        slice: report.slice.to_string(),
+        units: Some(report.units),
+        input: input_dto(&report.input),
+        rows,
+    };
+    let mut text = serde_json::to_string_pretty(&document)?;
+    text.push('\n');
+    Ok(text)
 }

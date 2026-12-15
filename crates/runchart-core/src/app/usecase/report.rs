@@ -12,6 +12,9 @@ pub struct Report {
     /// The judgement conditions of the slice that no unit of it holds; when
     /// there is one, every row rests on no unit.
     pub unheld: Vec<Judged>,
+    /// How many units the slice holds, whatever the metrics count of them
+    /// ([`Slice::unit_count`]).
+    pub units: u64,
     /// One row a metric, in the order defined.
     pub rows: Vec<Measurement>,
 }
@@ -23,6 +26,7 @@ pub fn report(input: &Input, definitions: &Definitions, slice: &Slice) -> Report
         slice: slice.clone(),
         input: input.account(slice),
         unheld: slice.unheld(&input.records),
+        units: slice.unit_count(&input.records),
         rows: definitions
             .metrics()
             .iter()
@@ -51,6 +55,9 @@ pub struct ByReport {
     /// The judgement conditions of the slice that no unit of it holds; when
     /// there is one, every row rests on no unit.
     pub unheld: Vec<Judged>,
+    /// How many units the slice holds, whatever the metrics count of them
+    /// ([`Slice::unit_count`]): the units of the groups together.
+    pub units: u64,
     /// The key the units are split by.
     pub key: ConditionKey,
     /// The fewest units a value needs to be a group of its own.
@@ -99,6 +106,7 @@ pub fn report_by(
         slice: slice.clone(),
         input: input.account(slice),
         unheld: slice.unheld(&input.records),
+        units: slice.unit_count(&input.records),
         key: key.clone(),
         min_units,
         groups,

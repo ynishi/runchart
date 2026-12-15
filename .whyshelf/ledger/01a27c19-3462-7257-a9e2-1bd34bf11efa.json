@@ -1,0 +1,75 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "ae1f04279b6739c076f92fb4f3d4e93abd12fafb",
+      "hash": "sha256:3589b807370a52923527925c2fd33043636e9052401c116650689f2ffba70c75",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/window.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "f9b37d64f689ee353ccb057f725abb425cee1473",
+      "hash": "sha256:3b1ee65070ef21c2f58631de482ec12dbf21776145853094a09e4425184b7e1f",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/fact.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "9e731fe8cd3a11eaea316f512264f12c7f57077b",
+      "hash": "sha256:b812d3654c263f0b80c35046672a07c1e58cf2a6665ef9bbb17ead96e704bfc7",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/slice.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "d8861619e48750f3b2b22cefe1fd9bbcb9f90d14",
+      "hash": "sha256:61afa9e2c83653e148b1d23a6e5fb7085d9358ea2f2baab945ee8c844c0695a2",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/time.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2b679696def63222ceb0fbe3d9c5e31995ee5f0c",
+      "hash": "sha256:bcb0cf0a7c7a23f4d803aa3de75debc4007241398897e80babc2055436ee7569",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797378355671,
+  "expires": null,
+  "frame": [
+    {
+      "address": "b8cfd5effb5947862124ac299b5b5619e49b33b2",
+      "hash": "sha256:e7d21c31c7f11f6ffc402ffa1339d5d5444a336b306d25e201eed9299b740ddc",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "38"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27b14-9ada-7725-af5c-cfc241914e13"
+    }
+  ],
+  "id": "01a27c19-3462-7257-a9e2-1bd34bf11efa",
+  "kind": "decision",
+  "reason": "The files of `report` changed for fix/report-units-of-slice (`slice.rs` counts the units, the use case holds them, the views print them, the example of `lib.rs` shows them, `tests/cli.rs` and `view/tests.rs` read them), and DEC-24 gained one sentence that points to DEC-40; the tests the verifications describe pass on that tree, three of them reading the closing line with its counts.",
+  "revision": "637a1d8f5f906c0c922cffec0cdf074967c50f49",
+  "seen": "sha256:25f8f9d2577f8911574c5d8ba1613ae1b2bc4f0c9613e7e82a419b9f2d1a7a49",
+  "seen_address": "31fe68d6b2e513f836ae2afcf0aa03f7ffb09f87",
+  "subject": "01a27b14-9ada-7725-af5c-cfc3934cfacf",
+  "v": 1,
+  "verb": "approve"
+}

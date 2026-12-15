@@ -81,9 +81,10 @@
 //! $ runchart report records.jsonl
 //! slice: whole
 //! input: 2 lines read, 0 unread
+//! units of the slice: 1
 //! review v1: 1/1  rate 1.000  95% [0.207, 1.000]  baseline 0.800: cannot tell  (units 1: counted 1, no judgement 0, absent value 0)
 //! cost v1: n 1  median 0.420  max 0.420  sum 0.420  mean 0.420  p90 0.420  (units 1: counted 1, no judgement 0, absent value 0)
-//! metrics left out, no unit of the slice counted: duration v1 (--json gives them)
+//! metrics left out, no unit of the slice counted: duration v1 (units 1: counted 0, no judgement 0, absent value 1) (--json gives them)
 //! ```
 //!
 //! From a program:
@@ -259,7 +260,12 @@
 //!   same figures as the long form, and the counts of units of each metric
 //!   in a closing line. A metric with no counted unit in the slice (with
 //!   `--by`: in any group), such as a cost that is not recorded, is left out
-//!   of the text, and a closing line names it; `--json` keeps its rows.
+//!   of the text, and a closing line names it with its counts, which say
+//!   whether its units lack a judgement or a value; `--json` keeps its
+//!   rows. Before the figures a line states the units the slice holds
+//!   (`units of the slice: <n>`), also when no metric counts one: a slice
+//!   that selects nothing reads `units of the slice: 0 (the slice selects
+//!   no unit)`.
 //! - `chart` prints each defined chart's state on a line of its own; a chart
 //!   in control says that nothing calls for action, and a chart whose
 //!   reference period holds too few points says what to change where the

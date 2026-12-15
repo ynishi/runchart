@@ -1,0 +1,59 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "35bfccb62fc89caba70996ec5de9cfef5b34da87",
+      "hash": "sha256:2ce6fd836aba63799e326f445816c7b3a08e0f1e9a108c1f8215e77ac999dcd9",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/breakdown.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "183267022f5410f5db854a3045c193b45f245f03",
+      "hash": "sha256:203c99aa43a746f357c334cde189a405cb33cde632f5d33c34a03f44ea501ac3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2b679696def63222ceb0fbe3d9c5e31995ee5f0c",
+      "hash": "sha256:bcb0cf0a7c7a23f4d803aa3de75debc4007241398897e80babc2055436ee7569",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797378355671,
+  "expires": null,
+  "frame": [
+    {
+      "address": "af5f088f99984afdc49a4f0ddec68d66dcfc6afa",
+      "hash": "sha256:f7f53c367e9771f7212c1ea74f001ccbc8b7855d3f6f4a7821145fce9b88943e",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "31"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27808-2845-70e9-8f17-297175c334f3"
+    }
+  ],
+  "id": "01a27c19-3416-76d0-8ffd-5316e5735e83",
+  "kind": "decision",
+  "reason": "The files of `report` changed for fix/report-units-of-slice (`slice.rs` counts the units, the use case holds them, the views print them, the example of `lib.rs` shows them, `tests/cli.rs` and `view/tests.rs` read them), and DEC-24 gained one sentence that points to DEC-40; the tests the verifications describe pass on that tree, three of them reading the closing line with its counts.",
+  "revision": "637a1d8f5f906c0c922cffec0cdf074967c50f49",
+  "seen": "sha256:f760c5b1279ce6729dbf150204ff51de8dd6bc34e9d962196f9e39f8e9c06155",
+  "seen_address": "ba50b73dbe9ab2ca9596a45caeec12f215dc5240",
+  "subject": "01a27808-2845-70e9-8f17-2972e76e4bef",
+  "v": 1,
+  "verb": "approve"
+}

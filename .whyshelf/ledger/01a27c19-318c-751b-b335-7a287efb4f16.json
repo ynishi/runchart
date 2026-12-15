@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797378355413,
+  "expires": null,
+  "frame": [],
+  "id": "01a27c19-318c-751b-b335-7a287efb4f16",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/report-units-of-slice: the documents state the line of the units of the slice and the counts of a metric left out as `report` prints them, and `just check` passes on that tree.",
+  "revision": "637a1d8f5f906c0c922cffec0cdf074967c50f49",
+  "seen": "sha256:4dfe4d805fce8634f036c5789baea6622f22beb54ffe29874f875c4b6614d237",
+  "seen_address": "3b086281d5ea7ec00dd09f21f8dbea801b5ffacc",
+  "subject": "01a27c0f-4c70-720c-9344-a7fe53644786",
+  "v": 1,
+  "verb": "approve"
+}

@@ -617,3 +617,16 @@ and this project adheres to
   other probability is printed as before, and the JSON holds the number as
   it did. `domain::analysis::probability_text` is the one place a
   probability is written as text.
+- When no metric counted a unit of the slice, `report` printed the names
+  of the metrics left out and nothing more: a slice whose units carry no
+  judgement and no value printed the same as a slice that holds no trial,
+  so a wrong name after `--cell` or `--where` could not be told from
+  records written without a verdict. `report` and `report --by` now state
+  the units the slice holds before the figures (`units of the slice: 2`;
+  `units of the slice: 0 (the slice selects no unit)` when it holds
+  none), and the closing line gives the counts of each metric left out
+  that reads some units (`review v1 (units 2: counted 0, no judgement 2,
+  absent value 0)`), which say what its units lack. The JSON of the two
+  gains `units` beside `slice`. `report --by` on a slice that holds no
+  unit no longer says `no metric is defined`. `Report` and `ByReport`
+  gained `units`, and `Slice::unit_count` counts them.

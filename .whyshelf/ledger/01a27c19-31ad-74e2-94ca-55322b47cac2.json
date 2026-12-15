@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797378355413,
+  "expires": null,
+  "frame": [
+    {
+      "address": "5fe87482b3dc94b495ffe79ced6985fbbbd68acf",
+      "hash": "sha256:9ca6e5c8c4d3f41904506a93bc80d879fd0f87a9b243fb417a2c6e1291698e6e",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "38"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a27c0f-4c70-720c-9344-a7ff0b9966c9"
+    }
+  ],
+  "id": "01a27c19-31ad-74e2-94ca-55322b47cac2",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/report-units-of-slice: the documents state the line of the units of the slice and the counts of a metric left out as `report` prints them, and `just check` passes on that tree.",
+  "revision": "637a1d8f5f906c0c922cffec0cdf074967c50f49",
+  "seen": "sha256:d15102c23a92ab8f8d783fa6fac4a294bda63aa1222ff93bcd45ec479d53935f",
+  "seen_address": "11e7d15402df779ac7e95303b1f136593fa7f803",
+  "subject": "01a27c0f-4c70-720c-9344-a80039ba6117",
+  "v": 1,
+  "verb": "approve"
+}

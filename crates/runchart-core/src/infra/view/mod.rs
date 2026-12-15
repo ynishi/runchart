@@ -148,7 +148,11 @@
 //!   `time_ranges`;
 //! - a finding whose units leave out units in a way that can change the
 //!   answer has the evidence `not representative: <reason>; no conclusion`
-//!   (JSON `unrepresentative`, with `reason`).
+//!   (JSON `unrepresentative`, with `reason`);
+//! - `report` and `report --by` print `units of the slice: <n>` before the
+//!   figures and their JSON gains `units` beside `slice` (the documents of
+//!   the other commands do not have the key); the closing line of the
+//!   metrics left out gives the counts of a metric that reads some units.
 //!
 //! `compare --around` and `compare --split-at` print a before/after reading
 //! a moment, in the envelope of `compare` with rows of their own form: the
@@ -190,9 +194,23 @@
 //! A metric with no counted unit in the whole slice is left out of the text
 //! of `report` (of `report --by`: no counted unit in any group), and one
 //! closing line names the metrics left out, `metrics left out, no unit of
-//! the slice counted: <metric>, … (--json gives them)`. The JSON keeps
-//! their rows. On files of many lines such a metric (a cost or a duration
-//! that is not recorded) printed a full line for every group, every time.
+//! the slice counted: <metric>, … (--json gives them)`. A metric that reads
+//! some units of the slice has its counts after its name (`duration v1
+//! (units 40: counted 0, no judgement 0, absent value 40)`), which say
+//! whether its units lack a judgement or a value; a metric that reads none
+//! has its name alone. The JSON keeps their rows. On files of many lines
+//! such a metric (a cost or a duration that is not recorded) printed a full
+//! line for every group, every time.
+//!
+//! `report` and `report --by` state the units the slice holds before the
+//! figures, `units of the slice: <n>`, whatever the metrics count of them;
+//! a slice that holds none reads `units of the slice: 0 (the slice selects
+//! no unit)`. So a slice that selects nothing (a cell or a condition no
+//! trial has, a judgement or a value asked for that no unit has) is told
+//! from one whose units are there and carry no judgement or value for a
+//! metric. The JSON of the two has `units` beside `slice`. `report --by` on
+//! a slice that holds no unit has no group: it prints the line of the
+//! units and its heading, and no row and no closing line.
 //!
 //! The notice of unread lines on the error stream gives, by default, a line
 //! a kind: `<n> lines not read: <kind> (at <source>:<line>, …)`, the

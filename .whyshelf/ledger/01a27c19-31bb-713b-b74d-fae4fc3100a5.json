@@ -1,0 +1,51 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "c2c501df37b3a9aeda14df6ea7b9c4f497a074f8",
+      "hash": "sha256:ce872a8254d38d8dee5edcdc86ae2c984fd5c3f5586bd79a8febef7b5d8fb640",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2b679696def63222ceb0fbe3d9c5e31995ee5f0c",
+      "hash": "sha256:bcb0cf0a7c7a23f4d803aa3de75debc4007241398897e80babc2055436ee7569",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797378355413,
+  "expires": null,
+  "frame": [
+    {
+      "address": "11e7d15402df779ac7e95303b1f136593fa7f803",
+      "hash": "sha256:d15102c23a92ab8f8d783fa6fac4a294bda63aa1222ff93bcd45ec479d53935f",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "40"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27c0f-4c70-720c-9344-a80039ba6117"
+    }
+  ],
+  "id": "01a27c19-31bb-713b-b74d-fae4fc3100a5",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/report-units-of-slice: the documents state the line of the units of the slice and the counts of a metric left out as `report` prints them, and `just check` passes on that tree.",
+  "revision": "637a1d8f5f906c0c922cffec0cdf074967c50f49",
+  "seen": "sha256:f1edb1991ee83b2957d241aca81cbdb4cf371e81b48cc30ae2e538129fc28bc3",
+  "seen_address": "1343ae2b6f379642a107599d8c73f325ab4b3011",
+  "subject": "01a27c0f-4c70-720c-9344-a801aec691c9",
+  "v": 1,
+  "verb": "approve"
+}
