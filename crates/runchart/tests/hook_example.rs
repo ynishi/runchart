@@ -56,6 +56,64 @@ fn assert_quiet_success(output: &Output, what: &str) {
 }
 
 #[test]
+fn a_sub_agent_that_stops_again_is_one_unit_with_a_trial_a_stop() {
+    if !python_is_there() {
+        eprintln!("python3 is not on the PATH; the example hook is not run");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("runchart-hook-again-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let records = dir.join("records.jsonl");
+    let errors = dir.join("records.jsonl.errors");
+    let _ = std::fs::remove_file(&records);
+    let _ = std::fs::remove_file(&errors);
+
+    // The agent ends its task with a verdict, then is sent two further
+    // messages and stops after each: three stops of one agent id.
+    for sample in [
+        "subagent-stop-pass.json",
+        "subagent-stop-again.json",
+        "subagent-stop-again.json",
+    ] {
+        let input = std::fs::read(root().join("examples/hooks/samples").join(sample)).unwrap();
+        assert_quiet_success(&hook(&dir, &records, &input), sample);
+    }
+    assert!(!errors.exists(), "{:?}", std::fs::read_to_string(&errors));
+
+    // Three trials with three ids, all of the one unit.
+    let written = std::fs::read_to_string(&records).unwrap();
+    let trials: Vec<serde_json::Value> = written
+        .lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+        .filter(|record| record["kind"] == "trial")
+        .collect();
+    assert_eq!(trials.len(), 3, "{written}");
+    let ids: std::collections::BTreeSet<&str> = trials
+        .iter()
+        .map(|trial| trial["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 3, "{written}");
+    for trial in &trials {
+        assert_eq!(trial["unit"], "agent-0001", "{written}");
+        assert!(
+            trial["id"].as_str().unwrap().starts_with("agent-0001@"),
+            "{written}"
+        );
+    }
+
+    // Every line is read, and the agent is counted once.
+    let report = Command::new(env!("CARGO_BIN_EXE_runchart"))
+        .arg("report")
+        .arg(&records)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(report.stdout.clone()).unwrap();
+    assert_eq!(report.status.code(), Some(0), "{report:?}");
+    assert!(text.contains("input: 4 lines read, 0 unread"), "{text}");
+    assert!(text.contains("review v1: 1/1"), "{text}");
+}
+
+#[test]
 fn the_example_hook_writes_records_that_are_all_read() {
     if !python_is_there() {
         eprintln!("python3 is not on the PATH; the example hook is not run");

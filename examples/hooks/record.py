@@ -28,7 +28,8 @@ writes nothing:
                         judgement "tool-ok" good    unit <- tool_use_id
     PostToolUseFailure  the same trial              as above
                         judgement "tool-ok" bad     reason <- "interrupted" if is_interrupt, else a label of error
-    SubagentStop        trial, cell <- agent_type   id, unit <- agent_id (a fresh UUID when missing);
+    SubagentStop        trial, cell <- agent_type   unit <- agent_id (a fresh UUID when missing);
+                                                    id <- the unit, "@", the time to the microsecond;
                                                     cell "agent" when agent_type is missing
                         judgement "review"          of that trial, when last_assistant_message holds a line
                                                     "verdict: pass" (good) or "verdict: reject" (bad, reason "reject")
@@ -55,8 +56,21 @@ reader states them): a trial id is unique over all the files given to one
 command. A trial written twice (a hook registered twice, an event delivered
 again) is ignored with a notice; another trial under a used id is not read,
 and runchart exits with 3 to say that some lines were not read. The ids here
-are the runtime's own ids of the call, the agent and the prompt, not a counter
-that starts again.
+are the runtime's own ids of the call and the prompt, not a counter that
+starts again.
+
+A sub-agent is one unit of work with a trial for each time it stops. It stops
+once when its task ends, and once more after every further message sent to
+it; the runtime gives the agent an id and the stop none. So the unit is the
+agent's id, and the id of the trial is that id with the time of the stop. One
+trial under the agent's id alone was written again at every later stop, and
+each of those lines was another trial under a used id: not read, with exit 3
+on every command. A unit with several trials is counted once: a rate takes
+the one judgement of the unit that stands by the rule of its metric, and the
+conditions and the period of the unit are those of its latest trial. A stop
+delivered twice, or a hook registered twice, is for a sub-agent a second
+trial of the unit and is not ignored: a rate does not change, and a count of
+the trials or of the judgements of the unit does.
 
 Seeing the records:
 
@@ -87,6 +101,11 @@ VERDICT_LINE = re.compile(r"^[ \t]*verdict:[ \t]*(pass|reject)\b", re.IGNORECASE
 
 def now():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def stamp():
+    """The time to the microsecond, as a part of an id: two stops of one agent are not expected to share it."""
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
 
 
 def clean(value, limit=120):
@@ -127,8 +146,8 @@ def append(path, lines):
             out.write(line + "\n")
 
 
-def trial(hook, ident, cell):
-    record = {"v": 1, "kind": "trial", "id": ident, "unit": ident, "cell": cell, "at": now()}
+def trial(hook, ident, cell, unit=None):
+    record = {"v": 1, "kind": "trial", "id": ident, "unit": unit or ident, "cell": cell, "at": now()}
     run = clean(hook.get("session_id"))
     if run:
         record["run"] = run
@@ -172,8 +191,12 @@ def records_of(hook):
             reason = label(hook.get("error"), "error")
         return [trial(hook, ident, "tool"), judgement("tool-ok", "unit", ident, reason)]
     if event == "SubagentStop":
-        ident = clean(hook.get("agent_id")) or str(uuid.uuid4())
-        found = [trial(hook, ident, clean(hook.get("agent_type")) or "agent")]
+        # A sub-agent stops again after each further message to it, and the
+        # runtime names no stop: the agent is the unit, and each stop is a
+        # trial of it under an id of its own, made from the agent and the time.
+        agent = clean(hook.get("agent_id")) or str(uuid.uuid4())
+        ident = agent + "@" + stamp()
+        found = [trial(hook, ident, clean(hook.get("agent_type")) or "agent", unit=agent)]
         message = hook.get("last_assistant_message")
         verdict = VERDICT_LINE.search(message) if isinstance(message, str) else None
         if verdict:
