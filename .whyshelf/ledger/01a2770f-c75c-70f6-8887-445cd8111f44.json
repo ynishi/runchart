@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "3f4052863eb04ce975ffaa319fa408728a761397",
+      "hash": "sha256:114ad9384a005421c1167c4c432419f7b252bb5a9bf22e7b540d93b61eaad1af",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/fact.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "0863ab103798460db170eacb60d7778a65c53565",
+      "hash": "sha256:cca4af5bd2228b8a4d17a9dc6e21103e09b0c29455bbbbc9cc0cde5dfc83bd5f",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/group.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "8aa7fbf5d0129083e5ea3724b8b13fde663902f3",
+      "hash": "sha256:43ed550e282b7753909703955106efdbb0d9ef95ef0200432838a941f8d489d6",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/period.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "a0f392e65fa50783041d68233b9c7184f332c276",
+      "hash": "sha256:0d5506566e5d34f2b2bca8ae3db5453feb4b57876b584e816ad035644a046de6",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797293852094,
+  "expires": null,
+  "frame": [
+    {
+      "address": "89620160eb222dcdf6ba5a72ce05520cd3cc529a",
+      "hash": "sha256:79bb061822b0f3746d1ce5da03318b935e75f01a901ab0650103635b563ecebe",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "28"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a274e7-b275-7147-8eee-308412547b3e"
+    }
+  ],
+  "id": "01a2770f-c75c-70f6-8887-445cd8111f44",
+  "kind": "decision",
+  "reason": "The files these documents name changed for feat/date-split, and DEC-8 and DEC-12 each gained one sentence that points to DEC-30; the tests they describe pass on that tree.",
+  "revision": "f3d89709c2044c3b7786d7b1e7e451e91b304f28",
+  "seen": "sha256:858b4e09a23d9a7c32bdb95bfe25f17143f1d96353300bd31de0a56c8a6ee735",
+  "seen_address": "5fb20825421ca2fbb8b5bd113858d8d4ae100feb",
+  "subject": "01a274e7-b275-7147-8eee-3085ee4a65ac",
+  "v": 1,
+  "verb": "approve"
+}

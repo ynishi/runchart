@@ -1,0 +1,83 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "b8b6cb4ec3c8ee56fbdaa204ff8c19d27a6f7a55",
+      "hash": "sha256:833da0bab8a3fc6b0feac850d7048de200d3a5696e112491c754f2b5052e9ea3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "46a47d5e4b999f9eee41cff673de3c70ab8f7d43",
+      "hash": "sha256:c7cde5523b22d13431bcefdcf5c1324b053d96393b1fbcfc263758a0d5052386",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/compare.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "e337f52957b0e915b0a26ef9f3a409621d5825fa",
+      "hash": "sha256:3cf4dd9af4fbf9a5e659588687a5c1ce1e4fc2165bc752f11a46a55b7f1f5ae6",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "8aa7fbf5d0129083e5ea3724b8b13fde663902f3",
+      "hash": "sha256:43ed550e282b7753909703955106efdbb0d9ef95ef0200432838a941f8d489d6",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/period.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2fc1e7487f70eb7823930c5669f9cdc49b7c928e",
+      "hash": "sha256:b53dc19a23e5b11906d5d9d1ef5a03ac1da219cf97fd436a95b88ccd9602dac6",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "a0f392e65fa50783041d68233b9c7184f332c276",
+      "hash": "sha256:0d5506566e5d34f2b2bca8ae3db5453feb4b57876b584e816ad035644a046de6",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797293852094,
+  "expires": null,
+  "frame": [
+    {
+      "address": "0515e054482e1193b3f4fe8dba284fcd95046d45",
+      "hash": "sha256:127e9081397e31cd27b74e69d9c9d793375d322e268412f42b6825fa5a0c3eb4",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "16"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26f10-f757-7176-b714-cc0bc16af602"
+    }
+  ],
+  "id": "01a2770f-c6f2-77ba-8578-0948c2ab3a38",
+  "kind": "decision",
+  "reason": "The files these documents name changed for feat/date-split, and DEC-8 and DEC-12 each gained one sentence that points to DEC-30; the tests they describe pass on that tree.",
+  "revision": "f3d89709c2044c3b7786d7b1e7e451e91b304f28",
+  "seen": "sha256:010321e49ccf442c9c315cb16d09f4b226ff8c17125b8eeca287958c6a6bff50",
+  "seen_address": "3266a57b8847a68e41f8a6a8aabc4d17f1a3812f",
+  "subject": "01a26f10-f757-7176-b714-cc0ca51a62bc",
+  "v": 1,
+  "verb": "approve"
+}
