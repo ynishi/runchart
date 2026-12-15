@@ -12,9 +12,9 @@ and this project adheres to
 
 - `examples/hooks/record.py`: an example hook of an agent runtime that
   appends records while an agent works (a trial and a judgement for each
-  tool call, a trial for each sub-agent with the verdict its last message
-  states, a judgement for an interrupted prompt), with sample inputs and a
-  test that reads what it writes.
+  tool call, a trial for each stop of a sub-agent (the agent is the unit)
+  with the verdict its last message states, a judgement for an interrupted
+  prompt), with sample inputs and a test that reads what it writes.
 - The records of the domain: trials, judgements, units of work and
   conditions, with absent values kept apart from 0.
 - The records file, version 1 (JSON Lines), and the adapter that reads it.
@@ -563,3 +563,10 @@ and this project adheres to
   its `reason` is as before, and so are `--unread all` and the exit code.
   `Unread` gained `kind` (`UnreadKind`) and `group`, and the names of the
   two kinds are `SAME_TRIAL_AGAIN` and `OTHER_TRIAL_UNDER_THE_ID`.
+- `examples/hooks/record.py` wrote the trial of a sub-agent under the
+  agent's id each time the agent stopped. An agent that is sent a further
+  message stops again, so the later lines were other trials under a used
+  id: not read, and every command on such records exited with 3. The agent
+  is now the unit, and each stop is a trial of it with an id of its own
+  (the agent's id, `@`, the time to the microsecond); a judgement of
+  `review` names that trial.
