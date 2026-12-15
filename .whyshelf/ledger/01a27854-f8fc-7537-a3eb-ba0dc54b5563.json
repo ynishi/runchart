@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797315164276,
+  "expires": null,
+  "frame": [],
+  "id": "01a27854-f8fc-7537-a3eb-ba0dc54b5563",
+  "kind": "decision",
+  "reason": "Read against the code of feat/value-figures: the documents state the unit `amount` of a value of a metric in a finding, the one count of the decimals of a number and the figures that are amounts as they are implemented, and `just check` passes on that tree.",
+  "revision": "cb0e3a39f29d36ce9c513a48e32ef0a21552d7a6",
+  "seen": "sha256:3ab4beaa656c4506d947799b470c8a72170b4bd8f590c40a7cc10fe6bb65f96f",
+  "seen_address": "c3542c002387b036487fb0863a568c06d8302705",
+  "subject": "01a27831-729b-7080-b48b-05f298588623",
+  "v": 1,
+  "verb": "approve"
+}

@@ -1,0 +1,59 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "a0daa0a931c3b81b595219709382dbe218e99da6",
+      "hash": "sha256:f719905cb887d02576494b9652366a019e475d0e3b393ca73b9e2e1bc967d6a2",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/window.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "183267022f5410f5db854a3045c193b45f245f03",
+      "hash": "sha256:203c99aa43a746f357c334cde189a405cb33cde632f5d33c34a03f44ea501ac3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "1667ab3814a239933b22f43cc0f9b6bc7945a968",
+      "hash": "sha256:2e1830aeafb219eff6120b5aa29525aebb67fd7be20d2b74d818fbf0f9f8b1b1",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797315164838,
+  "expires": null,
+  "frame": [
+    {
+      "address": "d3269335a860423171a2848698ae182ffb8666c6",
+      "hash": "sha256:af7709b31b2e58bdbc639bda7be2cb98857f3dd10d4b93d459d041a674712085",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "30"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a276fa-1473-75de-8fdf-7cb3026705c2"
+    }
+  ],
+  "id": "01a27854-fc43-77fe-b17b-95b9e0e606ba",
+  "kind": "decision",
+  "reason": "The files these documents name changed for feat/value-figures, and DEC-11 and DEC-26 each gained one sentence that points to DEC-32; the tests they describe pass on that tree.",
+  "revision": "cb0e3a39f29d36ce9c513a48e32ef0a21552d7a6",
+  "seen": "sha256:d5844e390bfbe69eed1ae7cb44511e1a67f69c5fc910bf2459a570ea01fb629f",
+  "seen_address": "ece330c37845084aaf185fced426d865493e0bc1",
+  "subject": "01a276fa-1473-75de-8fdf-7cb4ddbb4652",
+  "v": 1,
+  "verb": "approve"
+}

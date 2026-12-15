@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797315164838,
+  "expires": null,
+  "frame": [
+    {
+      "address": "c8ea96e4f97504a77daaf96d8d757b662f1cd597",
+      "hash": "sha256:d6ee7cf785f80c97c402c8fa4b99b1133ec7827ae1e85c2a4827cb5bd9b58d5e",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "24"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a273e9-9fa5-7549-8da1-4b80e50965a0"
+    }
+  ],
+  "id": "01a27854-fc11-74a4-a5e5-6bfafe255bbc",
+  "kind": "decision",
+  "reason": "The files these documents name changed for feat/value-figures, and DEC-11 and DEC-26 each gained one sentence that points to DEC-32; the tests they describe pass on that tree.",
+  "revision": "cb0e3a39f29d36ce9c513a48e32ef0a21552d7a6",
+  "seen": "sha256:62129f688ac305de49086df3559f285b21b6e7c111fb417dea186d8686ce6c8d",
+  "seen_address": "77fc0c20a814c2518456ceb5bf0f141ad2fe3af8",
+  "subject": "01a273e9-9fa5-7549-8da1-4b813a28ecd7",
+  "v": 1,
+  "verb": "approve"
+}

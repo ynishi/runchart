@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797315164276,
+  "expires": null,
+  "frame": [
+    {
+      "address": "4c6487c09a841b90c96b5d198adb560c180bedb1",
+      "hash": "sha256:776490d4d42cae6d8478db2e0297a00d9372f06bf3905b592287f6c1e7ccf5a1",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "30"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a27831-729b-7080-b48b-05f380c95efd"
+    }
+  ],
+  "id": "01a27854-f917-745c-941d-c8af8d77b8bc",
+  "kind": "decision",
+  "reason": "Read against the code of feat/value-figures: the documents state the unit `amount` of a value of a metric in a finding, the one count of the decimals of a number and the figures that are amounts as they are implemented, and `just check` passes on that tree.",
+  "revision": "cb0e3a39f29d36ce9c513a48e32ef0a21552d7a6",
+  "seen": "sha256:bdd19de37d829d5ee95a9dc93437c8f15ff749dff328f016e3d5399ba9dad52d",
+  "seen_address": "65a2b079b82f2c07a36ce3d233e6bfbc4146b50f",
+  "subject": "01a27831-729b-7080-b48b-05f487fd5e0d",
+  "v": 1,
+  "verb": "approve"
+}
