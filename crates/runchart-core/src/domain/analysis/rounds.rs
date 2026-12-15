@@ -292,7 +292,7 @@ impl ValueAnalysis for Distribution {
                 "median",
                 median(&values).map_or_else(
                     || Quantity::Missing("nothing counted".to_owned()),
-                    |value| Quantity::scalar(value, Unit::Number),
+                    |value| Quantity::scalar(value, Unit::Amount),
                 ),
             )
             .figure("max", Quantity::Count(self.max));

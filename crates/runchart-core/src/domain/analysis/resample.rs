@@ -486,7 +486,7 @@ fn value_part(
     values: &Result<&[f64], String>,
 ) -> Part {
     let mean = match values {
-        Ok(values) => scalar_or(mean(values), Unit::Number, "no value"),
+        Ok(values) => scalar_or(mean(values), Unit::Amount, "no value"),
         Err(reason) => Quantity::Missing(reason.clone()),
     };
     let mut figures = unit_counts(read, group).to_vec();
@@ -926,7 +926,7 @@ mod tests {
         );
         assert_eq!(
             part_figure(reference, "mean"),
-            &Quantity::scalar(10.0, Unit::Number)
+            &Quantity::scalar(10.0, Unit::Amount)
         );
         let other = &finding.parts()[1];
         assert_eq!(part_figure(other, "units with both"), &Quantity::Count(3));

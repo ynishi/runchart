@@ -9,34 +9,15 @@ pub(super) fn number(value: Option<f64>) -> String {
     value.map_or_else(|| "-".to_owned(), |value| format!("{value:.3}"))
 }
 
-/// The decimals a value of a metric is printed with at or above 0.1, and
-/// the significant figures it keeps below.
-pub(super) const VALUE_FIGURES: usize = 3;
-
-/// The most decimals a small value of a metric is printed with.
-pub(super) const MAX_VALUE_DECIMALS: usize = 12;
-
-/// A value of a metric (a cost, a time, a count of tokens): three decimals,
-/// and a value that rounds to less than 0.1 as many decimals as show three
-/// significant figures, so that two small values that differ do not both
-/// print as `0.000`. A value of 0 prints as `0.000`.
-///
-/// The decimals are read from the value rounded to three significant
-/// figures (its exponent in the form `d.dde-n`), so a value just under a
-/// power of ten prints with three figures like the others (`0.09996` as
-/// `0.100`).
+/// A value of a metric (a cost, a time, a count of tokens), with the
+/// decimals of [`Unit::Amount`] for it ([`Unit::decimals_of`]): three
+/// decimals, and a value that rounds to less than 0.1 as many decimals as
+/// show three significant figures, so that two small values that differ do
+/// not both print as `0.000`. A value of 0 prints as `0.000`. The summary of
+/// `report`, the limits of a chart and an amount in a finding all print
+/// through here.
 pub(super) fn amount_text(value: f64) -> String {
-    let rounded = format!("{:.*e}", VALUE_FIGURES - 1, value.abs());
-    let exponent = rounded
-        .rsplit_once('e')
-        .and_then(|(_, exponent)| exponent.parse::<i32>().ok())
-        .unwrap_or(0);
-    let decimals = if exponent >= -1 {
-        VALUE_FIGURES
-    } else {
-        let leading = usize::try_from(exponent.unsigned_abs()).unwrap_or(MAX_VALUE_DECIMALS);
-        (leading + VALUE_FIGURES - 1).min(MAX_VALUE_DECIMALS)
-    };
+    let decimals = Unit::Amount.decimals_of(value);
     format!("{value:.decimals$}")
 }
 

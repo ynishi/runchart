@@ -1,0 +1,75 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "3d197d253587c839afa89ba4cc4c3e85b06c342e",
+      "hash": "sha256:b70b048c25efc01faa51d5b6b0e155146ab53c487bed8ba8d4499f4b08925976",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/ports.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b8b6cb4ec3c8ee56fbdaa204ff8c19d27a6f7a55",
+      "hash": "sha256:833da0bab8a3fc6b0feac850d7048de200d3a5696e112491c754f2b5052e9ea3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2b062b5346e2ead6ecd6b322338754444fc8b9db",
+      "hash": "sha256:b2d2c9174730cab948b50a8b342c01e9a33453318413ddf3f4b5e6aa4c91551a",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/usage_prices.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "15f03592c48529906228862d927b5368e71b9a70",
+      "hash": "sha256:031a8e56c0764322960abc4513bfb220f3e54625c287254a22b3386e40ede81a",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "1667ab3814a239933b22f43cc0f9b6bc7945a968",
+      "hash": "sha256:2e1830aeafb219eff6120b5aa29525aebb67fd7be20d2b74d818fbf0f9f8b1b1",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797315164838,
+  "expires": null,
+  "frame": [
+    {
+      "address": "f1eccda8793d3477365b3a2679264aa30ceb6b28",
+      "hash": "sha256:76890615d6e5f6f44a85146a83e8acc05100223680f096e773131be9878835d2",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "10"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26cfe-7c80-73ff-9d32-657d8fbe566a"
+    }
+  ],
+  "id": "01a27854-fb81-7216-8208-d3b695ddc3d4",
+  "kind": "decision",
+  "reason": "The files these documents name changed for feat/value-figures, and DEC-11 and DEC-26 each gained one sentence that points to DEC-32; the tests they describe pass on that tree.",
+  "revision": "cb0e3a39f29d36ce9c513a48e32ef0a21552d7a6",
+  "seen": "sha256:e48e108903efaa59a30c227f47306f4fb401adc75620c00acfa62609b296fdbb",
+  "seen_address": "6ebf71a494d7434bc1605118c9b02b9b8e96bb4e",
+  "subject": "01a26cfe-7c80-73ff-9d32-657e356e15df",
+  "v": 1,
+  "verb": "approve"
+}

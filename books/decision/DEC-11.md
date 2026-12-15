@@ -13,4 +13,4 @@ Groups (`analysis::resample`, `analysis::decision`, `domain::compare`). `bootstr
 
 `by-factor` takes `min_units`: the values of a key with fewer units fold into one part, the parts are listed by their count, and the spread is taken over the parts shown.
 
-The view rounds a number by `Unit::decimals` alone. A ratio that would print as 1.000 and is not 1 gets the fewest decimals that show its side of 1. `value-window-rule` adds a note when its median and its limit would print alike and differ.
+The view rounds a number by `Unit::decimals` alone. A ratio that would print as 1.000 and is not 1 gets the fewest decimals that show its side of 1. `value-window-rule` adds a note when its median and its limit would print alike and differ. (An amount, a value of a metric in a finding, takes more decimals when it is small: DEC-32.)

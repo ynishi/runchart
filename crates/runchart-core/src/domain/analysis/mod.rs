@@ -86,8 +86,14 @@ pub enum Unit {
     Proportion,
     /// A probability between 0 and 1.
     Probability,
-    /// A plain number in the unit of the value measured.
+    /// A plain number: a statistic of a method (a CUSUM statistic, a kappa,
+    /// a parameter of a prior), not a value of a metric.
     Number,
+    /// A value of a metric, in the unit it is measured in (a cost, a time, a
+    /// count of tokens): a median, a mean, a sum, a limit of such values.
+    /// It is what a reader sets beside the values `report` prints, and it is
+    /// printed by the same rule ([`Unit::decimals_of`]).
+    Amount,
     /// A difference of two proportions, in percentage points.
     Points,
     /// A relative change, in percent.
@@ -100,16 +106,55 @@ impl Unit {
     /// The decimals a number of this unit is printed with: the one place
     /// they are written. A view prints with them, and a method that needs
     /// to know whether two numbers print alike asks here. A ratio that would
-    /// print as 1 and is not takes more (the view says how).
+    /// print as 1 and is not takes more (the view says how), and an amount
+    /// that rounds to less than 0.1 takes more ([`Unit::decimals_of`]).
     #[must_use]
     pub const fn decimals(self) -> usize {
         match self {
             Self::Proportion | Self::Number | Self::Ratio => 3,
+            Self::Amount => AMOUNT_FIGURES,
             Self::Probability => 4,
             Self::Points | Self::Percent => 1,
         }
     }
+
+    /// The decimals this number of this unit is printed with:
+    /// [`Unit::decimals`], and for an amount that rounds to less than 0.1 as
+    /// many decimals as show [`AMOUNT_FIGURES`] significant figures (never
+    /// more than [`MAX_AMOUNT_DECIMALS`]), so that two small values that
+    /// differ do not both print as `0.000`. An amount of 0 keeps
+    /// [`Unit::decimals`]. A ratio has [`Unit::decimals`] here; the view
+    /// gives one near 1 more, as it says.
+    ///
+    /// The decimals of a small amount are read from the value rounded to its
+    /// significant figures (its exponent in the form `d.dde-n`), so a value
+    /// just under a power of ten prints with three figures like the others
+    /// (`0.09996` as `0.100`).
+    #[must_use]
+    pub fn decimals_of(self, value: f64) -> usize {
+        if self != Self::Amount {
+            return self.decimals();
+        }
+        let rounded = format!("{:.*e}", AMOUNT_FIGURES - 1, value.abs());
+        let exponent = rounded
+            .rsplit_once('e')
+            .and_then(|(_, exponent)| exponent.parse::<i32>().ok())
+            .unwrap_or(0);
+        if exponent >= -1 {
+            AMOUNT_FIGURES
+        } else {
+            let leading = usize::try_from(exponent.unsigned_abs()).unwrap_or(MAX_AMOUNT_DECIMALS);
+            (leading + AMOUNT_FIGURES - 1).min(MAX_AMOUNT_DECIMALS)
+        }
+    }
 }
+
+/// The decimals a value of a metric is printed with at or above 0.1, and
+/// the significant figures it keeps below.
+pub const AMOUNT_FIGURES: usize = 3;
+
+/// The most decimals a small value of a metric is printed with.
+pub const MAX_AMOUNT_DECIMALS: usize = 12;
 
 /// One figure of a finding.
 #[derive(Debug, Clone, PartialEq)]
@@ -987,6 +1032,39 @@ mod tests {
             .with_conclusion("below", "below the baseline")
             .unwrap();
         assert_eq!(enough.conclusion().map(|c| c.code), Some("below"));
+    }
+
+    #[test]
+    fn a_small_amount_takes_the_decimals_that_show_three_figures() {
+        for (value, decimals) in [
+            (0.0, 3),
+            (0.1, 3),
+            (137_998.0, 3),
+            (-2.5, 3),
+            (0.05, 4),
+            (0.004, 5),
+            (0.0004, 6),
+            (-0.004, 5),
+            // Just under a power of ten: read after rounding.
+            (0.09996, 3),
+            (0.009_999_6, 4),
+            // Never more than the most.
+            (1e-14, MAX_AMOUNT_DECIMALS),
+        ] {
+            assert_eq!(Unit::Amount.decimals_of(value), decimals, "{value}");
+        }
+        // Every other unit has its decimals whatever the number.
+        for unit in [
+            Unit::Proportion,
+            Unit::Probability,
+            Unit::Number,
+            Unit::Points,
+            Unit::Percent,
+            Unit::Ratio,
+        ] {
+            assert_eq!(unit.decimals_of(0.0004), unit.decimals(), "{unit:?}");
+        }
+        assert_eq!(Unit::Amount.decimals(), AMOUNT_FIGURES);
     }
 
     #[test]

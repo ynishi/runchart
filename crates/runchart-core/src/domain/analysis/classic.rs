@@ -339,7 +339,7 @@ pub(super) fn summary_figures(summary: &ValueSummary) -> Vec<Labelled> {
     let number = |value: Option<f64>| {
         value.map_or_else(
             || Quantity::Missing("nothing counted".to_owned()),
-            |value| Quantity::scalar(value, Unit::Number),
+            |value| Quantity::scalar(value, Unit::Amount),
         )
     };
     let mut figures = vec![
@@ -613,22 +613,26 @@ fn value_chart_finding(chart: &ValueChart, listing: Option<usize>) -> Finding {
     }
     // On the log scale the mean range and the limit of the range are factors
     // between two values that follow each other, and are named so.
-    let (mean_range, range_limit) = match chart.scale {
-        Scale::Linear => ("mean range", "range limit"),
-        Scale::Log => ("mean range (factor)", "limit of the range (factor)"),
+    // The centre and the limits are values of the metric on either scale;
+    // a range is one on the linear scale and a factor, a plain number, on
+    // the log scale.
+    let (mean_range, range_limit, range_unit) = match chart.scale {
+        Scale::Linear => ("mean range", "range limit", Unit::Amount),
+        Scale::Log => (
+            "mean range (factor)",
+            "limit of the range (factor)",
+            Unit::Number,
+        ),
     };
     if let Some(limits) = &chart.limits {
         finding = finding
-            .figure("centre", Quantity::scalar(limits.centre, Unit::Number))
-            .figure(
-                mean_range,
-                Quantity::scalar(limits.mean_range, Unit::Number),
-            )
-            .figure("lower limit", Quantity::scalar(limits.lower, Unit::Number))
-            .figure("upper limit", Quantity::scalar(limits.upper, Unit::Number))
+            .figure("centre", Quantity::scalar(limits.centre, Unit::Amount))
+            .figure(mean_range, Quantity::scalar(limits.mean_range, range_unit))
+            .figure("lower limit", Quantity::scalar(limits.lower, Unit::Amount))
+            .figure("upper limit", Quantity::scalar(limits.upper, Unit::Amount))
             .figure(
                 range_limit,
-                Quantity::scalar(limits.range_upper, Unit::Number),
+                Quantity::scalar(limits.range_upper, range_unit),
             );
         if limits.lower_held_at_zero {
             finding = finding.note(LOWER_HELD);
@@ -997,7 +1001,7 @@ mod tests {
         let finding = xmr_of(None, &values);
         assert_eq!(
             figure(&finding, "lower limit"),
-            &Quantity::scalar(0.0, Unit::Number)
+            &Quantity::scalar(0.0, Unit::Amount)
         );
         assert!(finding.notes().iter().any(|note| note == LOWER_HELD));
     }
@@ -1104,7 +1108,7 @@ mod tests {
         );
         assert_eq!(
             figure(&finding, "sum"),
-            &Quantity::scalar(55.0, Unit::Number)
+            &Quantity::scalar(55.0, Unit::Amount)
         );
         let short = cost_series(&values[..3]);
         let finding = analysis.analyse(&ValueInput {

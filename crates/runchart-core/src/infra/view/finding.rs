@@ -21,11 +21,13 @@ pub(super) fn ratio_text(value: f64) -> String {
         .unwrap_or_else(|| format!("{value}"))
 }
 
-/// A number by its unit, with the decimals of [`Unit::decimals`].
+/// A number by its unit, with the decimals of [`Unit::decimals`]; an amount
+/// as every value of a metric is printed ([`amount_text`]).
 pub(super) fn scalar_text(value: f64, unit: Unit) -> String {
     let decimals = unit.decimals();
     match unit {
         Unit::Ratio => ratio_text(value),
+        Unit::Amount => amount_text(value),
         Unit::Proportion | Unit::Number | Unit::Probability => format!("{value:.decimals$}"),
         Unit::Points => format!("{value:+.decimals$}pt"),
         Unit::Percent => format!("{value:+.decimals$}%"),
@@ -242,6 +244,7 @@ pub(super) enum UnitDto {
     Proportion,
     Probability,
     Number,
+    Amount,
     Points,
     Percent,
     Ratio,
@@ -264,6 +267,7 @@ pub(super) fn unit_dto(unit: Unit) -> UnitDto {
         Unit::Proportion => UnitDto::Proportion,
         Unit::Probability => UnitDto::Probability,
         Unit::Number => UnitDto::Number,
+        Unit::Amount => UnitDto::Amount,
         Unit::Points => UnitDto::Points,
         Unit::Percent => UnitDto::Percent,
         Unit::Ratio => UnitDto::Ratio,

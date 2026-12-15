@@ -369,7 +369,23 @@ and this project adheres to
   `report`, the centre and the limits of an XmR chart, and the total of the
   costs that reached no trial. A value at or above 0.1 and a value of 0
   print as before, and the JSON is unchanged.
-  The figures of an analysis keep the decimals of their unit.
+  The figures of an analysis kept the decimals of their unit then; the next
+  entry changes that.
+- A value of a metric in a finding is printed as `report` prints it: below
+  0.1 with three significant figures (`0.000400` and `0.00400` where both
+  read `0.000`). These are the figures of `summary` and of the parts of
+  `value-by-factor`, the medians of `value-window-compare`, the median and
+  the limit of `value-window-rule`, the median of a value split by
+  `by-factor`, the median of `distribution`, the mean of the value in the
+  parts of `bootstrap-change` and `utility`, and the centre, the limits and (on the linear scale) the
+  ranges of `xmr`. In the JSON of `analyse` their `unit` is `amount` where
+  it was `number`; the numbers are unchanged. A statistic of a method (a
+  CUSUM statistic, a kappa, a utility) keeps `number` and its three
+  decimals. The note of `value-window-rule` on a median and a limit that
+  print alike follows the same rule. `domain::analysis::Unit` gained the
+  variant `Amount` and `Unit::decimals_of`, and the module the constants
+  `AMOUNT_FIGURES` and `MAX_AMOUNT_DECIMALS`; a `match` on every unit needs
+  the new variant.
 - `domain::metric` gained `NeverJudged`, `Metric::never_judged` and
   `never_judged_by_either`; `AnalysisRow` and `AgreementReport` gained the
   field `never_judged`.

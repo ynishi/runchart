@@ -258,7 +258,7 @@ fn rate_count(group: &ComparedGroup<'_>, read: &Read) -> RateCount {
 fn group_part(role: &str, group: &ComparedGroup<'_>, read: &Read, values: &Values<'_>) -> Part {
     let count = rate_count(group, read);
     let mean_of_value = match values {
-        Ok(values) => scalar_or(mean(values), Unit::Number, "no value"),
+        Ok(values) => scalar_or(mean(values), Unit::Amount, "no value"),
         Err(reason) => Quantity::Missing(reason.clone()),
     };
     let [judged, carrying, with_both, left_out, left_out_bad] = unit_counts(read, group);

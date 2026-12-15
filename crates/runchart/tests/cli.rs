@@ -822,6 +822,44 @@ fn methods_lists_every_method_with_its_shape() {
 }
 
 #[test]
+fn a_small_value_in_a_finding_is_printed_as_report_prints_it() {
+    let dir = workdir("small-values");
+    // Two units, of the groups a and b, that cost 0.0004 and 0.004.
+    let text = records_of(2, |index| {
+        (["a", "b"][index], true, Some([0.0004, 0.004][index]))
+    });
+    let file = write(&dir, "records.jsonl", &text);
+    let analyse = |extra: &[&str]| {
+        let mut args = vec!["analyse", "--metric", "cost"];
+        args.extend(extra);
+        stdout(&runchart(&args, &[&file]))
+    };
+    // The two costs read apart, where both read 0.000.
+    let by_group = analyse(&["--method", "value-by-factor"]);
+    assert!(
+        by_group.contains("    group = a:\n        count: 1\n        median: 0.000400\n"),
+        "{by_group}"
+    );
+    assert!(
+        by_group.contains("    group = b:\n        count: 1\n        median: 0.00400\n"),
+        "{by_group}"
+    );
+    // The figures of the summary are those `report` prints.
+    let summary = analyse(&["--method", "summary"]);
+    for figure in ["median: 0.00220", "max: 0.00400", "sum: 0.00440"] {
+        assert!(summary.contains(figure), "{figure}: {summary}");
+    }
+    let report = stdout(&runchart(&["report"], &[&file]));
+    for figure in ["0.00220", "0.00400", "0.00440"] {
+        assert!(report.contains(figure), "{figure}: {report}");
+    }
+    // The JSON names the unit, and the number is as it was.
+    let json = analyse(&["--method", "summary", "--json"]);
+    assert!(json.contains("\"unit\": \"amount\""), "{json}");
+    assert!(json.contains("0.004"), "{json}");
+}
+
+#[test]
 fn a_named_value_is_a_value_metric_and_its_absence_is_counted() {
     let dir = workdir("named-values");
     let text = [
