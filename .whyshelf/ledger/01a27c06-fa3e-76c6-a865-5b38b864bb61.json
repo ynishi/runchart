@@ -1,0 +1,91 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "8c31836b894ff4294e4947c4d08bc8ba8d2942a9",
+      "hash": "sha256:acc588079661757e4694669f97d08bacaa75a917c6f41a21c838d3734035ab90",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/bayes.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "f3b7986689a54793ddb1fe06e39826d364949ba5",
+      "hash": "sha256:39dada795c9fbe92fc016b33dfac50c692babd718832c5da829baccdca20e8f6",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/decision.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b5d79ba4b95d43c379f05f4d9258204f7621fbbe",
+      "hash": "sha256:bed3039a3aaacd3112cf6fc43c44e72f1ffc8f8b13f3886b5f286976cc315b21",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/logit.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "536f80bb504e55642be98930c1443385ef867f69",
+      "hash": "sha256:a58be980bb5e5370be42a5d0bd4269fa29eef6d8c0aa8c5ac0c3b297c048514b",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/random.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "04fc2b561c5d87ee1df33a1944465e01398d3f56",
+      "hash": "sha256:e798466365f82efd9b11041306de6caba68508d9e5d8e97ff0af15f441ab8766",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/resample.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "130f997f5f0952a84cdbee0b2773631a76fe86c4",
+      "hash": "sha256:ad7d6de181feca612561a4edd071d8eff82963589d6a5fd60edfc9f96a29f2bc",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/special.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "9df6bda93d2f6bfd0615856cf41559753ac07ade",
+      "hash": "sha256:05bd3bbb5c5a7bcabdb734629f448fb3e4180815ffb95da5b274170b4e7b319b",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797377161578,
+  "expires": null,
+  "frame": [
+    {
+      "address": "269f499f5284468e3ba49a755660d65b10c2a2a9",
+      "hash": "sha256:ebf23a49d096d4ecaccf5779cfc4827b0eb8a352e0e24d77aa3fcad0d7aef490",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "9"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26cfe-7c80-73ff-9d32-6579bc507727"
+    }
+  ],
+  "id": "01a27c06-fa3e-76c6-a865-5b38b864bb61",
+  "kind": "decision",
+  "reason": "The files that print a probability changed for fix/p-value-small (`analysis/mod.rs` gained the rule and its test, `decision.rs` names its probability by it, the view calls it and its doc says so, `view/tests.rs` gained one test); the tests the verifications describe pass on that tree.",
+  "revision": "f961ae555cefae10a7c3e798cfc78891052e1f6a",
+  "seen": "sha256:e5df3cdbdb193343a6676bd147e8dd7c2c86f57887422440e9d2a369ae41e831",
+  "seen_address": "fbdcfd2093e3923a111f8d445819dffb7d68cb79",
+  "subject": "01a26cfe-7c80-73ff-9d32-657a6fcf1907",
+  "v": 1,
+  "verb": "approve"
+}

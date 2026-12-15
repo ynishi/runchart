@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797377161343,
+  "expires": null,
+  "frame": [],
+  "id": "01a27c06-f923-7291-8254-102f83d02eb7",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/p-value-small: the documents state how a probability its decimals would print as 0 or 1 is printed, as it is implemented, and `just check` passes on that tree.",
+  "revision": "f961ae555cefae10a7c3e798cfc78891052e1f6a",
+  "seen": "sha256:2ab81b76739529264fe6c292ba4bce0796a1b9a8f3a6c85facdc6b3df004f7c2",
+  "seen_address": "fa4c67297a3dfae8c804faa5b1aeef9b50281fc4",
+  "subject": "01a27bfc-786c-77bb-be2d-51312a50a3f5",
+  "v": 1,
+  "verb": "approve"
+}

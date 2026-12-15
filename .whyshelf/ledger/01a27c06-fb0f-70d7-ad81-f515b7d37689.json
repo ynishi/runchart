@@ -1,0 +1,59 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "b46c6dba6ed6be669465015d1da63b3d2e935b36",
+      "hash": "sha256:ea58ee7930a84b71bb5dc9ceda47d9c84925d8bc9c417ed7e2b759bb811839ea",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "cdee98f1a69fc7f16c517425200312879c36f0b6",
+      "hash": "sha256:921a567597300046d62c1374a9f6ff8b9938bd48c6cbd5f6025c168fd4468373",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "9df6bda93d2f6bfd0615856cf41559753ac07ade",
+      "hash": "sha256:05bd3bbb5c5a7bcabdb734629f448fb3e4180815ffb95da5b274170b4e7b319b",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797377161578,
+  "expires": null,
+  "frame": [
+    {
+      "address": "b07deb51d0e5203e695dbc400dcb859fdd26b8e1",
+      "hash": "sha256:06bf008f2ff7b18afc0e6b3de658d3df9f95dc962f414776ddcd5798fb0ce0d4",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "34"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27a1e-12cd-7662-a347-a96e8ccccb63"
+    }
+  ],
+  "id": "01a27c06-fb0f-70d7-ad81-f515b7d37689",
+  "kind": "decision",
+  "reason": "The files that print a probability changed for fix/p-value-small (`analysis/mod.rs` gained the rule and its test, `decision.rs` names its probability by it, the view calls it and its doc says so, `view/tests.rs` gained one test); the tests the verifications describe pass on that tree.",
+  "revision": "f961ae555cefae10a7c3e798cfc78891052e1f6a",
+  "seen": "sha256:5ca44431884cd5de717484a33fe159429155b258fb373c5f336d6e0f1681d073",
+  "seen_address": "1e6a6041e3df8260d1e3164cb0650251ef5fff2d",
+  "subject": "01a27a1e-12cd-7662-a347-a96f9c416cfc",
+  "v": 1,
+  "verb": "approve"
+}
