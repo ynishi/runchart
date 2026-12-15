@@ -107,6 +107,7 @@ use super::resample::{
 use super::{
     AFTER_THE_FACT, Analysis, ComparedGroup, Evidence, Finding, GroupAnalysis, GroupInput,
     Labelled, Method, Param, ParamError, Params, Part, Quantity, Shape, Unit, labelled,
+    probability_text,
 };
 use crate::domain::compare::LeftOutRule;
 use crate::domain::metric::MetricId;
@@ -348,7 +349,12 @@ impl Utility {
     /// The conclusion from the probability that the utility is above 0.
     fn conclusion(&self, probability: f64, other: &str) -> (&'static str, String) {
         let threshold = self.threshold;
-        let p = format!("the probability that U is above 0 is {probability:.3}");
+        // As the figure of the probability is printed, so that the words
+        // and the figure read alike.
+        let p = format!(
+            "the probability that U is above 0 is {}",
+            probability_text(probability)
+        );
         if probability >= threshold {
             let words = format!("adopt {other}: {p}, at or above {threshold}");
             ("adopt", words)
@@ -687,6 +693,25 @@ mod tests {
         assert!(number(&finding, "median utility") < 0.0);
         assert!(number(&finding, ABOVE) <= 0.2);
         assert_eq!(finding.conclusion().map(|c| c.code), Some("do_not_adopt"));
+        // The words name the probability as its figure is printed, with
+        // the four decimals of the unit.
+        let words = &finding.conclusion().unwrap().words;
+        let printed = probability_text(number(&finding, ABOVE));
+        assert!(
+            words.contains(&format!("the probability that U is above 0 is {printed},")),
+            "{words}"
+        );
+        // A rate thirty points lower at forty percent more cost: no draw
+        // has the utility above 0, and the words give the bound, not 0.
+        let sides = Sides::new([(800, 1000), (500, 1000)], [(10.0, 1000), (14.0, 1000)]);
+        let finding = analysis(params(&[])).analyse(&sides.input(true, true));
+        assert!(number(&finding, ABOVE) < 0.000_05);
+        assert_eq!(finding.conclusion().map(|c| c.code), Some("do_not_adopt"));
+        let words = &finding.conclusion().unwrap().words;
+        assert!(
+            words.contains("the probability that U is above 0 is < 0.0001,"),
+            "{words}"
+        );
     }
 
     #[test]

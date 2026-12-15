@@ -25,13 +25,17 @@ pub(super) fn ratio_text(value: f64) -> String {
 }
 
 /// A number by its unit, with the decimals of [`Unit::decimals`]; an amount
-/// as every value of a metric is printed ([`amount_text`]).
+/// as every value of a metric is printed ([`amount_text`]), a ratio by its
+/// own rule ([`ratio_text`]), and a probability by the domain's
+/// ([`probability_text`]: a bound where the decimals would print 0 or 1).
+/// The JSON holds each number as it is.
 pub(super) fn scalar_text(value: f64, unit: Unit) -> String {
     let decimals = unit.decimals();
     match unit {
         Unit::Ratio => ratio_text(value),
         Unit::Amount => amount_text(value),
-        Unit::Proportion | Unit::Number | Unit::Probability => format!("{value:.decimals$}"),
+        Unit::Probability => probability_text(value),
+        Unit::Proportion | Unit::Number => format!("{value:.decimals$}"),
         Unit::Points => format!("{value:+.decimals$}pt"),
         Unit::Percent => format!("{value:+.decimals$}%"),
     }

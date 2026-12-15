@@ -165,6 +165,52 @@ fn a_ratio_near_1_shows_which_side_of_1_it_is_on() {
 }
 
 #[test]
+fn a_probability_too_small_for_its_decimals_is_a_bound_not_zero() {
+    for (value, text) in [
+        // What the four decimals can show is printed as before.
+        (0.0312, "0.0312"),
+        (0.5, "0.5000"),
+        (0.0001, "0.0001"),
+        (0.000_05, "0.0001"),
+        (0.9999, "0.9999"),
+        (0.999_949, "0.9999"),
+        // Below what they show: the bound. A tail too small for a number
+        // is worked out as 0, and is printed as the bound too.
+        (0.000_000_03, "< 0.0001"),
+        (0.000_049, "< 0.0001"),
+        (1e-300, "< 0.0001"),
+        (0.0, "< 0.0001"),
+        // Above it: the bound on the other side, 1 included.
+        (0.999_96, "> 0.9999"),
+        (1.0 - 1e-12, "> 0.9999"),
+        (1.0, "> 0.9999"),
+    ] {
+        assert_eq!(probability_text(value), text, "{value}");
+        assert_eq!(scalar_text(value, Unit::Probability), text, "{value}");
+    }
+    // A finding prints it so, in a figure and in an interval, and the JSON
+    // keeps the number.
+    let finding = Finding::new("logit", Evidence::Enough)
+        .figure("p value", Quantity::scalar(3e-8, Unit::Probability))
+        .figure("other p value", Quantity::scalar(0.0312, Unit::Probability));
+    let text = finding_text("logit", &finding, Counts::default(), UtcOffset::UTC);
+    assert!(text.contains("    p value: < 0.0001\n"), "{text}");
+    assert!(text.contains("    other p value: 0.0312\n"), "{text}");
+    assert!(!text.contains("0.0000"), "{text}");
+    assert_eq!(
+        quantity_text(
+            &Quantity::interval95(3e-8, 0.999_99, Unit::Probability),
+            UtcOffset::UTC
+        ),
+        "95% [< 0.0001, > 0.9999]"
+    );
+    let json = serde_json::to_value(finding_dto(&finding, UtcOffset::UTC)).unwrap();
+    assert_eq!(json["figures"][0]["value"], json!(3e-8), "{json}");
+    // A proportion keeps its decimals: it is a share that was counted.
+    assert_eq!(scalar_text(0.000_04, Unit::Proportion), "0.000");
+}
+
+#[test]
 fn a_small_value_of_a_metric_keeps_three_significant_figures() {
     for (value, text) in [
         // At or above 0.1, and 0: three decimals, as before.

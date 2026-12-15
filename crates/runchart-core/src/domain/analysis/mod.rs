@@ -106,8 +106,10 @@ impl Unit {
     /// The decimals a number of this unit is printed with: the one place
     /// they are written. A view prints with them, and a method that needs
     /// to know whether two numbers print alike asks here. A ratio that would
-    /// print as 1 and is not takes more (the view says how), and an amount
-    /// that rounds to less than 0.1 takes more ([`Unit::decimals_of`]).
+    /// print as 1 and is not takes more (the view says how), an amount
+    /// that rounds to less than 0.1 takes more ([`Unit::decimals_of`]), and
+    /// a probability they would print as 0 or as 1 is printed as a bound
+    /// ([`probability_text`]).
     #[must_use]
     pub const fn decimals(self) -> usize {
         match self {
@@ -146,6 +148,34 @@ impl Unit {
             let leading = usize::try_from(exponent.unsigned_abs()).unwrap_or(MAX_AMOUNT_DECIMALS);
             (leading + AMOUNT_FIGURES - 1).min(MAX_AMOUNT_DECIMALS)
         }
+    }
+}
+
+/// A probability as text: the decimals of [`Unit::Probability`], unless
+/// they print it as 0 or as 1; then the bound those decimals give,
+/// `< 0.0001` or `> 0.9999`. The one place a probability is written as
+/// text: a view prints a figure of the unit through here, and a method that
+/// names a probability in its words does too.
+///
+/// A probability worked out as exactly 0 or 1 is printed as the bound as
+/// well. The tail of a test or of a posterior is never nothing, and one
+/// below what a number can hold is worked out as 0 (or its complement as
+/// 1); a share of draws that is 0 or 1 says what the draws showed, not that
+/// the thing is impossible or certain. The bound is true of each of these,
+/// and of a probability that is exactly 1, where `1.0000` would claim more
+/// than most of them can.
+#[must_use]
+pub fn probability_text(value: f64) -> String {
+    let decimals = Unit::Probability.decimals();
+    let plain = format!("{value:.decimals$}");
+    // The smallest number the decimals show, and the largest below 1.
+    let step = 10f64.powi(-i32::try_from(decimals).unwrap_or(i32::MAX));
+    if plain == format!("{:.decimals$}", 0.0) {
+        format!("< {step:.decimals$}")
+    } else if plain == format!("{:.decimals$}", 1.0) {
+        format!("> {:.decimals$}", 1.0 - step)
+    } else {
+        plain
     }
 }
 
@@ -1115,5 +1145,29 @@ mod tests {
                 Err(other) => panic!("{}: {other}", method.name),
             }
         }
+    }
+
+    #[test]
+    fn a_probability_its_decimals_would_print_as_0_or_1_is_a_bound() {
+        for (value, text) in [
+            (0.0312, "0.0312"),
+            (0.000_05, "0.0001"),
+            (0.999_949, "0.9999"),
+            (0.000_000_03, "< 0.0001"),
+            (0.0, "< 0.0001"),
+            (0.999_96, "> 0.9999"),
+            (1.0, "> 0.9999"),
+        ] {
+            assert_eq!(probability_text(value), text, "{value}");
+        }
+        // The two-sided p value of a normal statistic 40 standard errors
+        // from 0 is worked out as exactly 0: it is printed as the bound,
+        // not as `0.0000`.
+        let far = special::normal_cdf(-40.0).map(|tail| 2.0 * tail);
+        assert_eq!(far, Some(0.0));
+        assert_eq!(probability_text(far.unwrap()), "< 0.0001");
+        // At 0 standard errors it is 1, printed as the bound on that side.
+        let none = special::normal_cdf(0.0).map(|tail| (2.0 * tail).min(1.0));
+        assert_eq!(none.map(probability_text).as_deref(), Some("> 0.9999"));
     }
 }
