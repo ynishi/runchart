@@ -2,12 +2,16 @@
 //! conclusion while the data is too small.
 //!
 //! ```text
-//! units ──► a row of each variable; a unit missing one is left out, counted
-//!             │
+//! units ──► a row of each variable (a value as it is, or its logarithm);
+//!             │  a unit missing one is left out, counted
 //!             ▼  a variable with one value over the rows is left out, named
+//!   does one variable separate the good units from the bad?
+//!       yes ──► no fit: the variable, the side and the counts
+//!             │
+//!             ▼
 //!   good (1) or bad (0) on a constant and the variables left
-//!             │  iteratively reweighted least squares (Newton), on the
-//!             │  variables standardised, with step halving
+//!             │  Newton steps on the variables standardised, with step
+//!             │  halving, until a step no longer moves a coefficient
 //!             ▼
 //!   per variable: odds ratio per raw unit and per standard deviation,
 //!                 its 95% interval (Wald), p value (two-sided)
@@ -18,23 +22,58 @@
 //!               or no_factor_found
 //! ```
 //!
+//! # When there is a fit
+//!
+//! The likelihood has a maximum, and so the regression has coefficients,
+//! unless the units are separated: some combination of the variables is at
+//! or above a bound for every good unit and at or below it for every bad
+//! one. Then the likelihood keeps rising as the coefficients grow without
+//! end, and any figure would be an artefact of where the iterations stopped.
+//! A unit far out on a long-tailed variable, with a fitted probability next
+//! to 0 or 1, is not separation, and is fitted as long as the steps can be
+//! computed (below).
+//!
+//! Separation is told from its definition, never from the size of a
+//! coefficient or of a fitted probability:
+//!
+//! - one variable separates when every bad unit has it at most a bound and
+//!   every good unit at least that bound, or the other way round. This is
+//!   checked on the rows before the fit, it is exact, and the reason names
+//!   the variable, the side and the counts (for a variable of two values,
+//!   the value whose units are all good or all bad);
+//! - the variables together separate completely when some coefficients put
+//!   every good unit strictly on one side and every bad unit strictly on the
+//!   other. Each step of the fit is checked for it: coefficients that do so
+//!   are the proof.
+//!
 //! The fit works on each variable centred and divided by its standard
 //! deviation over the units fitted, which leaves the odds ratios, intervals
 //! and p values of the original scale unchanged once the coefficients are
-//! divided back. It has converged when the largest entry of the gradient of
-//! the log likelihood (the score) on that standardised scale is at most
-//! `1e-10` times the units fitted. It does not converge, and no figure is
-//! given, when the iterations reach 100, a Newton step halved 40 times still
-//! lowers the likelihood, a standardised coefficient passes 30 in size, the
-//! information matrix stops being positive definite once a standardised
-//! coefficient is above 5 in size, or a fitted probability lies within
-//! `1e-10` of 0 or 1: the signs of complete or quasi-complete separation.
+//! divided back. It has converged when a Newton step would move no
+//! standardised coefficient by more than `1e-10` times 1 plus its size. At
+//! a maximum the step shrinks to nothing; under separation the gradient and
+//! the curvature fall away together and the step stays a share of the
+//! coefficient it adds to, so this test cannot pass where there is no
+//! maximum.
 //!
-//! An information matrix that is not positive definite while every
-//! standardised coefficient is at most 5 in size (at the first iteration
-//! they are all 0) means the variables are collinear: one repeats another.
-//! That is a reason of its own, `the variables are collinear: one repeats
-//! another`, apart from the fit that does not converge.
+//! A fit gives no figure, and the reason says that it did not converge with
+//! the variable whose coefficient had grown largest, when after 100 steps
+//! the steps have not settled, when the information matrix loses its
+//! curvature on the way, when a step halved 40 times still lowers the
+//! likelihood, or when a step is not a finite number. The reason does not
+//! say that the units are separated, since no proof of that was found. What
+//! can lie behind it: variables that together separate the units except for
+//! some on the bound, which has no proof here; a complete separation whose
+//! proof the steps did not reach before the curvature was lost; or columns
+//! so nearly collinear, or a column so stretched by one unit, that the
+//! steps cannot be computed to the tolerance. With one variable fitted only
+//! the last can be, since a variable that separates on its own is told
+//! before the fit.
+//!
+//! An information matrix that is not positive definite at the first step,
+//! where every coefficient is 0 and every unit weighs the same, means the
+//! variables are collinear: one repeats another. That is a reason of its
+//! own, `the variables are collinear: one repeats another`.
 //!
 //! Scales: `odds ratio`, `odds ratio interval` and `p value` are per raw
 //! unit of the variable (one more of the value, one step of the map, or the
@@ -56,7 +95,16 @@
 //! A variable is a table with a `name` and one of:
 //!
 //! - `value = "<value name>"`: a measured value of the unit (`cost` and
-//!   `duration` included);
+//!   `duration` included). With `transform = "log"` the variable is the
+//!   natural logarithm of the value, with `transform = "log1p"` that of the
+//!   value plus 1 (for a count that can be 0): for a long-tailed value,
+//!   where one more of it means less the more there is. A unit whose value
+//!   has no logarithm (0 or below for `log`, -1 or below for `log1p`) is
+//!   left out and counted with the units missing a variable. The part of
+//!   the variable is headed `<name> (log)` or `<name> (log1p)`, and its odds
+//!   ratio is per 1 of the logarithm: per a factor of e (about 2.72) of the
+//!   value, or of the value plus 1 for `log1p`. A reason that names a bound
+//!   of the variable gives it as a value, not as a logarithm;
 //! - `condition = "<key>"` with `map = { <text> = <number>, .. }`: the
 //!   condition turned into a number; a text not in the map leaves the unit
 //!   out;
@@ -75,9 +123,12 @@
 //!
 //! Invariants:
 //!
-//! - only one kind of result, no usable variable, collinear variables, or a
-//!   fit that does not converge gives an unavailable finding with the reason
-//!   and no figure;
+//! - only one kind of result, no usable variable, collinear variables,
+//!   separated units, or a fit that did not converge gives an unavailable
+//!   finding with the reason and no figure;
+//! - a reason says `separation` only with its proof: one variable with its
+//!   bound, or coefficients that part every good unit from every bad one;
+//! - a fit that converged is reported, whatever its fitted probabilities;
 //! - no figure holds a number that is not finite: such a figure is missing,
 //!   with the reason;
 //! - below the size rule the figures are given and there is no conclusion;
@@ -104,25 +155,16 @@ const MOST_ITERATIONS: usize = 100;
 /// The most halvings of one Newton step.
 const HALVINGS: usize = 40;
 
-/// A fit has converged when no entry of the gradient on the standardised
-/// scale is larger than this times the units fitted.
+/// A fit has converged when a Newton step would move no standardised
+/// coefficient by more than this times 1 plus the size of the coefficient.
 const TOLERANCE: f64 = 1e-10;
-
-/// A standardised coefficient beyond this in size is diverging.
-const DIVERGED: f64 = 30.0;
-
-/// While every standardised coefficient is at most this in size, an
-/// information matrix that is not positive definite means collinearity.
-const SMALL: f64 = 5.0;
-
-/// A fitted probability within this of 0 or 1 is a sign of separation.
-const EXTREME: f64 = 1e-10;
-
-/// The reason given when the fit does not converge.
-const NOT_CONVERGING: &str = "the fit does not converge: a sign of complete separation";
 
 /// The reason given when the variables are collinear.
 const COLLINEAR: &str = "the variables are collinear: one repeats another";
+
+/// The reason given when the variables together part every good unit from
+/// every bad one.
+const SEPARATED: &str = "separation: the variables together put every good unit on one side and every bad unit on the other, so the likelihood has no maximum and there is no fit to report";
 
 /// The reason of a figure per raw unit that is too large to hold.
 const TOO_LARGE: &str = "too large to print per unit: read the figure per standard deviation";
@@ -135,11 +177,63 @@ pub const LOGIT: Method = Method::new(
     build,
 );
 
+/// What is done to a measured value before it is a variable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Transform {
+    /// Nothing: the value as it is.
+    Identity,
+    /// The natural logarithm of the value.
+    Log,
+    /// The natural logarithm of the value plus 1.
+    Log1p,
+}
+
+impl Transform {
+    /// The transform of the name the parameters give it.
+    fn named(name: &str) -> Option<Self> {
+        match name {
+            "log" => Some(Self::Log),
+            "log1p" => Some(Self::Log1p),
+            _ => None,
+        }
+    }
+
+    /// The value transformed; `None` when it has no logarithm.
+    fn of(self, value: f64) -> Option<f64> {
+        match self {
+            Self::Identity => Some(value),
+            Self::Log => (value > 0.0).then(|| value.ln()),
+            Self::Log1p => (value > -1.0).then(|| value.ln_1p()),
+        }
+    }
+
+    /// The value a transformed number came from, to nine significant
+    /// figures: the exponential gives `10.000000000000002` back for the
+    /// logarithm of 10, and a reader is shown `10`.
+    fn back(self, number: f64) -> f64 {
+        let value = match self {
+            Self::Identity => return number,
+            Self::Log => number.exp(),
+            Self::Log1p => number.exp_m1(),
+        };
+        format!("{value:.8e}").parse().unwrap_or(value)
+    }
+
+    /// What the heading of the variable says after its name.
+    fn mark(self) -> &'static str {
+        match self {
+            Self::Identity => "",
+            Self::Log => " (log)",
+            Self::Log1p => " (log1p)",
+        }
+    }
+}
+
 /// Where the number of a variable comes from.
 #[derive(Debug, Clone, PartialEq)]
 enum Source {
-    /// A measured value of the unit.
-    Value(ValueName),
+    /// A measured value of the unit, as it is or transformed.
+    Value(ValueName, Transform),
     /// A condition, turned into a number by a map.
     Map {
         condition: ConditionKey,
@@ -163,7 +257,9 @@ impl Variable {
     /// The number of the variable for a unit; `None` when the unit has none.
     fn of(&self, unit: &FactorUnit) -> Option<f64> {
         let number = match &self.source {
-            Source::Value(name) => unit.values.get(name).copied(),
+            Source::Value(name, transform) => {
+                unit.values.get(name).and_then(|value| transform.of(*value))
+            }
             Source::Map { condition, map } => unit
                 .conditions
                 .get(condition)
@@ -175,6 +271,104 @@ impl Variable {
                 .map(|text| if text == equals { 1.0 } else { 0.0 }),
         };
         number.filter(|number| number.is_finite())
+    }
+
+    /// The name the output gives the variable: its name, and for a
+    /// transformed value the transform.
+    fn label(&self) -> String {
+        match &self.source {
+            Source::Value(_, transform) => format!("{}{}", self.name, transform.mark()),
+            Source::Map { .. } | Source::Equals { .. } => self.name.clone(),
+        }
+    }
+
+    /// A number of the variable as a reader knows it: for a transformed
+    /// value the value it came from, otherwise the number.
+    fn shown(&self, number: f64) -> f64 {
+        match &self.source {
+            Source::Value(_, transform) => transform.back(number),
+            Source::Map { .. } | Source::Equals { .. } => number,
+        }
+    }
+
+    /// The units that have this number of the variable, in words: for an
+    /// indicator the condition it stands for, for a map the texts of the
+    /// condition it gives this number, for a value the name and the value.
+    fn level(&self, number: f64) -> String {
+        match &self.source {
+            Source::Equals { condition, equals } if number == 1.0 => {
+                format!("{condition} = {equals}")
+            }
+            Source::Equals { condition, equals } => format!("{condition} other than {equals}"),
+            Source::Map { condition, map } => {
+                let texts: Vec<&str> = map
+                    .iter()
+                    .filter(|(_, mapped)| **mapped == number)
+                    .map(|(text, _)| text.as_str())
+                    .collect();
+                format!("{condition} = {}", texts.join(" or "))
+            }
+            Source::Value(..) => format!("{} = {}", self.name, self.shown(number)),
+        }
+    }
+
+    /// The reason there is no fit when this variable alone separates the
+    /// good units from the bad: every bad unit has it at most a bound and
+    /// every good unit at least that bound, or the other way round. `None`
+    /// when it does not. `values` are the numbers of the variable over the
+    /// units fitted and `outcomes` their results (1 good, 0 bad), with both
+    /// kinds present and the variable not constant.
+    fn separation(&self, values: &[f64], outcomes: &[f64]) -> Option<String> {
+        let of = |good: bool| {
+            values
+                .iter()
+                .zip(outcomes)
+                .filter(move |(_, outcome)| (**outcome > 0.5) == good)
+                .map(|(value, _)| *value)
+        };
+        let lowest = |good: bool| of(good).fold(f64::INFINITY, f64::min);
+        let highest = |good: bool| of(good).fold(f64::NEG_INFINITY, f64::max);
+        let (good, bad) = (of(true).count(), of(false).count());
+        // Which kind lies above the other, if either does.
+        let (above, below) = if highest(false) <= lowest(true) {
+            (true, false)
+        } else if highest(true) <= lowest(false) {
+            (false, true)
+        } else {
+            return None;
+        };
+        let kind = |good: bool| if good { "good" } else { "bad" };
+        let low = values.iter().copied().fold(f64::INFINITY, f64::min);
+        let high = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let two_values = values.iter().all(|value| *value == low || *value == high);
+        let label = self.label();
+        let what = if two_values {
+            // One of the two values has units of one kind only: the high
+            // one when no unit of the kind below is there, else the low one.
+            let (pure, pure_kind) = if highest(below) < high {
+                (high, above)
+            } else {
+                (low, below)
+            };
+            let count = values.iter().filter(|value| **value == pure).count();
+            format!(
+                "all {count} units with {} are {}",
+                self.level(pure),
+                kind(pure_kind)
+            )
+        } else {
+            format!(
+                "every {} unit has {} at most {} and every {} unit at least {}",
+                kind(below),
+                self.name,
+                self.shown(highest(below)),
+                kind(above),
+                self.shown(lowest(above))
+            )
+        };
+        Some(format!(
+            "separation by {label}: {what} ({good} good and {bad} bad units fitted), so the likelihood has no maximum and there is no fit to report"
+        ))
     }
 }
 
@@ -193,10 +387,18 @@ fn variable(mut table: Params) -> Result<Variable, ParamError> {
     }
     let value = table.text("value")?;
     let condition = table.text("condition")?;
+    let transform = match table.text("transform")? {
+        None => Transform::Identity,
+        Some(_) if value.is_none() => {
+            return Err(table.invalid("transform", "a transform only of a value"));
+        }
+        Some(named) => Transform::named(&named)
+            .ok_or_else(|| table.invalid("transform", "\"log\" or \"log1p\""))?,
+    };
     let source = match (value, condition) {
         (Some(value), None) => {
             let refused = table.invalid("value", "a value name");
-            Source::Value(ValueName::new(value).map_err(|_| refused)?)
+            Source::Value(ValueName::new(value).map_err(|_| refused)?, transform)
         }
         (None, Some(condition)) => {
             let refused = table.invalid(
@@ -432,34 +634,50 @@ struct Fit {
 }
 
 /// Why a fit gives no figure.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum FitError {
     /// The variables are collinear: the information matrix is not positive
-    /// definite while the coefficients are small.
+    /// definite at the first step, where every unit weighs the same.
     Collinear,
-    /// The fit does not converge: a sign of separation.
-    NotConverging,
+    /// The variables together separate the units completely: coefficients
+    /// were found that put every good unit strictly on one side and every
+    /// bad unit strictly on the other.
+    Separated,
+    /// The fit did not converge, and no proof of separation was found.
+    NotConverged {
+        /// The column whose standardised coefficient was the largest in
+        /// size when the fit stopped; `None` when there was none to name.
+        column: Option<usize>,
+        /// That coefficient, per standard deviation of the column.
+        reached: f64,
+    },
 }
 
-impl FitError {
-    /// The reason of the finding.
-    fn reason(self) -> &'static str {
-        match self {
-            Self::Collinear => COLLINEAR,
-            Self::NotConverging => NOT_CONVERGING,
-        }
+/// The fit that stopped at these standardised coefficients (the constant
+/// first) without converging.
+fn not_converged(coefficients: &[f64]) -> FitError {
+    let largest = coefficients
+        .iter()
+        .enumerate()
+        .skip(1)
+        .filter(|(_, coefficient)| coefficient.is_finite())
+        .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()));
+    FitError::NotConverged {
+        column: largest.map(|(index, _)| index - 1),
+        reached: largest.map_or(0.0, |(_, coefficient)| *coefficient),
     }
 }
 
-/// The Cholesky factor of the information at standardised coefficients, or
-/// why there is none: collinear while every coefficient is small, not
-/// converging otherwise.
-fn factor_at(information: &Square, coefficients: &[f64]) -> Result<Square, FitError> {
-    cholesky(information).ok_or_else(|| {
-        if coefficients.iter().all(|c| c.abs() <= SMALL) {
-            FitError::Collinear
+/// Whether the coefficients put every good row strictly on the positive
+/// side and every bad row strictly on the negative side: the proof that the
+/// rows are completely separated.
+fn separates(design: &[Vec<f64>], outcomes: &[f64], coefficients: &[f64]) -> bool {
+    design.iter().zip(outcomes).all(|(row, outcome)| {
+        let side = dot(row, coefficients);
+        if *outcome > 0.5 {
+            side > 0.0
         } else {
-            FitError::NotConverging
+            side < 0.0
         }
     })
 }
@@ -485,19 +703,24 @@ fn standardise(rows: &[Vec<f64>], column: usize) -> Option<(f64, f64)> {
 
 /// Fits good (1) or bad (0) on a constant and the columns of the rows.
 /// [`FitError::Collinear`] when the columns are collinear;
-/// [`FitError::NotConverging`] when the fit does not converge (see the
-/// module doc), when a column has one value, or when the rows are not all of
-/// one length.
+/// [`FitError::Separated`] when a step of the fit parts every good row from
+/// every bad one; [`FitError::NotConverged`] when the steps do not shrink to
+/// nothing (see the module doc), and also when a column has one value or
+/// the rows are not all of one length, which the caller rules out.
 fn fit(rows: &[Vec<f64>], outcomes: &[f64]) -> Result<Fit, FitError> {
-    use FitError::NotConverging;
-    let columns = rows.first().ok_or(NotConverging)?.len();
+    // Nothing to name: the rows are not ones a fit can start from.
+    const NO_START: FitError = FitError::NotConverged {
+        column: None,
+        reached: 0.0,
+    };
+    let columns = rows.first().ok_or(NO_START)?.len();
     if columns == 0 || outcomes.len() != rows.len() {
-        return Err(NotConverging);
+        return Err(NO_START);
     }
     let mut centres = Vec::with_capacity(columns);
     let mut scales = Vec::with_capacity(columns);
     for column in 0..columns {
-        let (centre, scale) = standardise(rows, column).ok_or(NotConverging)?;
+        let (centre, scale) = standardise(rows, column).ok_or(NO_START)?;
         centres.push(centre);
         scales.push(scale);
     }
@@ -514,20 +737,39 @@ fn fit(rows: &[Vec<f64>], outcomes: &[f64]) -> Result<Fit, FitError> {
 
     let mut coefficients = vec![0.0; columns + 1];
     let mut likelihood = log_likelihood(&design, outcomes, &coefficients);
-    let enough = TOLERANCE * rows.len() as f64;
-    let mut converged_information = None;
-    for _ in 0..MOST_ITERATIONS {
+    let mut converged = None;
+    for iteration in 0..MOST_ITERATIONS {
         let terms = newton_terms(&design, outcomes, &coefficients);
-        let (gradient, information) = terms.ok_or(NotConverging)?;
-        // Converged when the score is 0 to within the tolerance; a step that
-        // only shrank by halving says nothing about that.
-        let score = gradient.iter().fold(0.0_f64, |most, g| most.max(g.abs()));
-        if score.is_finite() && score <= enough {
-            converged_information = Some(information);
+        let (gradient, information) = terms.ok_or_else(|| not_converged(&coefficients))?;
+        let factor = match cholesky(&information) {
+            Some(factor) => factor,
+            // At the first step every coefficient is 0 and every row weighs
+            // the same: no curvature there is a column repeating the others.
+            None if iteration == 0 => return Err(FitError::Collinear),
+            // Later, the curvature was lost as the coefficients grew.
+            None => return Err(not_converged(&coefficients)),
+        };
+        let step = solve(&factor, &gradient).ok_or_else(|| not_converged(&coefficients))?;
+        // Converged when the full Newton step would move no coefficient:
+        // the gradient is 0 as measured by the curvature. A small gradient
+        // alone says nothing, since under separation the curvature is as
+        // small; nor does a step that only shrank by halving.
+        // The step is measured against the size of the coefficient it
+        // moves: a far-out unit stretches the scale of its column, and the
+        // coefficient and the rounding of its step grow with that scale.
+        // Under separation the step stays a fixed share of a coefficient
+        // that grows by it, far above the tolerance.
+        if step.iter().any(|change| !change.is_finite()) {
+            return Err(not_converged(&coefficients));
+        }
+        let settled = step
+            .iter()
+            .zip(&coefficients)
+            .all(|(change, coefficient)| change.abs() <= TOLERANCE * (1.0 + coefficient.abs()));
+        if settled {
+            converged = Some(factor);
             break;
         }
-        let factor = factor_at(&information, &coefficients)?;
-        let step = solve(&factor, &gradient).ok_or(NotConverging)?;
         let floor = likelihood - 1e-12 * likelihood.abs().max(1.0);
         let mut length = 1.0;
         let mut accepted = None;
@@ -546,46 +788,43 @@ fn fit(rows: &[Vec<f64>], outcomes: &[f64]) -> Result<Fit, FitError> {
         }
         // Halving that finds no step keeping the likelihood is not
         // convergence.
-        let (next, next_likelihood) = accepted.ok_or(NotConverging)?;
+        let (next, next_likelihood) = accepted.ok_or_else(|| not_converged(&coefficients))?;
         coefficients = next;
         likelihood = next_likelihood;
         if coefficients
             .iter()
-            .any(|coefficient| !coefficient.is_finite() || coefficient.abs() > DIVERGED)
+            .any(|coefficient| !coefficient.is_finite())
         {
-            return Err(NotConverging);
+            return Err(not_converged(&coefficients));
+        }
+        if separates(&design, outcomes, &coefficients) {
+            return Err(FitError::Separated);
         }
     }
-    let information = converged_information.ok_or(NotConverging)?;
-    for row in &design {
-        let p = sigmoid(dot(row, &coefficients));
-        if !(EXTREME..=1.0 - EXTREME).contains(&p) {
-            return Err(NotConverging);
-        }
-    }
+    let stopped = not_converged(&coefficients);
+    let factor = converged.ok_or(stopped)?;
 
-    let factor = factor_at(&information, &coefficients)?;
     let mut original = vec![0.0; columns + 1];
     let mut errors = Vec::with_capacity(columns);
-    let mut constant = *coefficients.first().ok_or(NotConverging)?;
+    let mut constant = *coefficients.first().ok_or(stopped)?;
     for column in 0..columns {
         let index = column + 1;
         let mut unit = vec![0.0; columns + 1];
-        *unit.get_mut(index).ok_or(NotConverging)? = 1.0;
+        *unit.get_mut(index).ok_or(stopped)? = 1.0;
         let variance = *solve(&factor, &unit)
-            .ok_or(NotConverging)?
+            .ok_or(stopped)?
             .get(index)
-            .ok_or(NotConverging)?;
+            .ok_or(stopped)?;
         if variance <= 0.0 || !variance.is_finite() {
-            return Err(NotConverging);
+            return Err(stopped);
         }
-        let scale = *scales.get(column).ok_or(NotConverging)?;
-        let coefficient = *coefficients.get(index).ok_or(NotConverging)? / scale;
-        constant -= coefficient * *centres.get(column).ok_or(NotConverging)?;
-        *original.get_mut(index).ok_or(NotConverging)? = coefficient;
+        let scale = *scales.get(column).ok_or(stopped)?;
+        let coefficient = *coefficients.get(index).ok_or(stopped)? / scale;
+        constant -= coefficient * *centres.get(column).ok_or(stopped)?;
+        *original.get_mut(index).ok_or(stopped)? = coefficient;
         errors.push(variance.sqrt() / scale);
     }
-    *original.first_mut().ok_or(NotConverging)? = constant;
+    *original.first_mut().ok_or(stopped)? = constant;
     Ok(Fit {
         coefficients: original,
         errors,
@@ -691,7 +930,7 @@ impl FactorAnalysis for Logit {
                 Some(first) => values.all(|value| value == first),
             };
             if constant {
-                one_value.push(variable.name.as_str());
+                one_value.push(variable.label());
             } else {
                 kept.push(index);
             }
@@ -705,9 +944,47 @@ impl FactorAnalysis for Logit {
             kept.iter().filter_map(|i| row.get(*i).copied()).collect()
         };
         let design: Vec<Vec<f64>> = rows.iter().map(pick).collect();
+        // A variable that separates the units on its own: told before the
+        // fit, from the rows, with the variable and the counts.
+        for (column, index) in kept.iter().enumerate() {
+            let values: Vec<f64> = design
+                .iter()
+                .filter_map(|row| row.get(column).copied())
+                .collect();
+            let separation = self
+                .variables
+                .get(*index)
+                .and_then(|variable| variable.separation(&values, &outcomes));
+            if let Some(reason) = separation {
+                return Finding::unavailable(NAME, reason);
+            }
+        }
         let result = match fit(&design, &outcomes) {
             Ok(result) => result,
-            Err(error) => return Finding::unavailable(NAME, error.reason()),
+            Err(FitError::Collinear) => return Finding::unavailable(NAME, COLLINEAR),
+            Err(FitError::Separated) => return Finding::unavailable(NAME, SEPARATED),
+            Err(FitError::NotConverged { column, reached }) => {
+                let named = column
+                    .and_then(|column| kept.get(column))
+                    .and_then(|index| self.variables.get(*index));
+                let largest = named.map_or_else(String::new, |variable| {
+                    format!(
+                        ": the largest coefficient, of {}, had reached {reached:.1} per standard deviation",
+                        variable.label()
+                    )
+                });
+                // With one variable, and no separation by it, the
+                // likelihood has its maximum: only the arithmetic can fail.
+                let behind = if kept.len() > 1 {
+                    "; a combination of the variables may, or the variables are too nearly collinear or too stretched by a few units for the steps to be computed"
+                } else {
+                    ", so the likelihood has a maximum: the variable is too stretched by a few units for the steps to be computed (a transform of the value may help)"
+                };
+                let why = format!(
+                    "the fit did not converge{largest}. No variable separates the good units from the bad on its own{behind}"
+                );
+                return Finding::unavailable(NAME, why);
+            }
         };
         let Some(z) = normal_quantile(0.975) else {
             return Finding::unavailable(NAME, "the normal quantile could not be computed");
@@ -765,9 +1042,10 @@ impl FactorAnalysis for Logit {
             let Some(variable) = self.variables.get(*index) else {
                 continue;
             };
-            let (part, excludes_one) = variable_part(&variable.name, slope, z);
+            let label = variable.label();
+            let (part, excludes_one) = variable_part(&label, slope, z);
             if excludes_one {
-                found.push(variable.name.as_str());
+                found.push(label);
             }
             finding = finding.part(part);
         }
@@ -980,17 +1258,417 @@ mod tests {
     }
 
     #[test]
-    fn a_separated_set_is_reported_as_not_converging() {
+    fn a_variable_that_separates_the_units_is_named_with_its_bound_and_counts() {
+        let reason = |finding: &Finding| match finding.evidence() {
+            Evidence::Unavailable(reason) => reason.clone(),
+            other => panic!("{other:?}"),
+        };
+        // Every unit of size 11 or more is good, every other bad.
         let mut units = Vec::new();
         for size in 1..=20 {
             units.push(unit(size, size > 10, None, &[("size", size as f64)]));
         }
         let size = table(&[("name", text("size")), ("value", text("size"))]);
-        let finding = run(&analysis(vec![size], &[]), &units);
-        let reason = Evidence::Unavailable(NOT_CONVERGING.to_owned());
-        assert_eq!(finding.evidence(), &reason);
+        let finding = run(&analysis(vec![size.clone()], &[]), &units);
+        assert_eq!(
+            reason(&finding),
+            "separation by size: every bad unit has size at most 10 and every good unit at least 11 (10 good and 10 bad units fitted), so the likelihood has no maximum and there is no fit to report"
+        );
         assert!(finding.figures().is_empty());
         assert!(finding.parts().is_empty());
+        // As a logarithm the bounds are given as sizes, not as logarithms.
+        let log = table(&[
+            ("name", text("size")),
+            ("value", text("size")),
+            ("transform", text("log")),
+        ]);
+        let finding = run(&analysis(vec![log], &[]), &units);
+        assert!(
+            reason(&finding).starts_with(
+                "separation by size (log): every bad unit has size at most 10 and every good unit at least 11 ("
+            ),
+            "{}",
+            reason(&finding)
+        );
+        // The two kinds meet at one size: still no maximum.
+        units.push(unit(21, true, None, &[("size", 10.0)]));
+        let finding = run(&analysis(vec![size], &[]), &units);
+        assert!(
+            reason(&finding).starts_with(
+                "separation by size: every bad unit has size at most 10 and every good unit at least 10 (11 good and 10 bad"
+            ),
+            "{}",
+            reason(&finding)
+        );
+        // A workflow with no bad unit: the level is named with its count,
+        // whichever side it is on.
+        let no_bad = table_units(30, 0, 20, 25);
+        let finding = run(&analysis(vec![indicator()], &[]), &no_bad);
+        assert!(
+            reason(&finding).starts_with(
+                "separation by integration: all 30 units with workflow = integration are good (50 good and 25 bad"
+            ),
+            "{}",
+            reason(&finding)
+        );
+        let no_good = table_units(30, 10, 0, 25);
+        let finding = run(&analysis(vec![indicator()], &[]), &no_good);
+        assert!(
+            reason(&finding).starts_with(
+                "separation by integration: all 25 units with workflow other than integration are bad (30 good and 35 bad"
+            ),
+            "{}",
+            reason(&finding)
+        );
+        // A condition mapped to numbers names the text of the level.
+        let mapped = table(&[
+            ("name", text("integration")),
+            ("condition", text("workflow")),
+            (
+                "map",
+                table(&[
+                    ("unit", Param::Number(0.0)),
+                    ("integration", Param::Number(1.0)),
+                ]),
+            ),
+        ]);
+        let finding = run(&analysis(vec![mapped.clone()], &[]), &no_bad);
+        assert!(
+            reason(&finding).starts_with(
+                "separation by integration: all 30 units with workflow = integration are good ("
+            ),
+            "{}",
+            reason(&finding)
+        );
+        let finding = run(&analysis(vec![mapped], &[]), &no_good);
+        assert!(
+            reason(&finding).starts_with(
+                "separation by integration: all 25 units with workflow = unit are bad ("
+            ),
+            "{}",
+            reason(&finding)
+        );
+        // Both kinds on both sides: no separation, a fit.
+        let fitted = run(
+            &analysis(vec![indicator()], &[]),
+            &table_units(30, 1, 20, 25),
+        );
+        assert_eq!(fitted.parts().len(), 1);
+    }
+
+    /// The rows `(x1, x2)` of a grid from -2 to 2, good when their sum is
+    /// above 0 and bad when it is below; the rows whose sum is 0 are given
+    /// once good and once bad when `on_the_bound`, and left out otherwise.
+    /// Neither column separates the rows; their sum does.
+    fn grid(on_the_bound: bool) -> (Vec<Vec<f64>>, Vec<f64>) {
+        let mut rows = Vec::new();
+        let mut outcomes = Vec::new();
+        for x1 in -2..=2 {
+            for x2 in -2..=2 {
+                let row = vec![f64::from(x1), f64::from(x2)];
+                match (x1 + x2).cmp(&0) {
+                    std::cmp::Ordering::Greater => {
+                        rows.push(row);
+                        outcomes.push(1.0);
+                    }
+                    std::cmp::Ordering::Less => {
+                        rows.push(row);
+                        outcomes.push(0.0);
+                    }
+                    std::cmp::Ordering::Equal if on_the_bound => {
+                        rows.push(row.clone());
+                        outcomes.push(1.0);
+                        rows.push(row);
+                        outcomes.push(0.0);
+                    }
+                    std::cmp::Ordering::Equal => {}
+                }
+            }
+        }
+        (rows, outcomes)
+    }
+
+    #[test]
+    fn variables_that_separate_together_are_told_from_a_fit_that_did_not_converge() {
+        // Completely: some coefficients part every good row from every bad.
+        let (rows, outcomes) = grid(false);
+        assert_eq!(fit(&rows, &outcomes), Err(FitError::Separated));
+        // With rows of both kinds on the bound there is no such proof, and
+        // no maximum either: the steps never shrink, and the fit says that
+        // it did not converge, with the column that grew.
+        let (rows, outcomes) = grid(true);
+        match fit(&rows, &outcomes) {
+            Err(FitError::NotConverged {
+                column: Some(_),
+                reached,
+            }) => assert!(reached > 5.0, "{reached}"),
+            other => panic!("{other:?}"),
+        }
+        // Through the method, each has its own reason, and only the first
+        // says separation.
+        let through = |on_the_bound: bool| {
+            let (rows, outcomes) = grid(on_the_bound);
+            let units: Vec<FactorUnit> = rows
+                .iter()
+                .zip(&outcomes)
+                .enumerate()
+                .map(|(index, (row, outcome))| {
+                    let values = [("a", row[0]), ("b", row[1])];
+                    unit(index, *outcome > 0.5, None, &values)
+                })
+                .collect();
+            let a = table(&[("name", text("a")), ("value", text("a"))]);
+            let b = table(&[("name", text("b")), ("value", text("b"))]);
+            match run(&analysis(vec![a, b], &[]), &units).evidence() {
+                Evidence::Unavailable(reason) => reason.clone(),
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(through(false), SEPARATED);
+        let stopped = through(true);
+        assert!(
+            stopped.starts_with("the fit did not converge: the largest coefficient, of "),
+            "{stopped}"
+        );
+        assert!(
+            stopped.contains("No variable separates the good units from the bad on its own; a combination of the variables may"),
+            "{stopped}"
+        );
+        assert!(!stopped.contains("separation"), "{stopped}");
+    }
+
+    #[test]
+    fn a_unit_far_out_on_a_long_tail_is_fitted_and_not_called_separation() {
+        // Counts 1 to 20, ten units each, more of them good the larger the
+        // count, and one good unit at 5000. No count separates the kinds.
+        let mut rows = Vec::new();
+        let mut outcomes = Vec::new();
+        for count in 1..=20 {
+            for unit in 0..10 {
+                rows.push(vec![f64::from(count)]);
+                outcomes.push(if unit < count / 2 { 1.0 } else { 0.0 });
+            }
+        }
+        let without = fit(&rows, &outcomes).unwrap();
+        rows.push(vec![5000.0]);
+        outcomes.push(1.0);
+        let with = fit(&rows, &outcomes).unwrap();
+        // Its fitted probability is 1 to within any tolerance, and it moves
+        // the slope of the others by next to nothing.
+        let far = sigmoid(with.coefficients[0] + with.coefficients[1] * 5000.0);
+        assert!(far > 1.0 - 1e-10, "{far}");
+        let (slope, before) = (with.coefficients[1], without.coefficients[1]);
+        assert!(
+            slope > 0.0 && (slope - before).abs() < 1e-6 * before,
+            "{slope} {before}"
+        );
+        // Two hundred times further out, the column is stretched as much
+        // again and the fit is the same: the steps are measured against the
+        // coefficient they move.
+        let mut further = rows.clone();
+        let last = further.len() - 1;
+        further[last] = vec![1e6];
+        let further = fit(&further, &outcomes).unwrap();
+        let slope = further.coefficients[1];
+        assert!((slope - before).abs() < 1e-6 * before, "{slope} {before}");
+        // The logarithm of the count fits too, through the method.
+        let units: Vec<FactorUnit> = rows
+            .iter()
+            .zip(&outcomes)
+            .enumerate()
+            .map(|(index, (row, outcome))| unit(index, *outcome > 0.5, None, &[("calls", row[0])]))
+            .collect();
+        let log = table(&[
+            ("name", text("calls")),
+            ("value", text("calls")),
+            ("transform", text("log1p")),
+        ]);
+        let finding = run(&analysis(vec![log], &[]), &units);
+        assert_eq!(finding.evidence(), &Evidence::Enough);
+        let ratio = scalar_of(figure(&finding, "calls (log1p)", "odds ratio"));
+        assert!(ratio > 1.0, "{ratio}");
+    }
+
+    #[test]
+    fn a_transform_is_the_logarithm_of_the_value_and_leaves_out_what_has_none() {
+        assert_eq!(Transform::Log.of(1.0), Some(0.0));
+        assert_eq!(Transform::Log.of(0.0), None);
+        assert_eq!(Transform::Log.of(-1.0), None);
+        assert_eq!(Transform::Log1p.of(0.0), Some(0.0));
+        assert_eq!(Transform::Log1p.of(-1.0), None);
+        assert_eq!(Transform::Identity.of(-3.0), Some(-3.0));
+        // A unit whose value has no logarithm is counted as left out.
+        let mut units = Vec::new();
+        for index in 0..40 {
+            let calls = if index < 4 { 0.0 } else { index as f64 };
+            units.push(unit(
+                index,
+                index % 3 == 0 || index > 30,
+                None,
+                &[("calls", calls)],
+            ));
+        }
+        let log = table(&[
+            ("name", text("calls")),
+            ("value", text("calls")),
+            ("transform", text("log")),
+        ]);
+        let finding = run(&analysis(vec![log], &[]), &units);
+        assert_eq!(top(&finding, "units fitted"), Quantity::Count(36));
+        let missing = top(&finding, "units left out missing a variable");
+        assert_eq!(missing, Quantity::Count(4));
+        let headings: Vec<&str> = finding.parts().iter().map(|p| p.heading.as_str()).collect();
+        assert_eq!(headings, ["calls (log)"]);
+        // The transform is one of the two, and only of a value.
+        let odd = table(&[
+            ("name", text("x")),
+            ("value", text("calls")),
+            ("transform", text("sqrt")),
+        ]);
+        assert!(matches!(
+            build_method(NAME, given(vec![odd])),
+            Err(ParamError::Invalid { ref key, .. }) if key == "transform"
+        ));
+        let of_a_condition = table(&[
+            ("name", text("x")),
+            ("condition", text("workflow")),
+            ("equals", text("unit")),
+            ("transform", text("log")),
+        ]);
+        assert!(matches!(
+            build_method(NAME, given(vec![of_a_condition])),
+            Err(ParamError::Invalid { ref key, .. }) if key == "transform"
+        ));
+    }
+
+    /// The inverse of a small matrix by Gauss-Jordan elimination with
+    /// pivoting: a second way to it, apart from the Cholesky factor the fit
+    /// uses.
+    fn inverse(matrix: &[Vec<f64>]) -> Vec<Vec<f64>> {
+        let size = matrix.len();
+        let mut work: Vec<Vec<f64>> = matrix
+            .iter()
+            .enumerate()
+            .map(|(row, cells)| {
+                let identity = (0..size).map(|column| if column == row { 1.0 } else { 0.0 });
+                cells.iter().copied().chain(identity).collect()
+            })
+            .collect();
+        for column in 0..size {
+            let pivot = (column..size)
+                .max_by(|a, b| work[*a][column].abs().total_cmp(&work[*b][column].abs()))
+                .unwrap();
+            work.swap(column, pivot);
+            let divisor = work[column][column];
+            for cell in &mut work[column] {
+                *cell /= divisor;
+            }
+            let pivot_row = work[column].clone();
+            for (row, cells) in work.iter_mut().enumerate() {
+                if row != column {
+                    let factor = cells[column];
+                    for (cell, pivot_cell) in cells.iter_mut().zip(&pivot_row) {
+                        *cell -= factor * pivot_cell;
+                    }
+                }
+            }
+        }
+        work.into_iter()
+            .map(|cells| cells[size..].to_vec())
+            .collect()
+    }
+
+    /// Three hundred rows of three variables of different scales, with
+    /// results drawn from a logistic model of them.
+    fn drawn() -> (Vec<Vec<f64>>, Vec<f64>) {
+        let mut generator = Generator::new(9);
+        let mut rows = Vec::new();
+        let mut outcomes = Vec::new();
+        for _ in 0..300 {
+            let x1 = generator.normal();
+            let x2 = 10.0 * generator.uniform();
+            let x3 = if generator.uniform() < 0.4 { 1.0 } else { 0.0 };
+            let p = sigmoid(0.5 + 0.8 * x1 - 0.2 * x2 + 0.7 * x3);
+            outcomes.push(if generator.uniform() < p { 1.0 } else { 0.0 });
+            rows.push(vec![x1, x2, x3]);
+        }
+        (rows, outcomes)
+    }
+
+    #[test]
+    fn the_standard_errors_are_the_roots_of_the_inverse_information() {
+        // On the original scale, at the fit: the information is X'WX with
+        // W = p (1 - p), and the variance of a coefficient is the entry of
+        // its inverse on the diagonal.
+        let (rows, outcomes) = drawn();
+        let result = fit(&rows, &outcomes).unwrap();
+        let mut information = vec![vec![0.0_f64; 4]; 4];
+        for row in &rows {
+            let full: Vec<f64> = std::iter::once(1.0).chain(row.iter().copied()).collect();
+            let p = sigmoid(dot(&full, &result.coefficients));
+            for (r, x_r) in full.iter().enumerate() {
+                for (c, x_c) in full.iter().enumerate() {
+                    information[r][c] += p * (1.0 - p) * x_r * x_c;
+                }
+            }
+        }
+        let covariance = inverse(&information);
+        for (column, error) in result.errors.iter().enumerate() {
+            let expected = covariance[column + 1][column + 1].sqrt();
+            assert!(close(*error, expected), "{column}: {error} {expected}");
+        }
+    }
+
+    #[test]
+    fn the_unit_of_a_variable_changes_its_coefficient_and_nothing_else() {
+        // The second variable in a unit a thousand times smaller: its
+        // coefficient and its error are a thousandth, so its z, its p value
+        // and whether its interval holds 1 are the same; the others and the
+        // constant do not move.
+        let (rows, outcomes) = drawn();
+        let scaled: Vec<Vec<f64>> = rows
+            .iter()
+            .map(|row| vec![row[0], row[1] * 1000.0, row[2] + 50.0])
+            .collect();
+        let plain = fit(&rows, &outcomes).unwrap();
+        let other = fit(&scaled, &outcomes).unwrap();
+        assert!(close(other.coefficients[2] * 1000.0, plain.coefficients[2]));
+        assert!(close(other.errors[1] * 1000.0, plain.errors[1]));
+        for column in [0, 2] {
+            assert!(close(
+                other.coefficients[column + 1],
+                plain.coefficients[column + 1]
+            ));
+            assert!(close(other.errors[column], plain.errors[column]));
+        }
+        // The third variable moved by 50: only the constant takes it up.
+        let shifted = plain.coefficients[0] - 50.0 * plain.coefficients[3];
+        assert!(
+            close(other.coefficients[0], shifted),
+            "{}",
+            other.coefficients[0]
+        );
+    }
+
+    #[test]
+    fn the_fit_is_at_the_maximum_of_the_likelihood() {
+        // No coefficient moved either way by a little gives a likelihood as
+        // high: the fit is the maximum, not a point where the steps stopped.
+        let (rows, outcomes) = drawn();
+        let result = fit(&rows, &outcomes).unwrap();
+        let design: Vec<Vec<f64>> = rows
+            .iter()
+            .map(|row| std::iter::once(1.0).chain(row.iter().copied()).collect())
+            .collect();
+        let best = log_likelihood(&design, &outcomes, &result.coefficients);
+        for index in 0..4 {
+            for change in [-1e-3, 1e-3] {
+                let mut moved = result.coefficients.clone();
+                moved[index] += change;
+                let there = log_likelihood(&design, &outcomes, &moved);
+                assert!(there < best, "{index} {change}: {there} {best}");
+            }
+        }
     }
 
     #[test]

@@ -543,9 +543,20 @@
 //! - `utility` gives no conclusion for groups split after the fact. "Too
 //!   few" and "no value" are states of the evidence, not codes of a
 //!   conclusion.
-//! - The figures of the regression (`logit`) are checked by identities, such
-//!   as the odds ratio of a two by two table and the score equations at the
-//!   fit. They are not yet checked against another implementation.
+//! - The figures of the regression (`logit`) are checked by what makes them
+//!   right: the closed form of a two by two table, the score equations and
+//!   the maximum of the likelihood at the fit, the standard errors against
+//!   the inverse of the information computed a second way, and the same
+//!   answer whatever the unit of a variable. They are not compared with
+//!   another implementation.
+//! - `logit` says `separation` only with its proof: one variable with its
+//!   bound, or coefficients that part every good unit from every bad one. A
+//!   combination of variables that separates the units except for some on
+//!   its bound is not proved: the fit then says that it did not converge,
+//!   and names the variable whose coefficient grew largest. The same reason
+//!   is given when the steps of the fit cannot be computed to its
+//!   tolerance, as for columns that are nearly collinear; the reason does
+//!   not tell the two apart ([`domain::analysis::logit`]).
 //! - `paired` pairs one unit of a case in each group: of several units of a
 //!   case in one group, the latest stands and the others are left out (the
 //!   finding counts them). It concludes only for groups assigned by an
