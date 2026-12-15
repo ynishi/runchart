@@ -912,10 +912,10 @@ fn input_without_durations() -> Input {
 fn a_metric_with_no_counted_unit_is_left_out_of_the_text_and_named_and_the_json_keeps_it() {
     let input = input_without_durations();
     let definitions = Definitions::defaults_for(&input.records);
-    let closing =
-        "metrics left out, no unit of the slice counted: duration v1 (--json gives them)\n";
+    let closing = "metrics left out, no unit of the slice counted: duration v1 (units 12: counted 0, no judgement 0, absent value 12) (--json gives them)\n";
     let whole = usecase::report(&input, &definitions, &Slice::whole());
     let text = report_text(&whole);
+    assert!(text.contains("\nunits of the slice: 12\n"), "{text}");
     assert!(!text.contains("duration v1:"), "{text}");
     assert!(text.contains("review v1: 7/12"), "{text}");
     assert!(text.contains("cost v1: n 8  "), "{text}");

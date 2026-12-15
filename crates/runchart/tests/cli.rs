@@ -257,8 +257,9 @@ fn a_metric_with_no_counted_unit_is_left_out_of_the_text_and_kept_in_the_json() 
         "records.jsonl",
         &records(40, two_groups, |unit| unit % 5 != 0),
     );
-    let closing =
-        "metrics left out, no unit of the slice counted: duration v1 (--json gives them)\n";
+    // The closing line gives the counts of the metric left out: every one
+    // of its 40 units lacks the value.
+    let closing = "metrics left out, no unit of the slice counted: duration v1 (units 40: counted 0, no judgement 0, absent value 40) (--json gives them)\n";
     for command in [
         vec!["report"],
         vec!["report", "--by", "group"],
@@ -272,6 +273,10 @@ fn a_metric_with_no_counted_unit_is_left_out_of_the_text_and_kept_in_the_json() 
             .unwrap_or_else(|| panic!("{command:?}: {text}"));
         assert!(!before.contains("duration"), "{command:?}: {text}");
         assert!(before.contains("cost v1"), "{command:?}: {text}");
+        assert!(
+            before.contains("\nunits of the slice: 40\n"),
+            "{command:?}: {text}"
+        );
     }
     let json = runchart(&["report", "--json"], &[&file]);
     let json: serde_json::Value = serde_json::from_str(&stdout(&json)).unwrap();
@@ -296,6 +301,96 @@ fn a_metric_with_no_counted_unit_is_left_out_of_the_text_and_kept_in_the_json() 
 }
 
 #[test]
+fn a_slice_no_metric_counts_says_how_many_units_it_holds() {
+    let dir = workdir("units-of-slice");
+    // Two units of the cell `plan` with no judgement, cost or duration, and
+    // one of `implement` that is judged and has a cost.
+    let text = concat!(
+        r#"{"v":1,"kind":"trial","id":"t1","unit":"u1","cell":"plan","at":"2026-12-01T00:00:00Z","conditions":{"group":"a"}}"#,
+        "\n",
+        r#"{"v":1,"kind":"trial","id":"t2","unit":"u2","cell":"plan","at":"2026-12-01T00:01:00Z","conditions":{"group":"b"}}"#,
+        "\n",
+        r#"{"v":1,"kind":"trial","id":"t3","unit":"u3","cell":"implement","at":"2026-12-01T00:02:00Z","cost":1.0}"#,
+        "\n",
+        r#"{"v":1,"kind":"judgement","lens":"review","unit":"u3","verdict":"good","at":"2026-12-01T00:03:00Z"}"#,
+        "\n",
+    );
+    let file = write(&dir, "records.jsonl", text);
+    let closing = concat!(
+        "metrics left out, no unit of the slice counted: ",
+        "review v1 (units 2: counted 0, no judgement 2, absent value 0), ",
+        "cost v1 (units 2: counted 0, no judgement 0, absent value 2), ",
+        "duration v1 (units 2: counted 0, no judgement 0, absent value 2) ",
+        "(--json gives them)\n"
+    );
+    // The slice holds two units and no metric counts one: the report says
+    // both, and for each metric what its units lack.
+    for command in [
+        vec!["report", "--cell", "plan"],
+        vec!["report", "--cell", "plan", "--by", "group"],
+        vec!["report", "--cell", "plan", "--by", "group", "--compact"],
+    ] {
+        let output = runchart(&command, &[&file]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let text = stdout(&output);
+        assert!(
+            text.contains("\nunits of the slice: 2\n"),
+            "{command:?}: {text}"
+        );
+        assert!(text.ends_with(closing), "{command:?}: {text}");
+    }
+    // A cell no trial has: the slice holds none, and the metrics are named
+    // with no counts.
+    let none = "\nunits of the slice: 0 (the slice selects no unit)\n";
+    let text = stdout(&runchart(&["report", "--cell", "pln"], &[&file]));
+    assert!(text.contains(none), "{text}");
+    assert!(
+        text.ends_with(
+            "metrics left out, no unit of the slice counted: review v1, cost v1, duration v1 (--json gives them)\n"
+        ),
+        "{text}"
+    );
+    // By a key such a slice has no group: after the line of the units
+    // comes the heading of the split and nothing else, no row, no closing
+    // line, and not that no metric is defined.
+    for command in [
+        vec!["report", "--cell", "pln", "--by", "group"],
+        vec!["report", "--cell", "pln", "--by", "group", "--compact"],
+    ] {
+        let text = stdout(&runchart(&command, &[&file]));
+        let rest = text
+            .split_once(none)
+            .unwrap_or_else(|| panic!("{command:?}: {text}"))
+            .1;
+        assert!(rest.starts_with("by group ("), "{command:?}: {text}");
+        assert_eq!(rest.lines().count(), 1, "{command:?}: {text}");
+    }
+    // The whole holds three, one of them counted.
+    let whole = stdout(&runchart(&["report"], &[&file]));
+    assert!(whole.contains("\nunits of the slice: 3\n"), "{whole}");
+    assert!(whole.contains("review v1: 1/1  "), "{whole}");
+    // The JSON states the units beside the slice.
+    for (cell, units) in [("plan", 2), ("pln", 0)] {
+        for extra in [&[][..], &["--by", "group"][..]] {
+            let mut args = vec!["report", "--json", "--cell", cell];
+            args.extend_from_slice(extra);
+            let json: serde_json::Value =
+                serde_json::from_str(&stdout(&runchart(&args, &[&file]))).unwrap();
+            assert_eq!(json["units"], units, "{args:?}: {json}");
+        }
+    }
+    // The other commands keep their documents as they were.
+    let json: serde_json::Value = serde_json::from_str(&stdout(&runchart(
+        &[
+            "analyse", "--json", "--method", "wilson", "--metric", "review",
+        ],
+        &[&file],
+    )))
+    .unwrap();
+    assert!(json.get("units").is_none(), "{json}");
+}
+
+#[test]
 fn report_by_compact_prints_a_row_a_group_with_the_figures_of_the_long_form() {
     let dir = workdir("report-by-compact");
     let file = write(
@@ -313,7 +408,8 @@ fn report_by_compact_prints_a_row_a_group_with_the_figures_of_the_long_form() {
         .1
         .lines()
         .collect();
-    // Two lines of headings, a row a group, the counts, the metric left out.
+    // Two lines of headings, a row a group, the counts, the metric left out
+    // (the units of the slice are stated before the heading of the split).
     assert_eq!(table.len(), 6, "{compact}");
     assert!(
         table[0].contains("review v1") && table[0].contains("cost v1"),
@@ -2468,10 +2564,11 @@ fn a_reason_selects_its_units_and_by_reason_breaks_it_down_by_a_condition() {
     // No record carries a duration: that metric alone is left out and named.
     assert!(
         report.ends_with(
-            "metrics left out, no unit of the slice counted: duration v1 (--json gives them)\n"
+            "metrics left out, no unit of the slice counted: duration v1 (units 3: counted 0, no judgement 0, absent value 3) (--json gives them)\n"
         ),
         "{report}"
     );
+    assert!(report.contains("\nunits of the slice: 3\n"), "{report}");
 
     let output = runchart(&["report", "--judged", "review=good"], &[&file]);
     assert!(
@@ -2488,8 +2585,13 @@ fn a_reason_selects_its_units_and_by_reason_breaks_it_down_by_a_condition() {
         report.contains("no unit of the slice was judged so: reason review=typo\n"),
         "{report}"
     );
-    // Every metric rests on no unit: each is left out of the text and named.
+    // Every metric rests on no unit: each is left out of the text and named,
+    // and the report says that the slice holds none.
     assert!(!report.contains("(units 0: "), "{report}");
+    assert!(
+        report.contains("\nunits of the slice: 0 (the slice selects no unit)\n"),
+        "{report}"
+    );
     assert!(
         report.ends_with(
             "metrics left out, no unit of the slice counted: review v1, cost v1, duration v1 (--json gives them)\n"

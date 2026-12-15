@@ -637,6 +637,16 @@ impl Slice {
         (counts, not_recorded)
     }
 
+    /// How many units this slice holds: the units [`Slice::units`] selects
+    /// before any metric narrows them. A slice that holds none selects
+    /// nothing (a cell or a condition no trial has, a period with no
+    /// trial); one that holds some may still give a metric nothing to
+    /// count, when its units carry no judgement or value for it.
+    #[must_use]
+    pub fn unit_count(&self, records: &Records) -> u64 {
+        self.units(records, &Slice::whole()).len() as u64
+    }
+
     /// Whether the slice already fixes a value or a group of the condition
     /// `key`.
     #[must_use]

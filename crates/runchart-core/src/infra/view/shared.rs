@@ -216,10 +216,38 @@ pub(super) fn counted_by_none(counts: impl IntoIterator<Item = Counts>) -> bool 
     counts.into_iter().all(|counts| counts.counted == 0)
 }
 
+/// The line of `report` that says how many units the slice holds, whatever
+/// the metrics count of them. A slice that holds none says that nothing was
+/// selected: a cell or a condition no trial has, or a judgement or a value
+/// asked for that no unit has (the lines before it say which of these,
+/// where the header knows). So such a slice is told from one whose units
+/// are there and carry no judgement or value for a metric.
+pub(super) fn units_of_slice_text(units: u64) -> String {
+    if units == 0 {
+        "units of the slice: 0 (the slice selects no unit)\n".to_owned()
+    } else {
+        format!("units of the slice: {units}\n")
+    }
+}
+
 /// The closing line naming the metrics left out of the text by
-/// [`counted_by_none`], or nothing when there is none.
-pub(super) fn left_out_text<'a>(keys: impl IntoIterator<Item = &'a SeriesKey>) -> String {
-    let names: Vec<String> = keys.into_iter().map(ToString::to_string).collect();
+/// [`counted_by_none`], or nothing when there is none. A metric that reads
+/// some units of the slice has its counts after its name, as a row of a
+/// figure has them: they say whether its units lack a judgement or a value.
+/// A metric that reads none of them has its name alone.
+pub(super) fn left_out_text<'a>(
+    metrics: impl IntoIterator<Item = (&'a SeriesKey, Counts)>,
+) -> String {
+    let names: Vec<String> = metrics
+        .into_iter()
+        .map(|(key, counts)| {
+            if counts.selected == 0 {
+                key.to_string()
+            } else {
+                format!("{key} ({})", counts_text(counts))
+            }
+        })
+        .collect();
     if names.is_empty() {
         return String::new();
     }
@@ -261,6 +289,10 @@ pub(super) struct DocumentDto<'a, R> {
     pub(super) v: u32,
     pub(super) command: &'static str,
     pub(super) slice: String,
+    /// The units the slice holds, in the document of `report` only; added
+    /// to version 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) units: Option<u64>,
     pub(super) input: InputDto<'a>,
     pub(super) rows: Vec<R>,
 }
@@ -352,6 +384,7 @@ pub(super) fn document<R: Serialize>(
         v: JSON_VERSION,
         command,
         slice: slice.to_string(),
+        units: None,
         input: input_dto(input),
         rows,
     };
