@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797375658639,
+  "expires": null,
+  "frame": [
+    {
+      "address": "b4a4d28d8fef60b9682f6072c7e5814ac59552fd",
+      "hash": "sha256:395ce573d5397ecb3f1d44ed2f560bd3d12ef87482f81623ba1a38d92699b8e0",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "28"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a276fa-1473-75de-8fdf-7cb2a148e2ca"
+    }
+  ],
+  "id": "01a27bf0-0c96-74a3-aaab-554547e083b2",
+  "kind": "decision",
+  "reason": "The files that write a moment changed for fix/moment-offset-print (`fact.rs`, `slice.rs`, `window.rs`, `infra/time.rs`, the views, the docs of `lib.rs` and `main.rs`, `tests/cli.rs`), and DEC-30 gained one clause that points to DEC-38; the tests the verifications describe pass on that tree, four of them reading a moment at the offset where they read it in UTC.",
+  "revision": "61f0552446faa93d079e95a2b95ddd3c101b8531",
+  "seen": "sha256:ad0cfb8e67c2f75abfac34ba15a37663561ce3c5834c7a5f7bb95c75f9337113",
+  "seen_address": "3b4185b8c49c3b7b6c7e03cca065268f445f0592",
+  "subject": "01a276fa-1473-75de-8fdf-7cb3026705c2",
+  "v": 1,
+  "verb": "approve"
+}

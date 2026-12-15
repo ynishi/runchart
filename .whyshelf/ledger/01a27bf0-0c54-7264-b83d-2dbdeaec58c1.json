@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "b46c6dba6ed6be669465015d1da63b3d2e935b36",
+      "hash": "sha256:ea58ee7930a84b71bb5dc9ceda47d9c84925d8bc9c417ed7e2b759bb811839ea",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "8f3b9ad9c0c990bcbdc873a76f46d673f1b3ce49",
+      "hash": "sha256:c01e6a3f157afbb3a01c5bb38479961e378defcd5d081e552f341e508e0dc988",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/metric.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "6f854fabfdf5a8db8e31f5f3dda949ec553f5b56",
+      "hash": "sha256:771cd106d31eefec197546f65ba2ff7c95a9e6743053740f88fb6a1a71863a3b",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "9df6bda93d2f6bfd0615856cf41559753ac07ade",
+      "hash": "sha256:05bd3bbb5c5a7bcabdb734629f448fb3e4180815ffb95da5b274170b4e7b319b",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797375658639,
+  "expires": null,
+  "frame": [
+    {
+      "address": "0b832f6e8db86566f06b702f55c71bd147bc362b",
+      "hash": "sha256:4b8bf2b2ceb3389ab51fde1592cfa0d9536031e95b5f883df1f382b0e49664cc",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "25"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a273e9-9fa5-7549-8da1-4b7dd0e5018d"
+    }
+  ],
+  "id": "01a27bf0-0c54-7264-b83d-2dbdeaec58c1",
+  "kind": "decision",
+  "reason": "The files that write a moment changed for fix/moment-offset-print (`fact.rs`, `slice.rs`, `window.rs`, `infra/time.rs`, the views, the docs of `lib.rs` and `main.rs`, `tests/cli.rs`), and DEC-30 gained one clause that points to DEC-38; the tests the verifications describe pass on that tree, four of them reading a moment at the offset where they read it in UTC.",
+  "revision": "61f0552446faa93d079e95a2b95ddd3c101b8531",
+  "seen": "sha256:7231944bcc16c89101674e39260b00c462be3a90061e356a66e9a764587c7589",
+  "seen_address": "0efcc3ca7fc50c9794c495fc39e7dc421d5911d8",
+  "subject": "01a273e9-9fa5-7549-8da1-4b7e693f9659",
+  "v": 1,
+  "verb": "approve"
+}

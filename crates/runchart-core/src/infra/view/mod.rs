@@ -279,6 +279,16 @@
 //! unit of work under `unit_id`; the key `unit` of a figure always means the
 //! unit of measure.
 //!
+//! Every moment a view writes, in the text and in the JSON (a point of a
+//! chart, the window of a baseline, an event, the time range of a group, the
+//! moment of a before/after reading, the point of a figure of a finding), is
+//! RFC 3339 at the offset of the report's slice (`--utc-offset`), with the
+//! offset written: `2026-01-02T00:00:00+09:00`. With no offset given the
+//! slice is at UTC and a moment ends in `Z`, as before. The offset is taken
+//! from the slice once, in the public function of each view, and handed down
+//! to every function that writes a moment ([`time::format`]). A p chart reads
+//! its periods at the same offset (its `utc_offset`).
+//!
 //! The runs a source of costs could give no cost for are printed in the
 //! header and in `input.unpriced_runs` only when there are some, so a result
 //! without them prints as before.
@@ -310,7 +320,7 @@ use crate::domain::estimate::{Interval, RateEstimate, Standing};
 use crate::domain::event::{Distance, Event};
 use crate::domain::group::Group;
 use crate::domain::metric::{Counts, Figure, Measurement, NeverJudged, SeriesKey};
-use crate::domain::period::TimeRange;
+use crate::domain::period::{TimeRange, UtcOffset};
 use crate::domain::slice::{Judged, ValueBound};
 use serde::Serialize;
 use std::collections::HashMap;

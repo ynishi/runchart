@@ -1106,7 +1106,8 @@ fn since_and_until_select_the_units_by_their_time() {
         text.contains("slice: since=2026-12-01T00:10:00Z, until=2026-12-01T00:30:00Z"),
         "{text}"
     );
-    // A date is the start of that day at the offset: 2026-11-30T15:00Z.
+    // A date is the start of that day at the offset: 2026-11-30T15:00Z,
+    // written back as the date that was given.
     let dated = runchart(
         &["report", "--since", "2026-12-01", "--utc-offset", "+09:00"],
         &[&file],
@@ -1114,7 +1115,7 @@ fn since_and_until_select_the_units_by_their_time() {
     let text = stdout(&dated);
     assert!(text.contains("review v1: 32/40"), "{text}");
     assert!(
-        text.contains("slice: since=2026-11-30T15:00:00Z, utc offset=+09:00"),
+        text.contains("slice: since=2026-12-01T00:00:00+09:00, utc offset=+09:00"),
         "{text}"
     );
     let bad = runchart(&["report", "--since", "tomorrow"], &[&file]);
@@ -1565,7 +1566,7 @@ fn a_window_split_at_a_date_compares_the_units_before_with_those_from_it_on() {
     ]));
     assert!(shifted.contains("too few: 0 of the 1 needed"), "{shifted}");
     assert!(
-        shifted.contains("no unit before 2026-11-30T15:00:00Z"),
+        shifted.contains("no unit before 2026-12-01T00:00:00+09:00"),
         "{shifted}"
     );
     assert_eq!(difference(&shifted), None, "{shifted}");
@@ -3106,7 +3107,7 @@ fn a_baseline_until_a_moment_is_the_units_before_it_as_until_reads_it() {
     let dated = chart_with(&["--utc-offset", "+09:00", "--baseline-until", "2026-12-02"]);
     assert!(
         dated.contains(
-            "\n    baseline: 900 points, from 2026-12-01T00:00:00Z to 2026-12-01T14:59:00Z; "
+            "\n    baseline: 900 points, from 2026-12-01T09:00:00+09:00 to 2026-12-01T23:59:00+09:00; "
         ),
         "{dated}"
     );
@@ -3761,16 +3762,50 @@ fn compare_around_reads_a_date_at_the_offset_several_events_and_a_scope() {
     let after = report_figures(&runchart(&since, &[&file]));
     assert!(
         text.contains(&format!(
-            "    before: {before}  (900 units, from 2026-12-01T00:00:00Z to 2026-12-01T14:59:00Z)\n"
+            "    before: {before}  (900 units, from 2026-12-01T09:00:00+09:00 to 2026-12-01T23:59:00+09:00)\n"
         )),
         "{text}\n{before}"
     );
     assert!(
         text.contains(&format!(
-            "    from it on: {after}  (300 units, from 2026-12-01T15:00:00Z to "
+            "    from it on: {after}  (300 units, from 2026-12-02T00:00:00+09:00 to "
         )),
         "{text}\n{after}"
     );
+    // A moment given as a date is named as that date, at the offset it was
+    // read at, in the text and in the JSON; with no offset it is in UTC.
+    let split_at = |extra: &[&str]| {
+        let mut args = vec!["compare", "--split-at", "2026-12-02", "--metric", "review"];
+        args.extend_from_slice(extra);
+        let output = runchart(&args, &[&file]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        stdout(&output)
+    };
+    let at_offset = split_at(&offset);
+    assert!(
+        at_offset.contains(
+            "before/after the moment 2026-12-02T00:00:00+09:00 on review v1: the units from 2026-12-02T00:00:00+09:00 on against the units before it"
+        ),
+        "{at_offset}"
+    );
+    // No moment of the output is left in UTC.
+    assert!(!at_offset.contains(":00Z"), "{at_offset}");
+    assert!(
+        split_at(&[]).contains(
+            "before/after the moment 2026-12-02T00:00:00Z on review v1: the units from 2026-12-02T00:00:00Z on"
+        ),
+        "{}",
+        split_at(&[])
+    );
+    let json: serde_json::Value =
+        serde_json::from_str(&split_at(&["--utc-offset", "+09:00", "--json"])).unwrap();
+    let row = &json["rows"][0];
+    assert_eq!(row["point"]["at"], "2026-12-02T00:00:00+09:00", "{json}");
+    assert_eq!(
+        row["before"]["first"], "2026-12-01T09:00:00+09:00",
+        "{json}"
+    );
+    assert_eq!(row["after"]["first"], "2026-12-02T00:00:00+09:00", "{json}");
     // (b) Two names give two readings, in the order given.
     let json = stdout(&around(&["rule-change", "new-day"], &["--json"]));
     let json: serde_json::Value = serde_json::from_str(&json).unwrap();

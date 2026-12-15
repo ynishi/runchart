@@ -112,6 +112,8 @@ pub struct PeriodError {
     pub since: Timestamp,
     /// The end given.
     pub until: Timestamp,
+    /// The offset of the slice, at which the two are written.
+    pub offset: UtcOffset,
 }
 
 impl fmt::Display for PeriodError {
@@ -119,7 +121,8 @@ impl fmt::Display for PeriodError {
         write!(
             f,
             "the period starts at {} and ends at {}: the start must be before the end",
-            self.since, self.until
+            self.since.at_offset(self.offset),
+            self.until.at_offset(self.offset)
         )
     }
 }
@@ -436,7 +439,11 @@ impl Slice {
         if let (Some(since), Some(until)) = (since, until)
             && since >= until
         {
-            return Err(PeriodError { since, until });
+            return Err(PeriodError {
+                since,
+                until,
+                offset: self.offset,
+            });
         }
         self.since = since;
         self.until = until;
@@ -655,7 +662,7 @@ impl Slice {
 impl fmt::Display for Slice {
     /// `whole`, or `cell=…, key=value, <group heading>, judged lens=bad,
     /// reason lens=…, value name>=n, since=…, until=…`; an offset other than UTC is added
-    /// as `utc offset=+hh:mm`.
+    /// as `utc offset=+hh:mm`, and the two moments are written at it.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut parts = Vec::new();
         if let Some(cell) = &self.cell {
@@ -674,10 +681,10 @@ impl fmt::Display for Slice {
             parts.push(bound.to_string());
         }
         if let Some(since) = self.since {
-            parts.push(format!("since={since}"));
+            parts.push(format!("since={}", since.at_offset(self.offset)));
         }
         if let Some(until) = self.until {
-            parts.push(format!("until={until}"));
+            parts.push(format!("until={}", until.at_offset(self.offset)));
         }
         if parts.is_empty() {
             parts.push("whole".to_owned());
@@ -784,6 +791,31 @@ mod tests {
                     Some(Timestamp::from_millis(3000))
                 )
                 .is_err()
+        );
+        // At an offset the two moments are written there, in the text of
+        // the slice and in the refusal: a date given at the offset is read
+        // back as that date.
+        let tokyo = UtcOffset::from_minutes(9 * 60).unwrap();
+        let day = 86_400_000;
+        let (first, second) = (
+            Timestamp::from_millis(day - 9 * 3_600_000),
+            Timestamp::from_millis(2 * day - 9 * 3_600_000),
+        );
+        let at_tokyo = Slice::whole().with_offset(tokyo);
+        assert_eq!(
+            at_tokyo
+                .clone()
+                .within(Some(first), Some(second))
+                .unwrap()
+                .to_string(),
+            "since=1970-01-02T00:00:00+09:00, until=1970-01-03T00:00:00+09:00, utc offset=+09:00"
+        );
+        assert_eq!(
+            at_tokyo
+                .within(Some(second), Some(first))
+                .unwrap_err()
+                .to_string(),
+            "the period starts at 1970-01-03T00:00:00+09:00 and ends at 1970-01-02T00:00:00+09:00: the start must be before the end"
         );
     }
 

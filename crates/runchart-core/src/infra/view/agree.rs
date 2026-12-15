@@ -22,6 +22,7 @@ pub fn agreement_text(report: &AgreementReport) -> String {
         &agreement_title(report),
         &report.finding,
         report.counts,
+        report.slice.offset(),
     ));
     text.push_str(&never_judged_text(
         &report.never_judged,
@@ -62,7 +63,7 @@ pub fn agreement_json(report: &AgreementReport) -> Result<String, serde_json::Er
         },
         counts: counts_dto(report.counts),
         never_judged_cells: never_judged_dto(&report.never_judged),
-        finding: finding_dto(&report.finding),
+        finding: finding_dto(&report.finding, report.slice.offset()),
     };
     document("agree", &report.slice, &report.input, vec![row])
 }

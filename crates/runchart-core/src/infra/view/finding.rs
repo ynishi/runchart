@@ -1,4 +1,7 @@
 //! A finding as `analyse` and `agree` print it: a number by its unit, the figures, the state, the counts, and the cells a lens never judges, as text and as JSON.
+//!
+//! The moment of a figure (a point looked at) is written at the offset of
+//! the report's slice ([`time::format`]).
 
 use super::*;
 
@@ -43,7 +46,9 @@ pub(super) fn level_text(level: f64) -> String {
     }
 }
 
-pub(super) fn quantity_text(quantity: &Quantity) -> String {
+/// A figure by its kind; the moment of a point is written at `offset`, the
+/// slice's.
+pub(super) fn quantity_text(quantity: &Quantity, offset: UtcOffset) -> String {
     match quantity {
         Quantity::Count(count) => count.to_string(),
         Quantity::Fraction { part, whole } => format!("{part}/{whole}"),
@@ -61,20 +66,20 @@ pub(super) fn quantity_text(quantity: &Quantity) -> String {
         ),
         Quantity::Point { number, unit, at } => format!(
             "point {number} looked at (unit {unit}, {})",
-            time::format(*at)
+            time::format(*at, offset)
         ),
         Quantity::Text(text) => text.clone(),
         Quantity::Missing(why) => format!("- ({why})"),
     }
 }
 
-pub(super) fn figures_text(figures: &[Labelled], indent: &str) -> String {
+pub(super) fn figures_text(figures: &[Labelled], indent: &str, offset: UtcOffset) -> String {
     let mut text = String::new();
     for figure in figures {
         text.push_str(&format!(
             "{indent}{}: {}\n",
             figure.label,
-            quantity_text(&figure.quantity)
+            quantity_text(&figure.quantity, offset)
         ));
     }
     text
@@ -131,16 +136,22 @@ pub(super) const THE_LENS: &str = "the lens of the metric";
 pub(super) const ONE_OF_THE_LENSES: &str = "one of the two lenses";
 
 /// A finding under its title: the title with the conclusion or why there
-/// is none, the figures, the parts, the notes and the counts.
-pub(super) fn finding_text(title: &str, finding: &Finding, counts: Counts) -> String {
+/// is none, the figures, the parts, the notes and the counts. A moment is
+/// written at `offset`.
+pub(super) fn finding_text(
+    title: &str,
+    finding: &Finding,
+    counts: Counts,
+    offset: UtcOffset,
+) -> String {
     let mut text = match finding_state_text(finding) {
         Some(state) => format!("{title}: {state}\n"),
         None => format!("{title}\n"),
     };
-    text.push_str(&figures_text(finding.figures(), "    "));
+    text.push_str(&figures_text(finding.figures(), "    ", offset));
     for part in finding.parts() {
         text.push_str(&format!("    {}:\n", part.heading));
-        text.push_str(&figures_text(&part.figures, "        "));
+        text.push_str(&figures_text(&part.figures, "        ", offset));
     }
     for note in finding.notes() {
         text.push_str(&format!("    note: {note}\n"));
@@ -274,7 +285,7 @@ pub(super) fn unit_dto(unit: Unit) -> UnitDto {
     }
 }
 
-pub(super) fn quantity_dto(quantity: &Quantity) -> QuantityDto<'_> {
+pub(super) fn quantity_dto(quantity: &Quantity, offset: UtcOffset) -> QuantityDto<'_> {
     match quantity {
         Quantity::Count(value) => QuantityDto::Count { value: *value },
         Quantity::Fraction { part, whole } => QuantityDto::Fraction {
@@ -299,24 +310,24 @@ pub(super) fn quantity_dto(quantity: &Quantity) -> QuantityDto<'_> {
         Quantity::Point { number, unit, at } => QuantityDto::Point {
             number: *number,
             unit_id: unit.as_str(),
-            at: time::format(*at),
+            at: time::format(*at, offset),
         },
         Quantity::Text(value) => QuantityDto::Text { value },
         Quantity::Missing(reason) => QuantityDto::Missing { reason },
     }
 }
 
-pub(super) fn labelled_dtos(figures: &[Labelled]) -> Vec<LabelledDto<'_>> {
+pub(super) fn labelled_dtos(figures: &[Labelled], offset: UtcOffset) -> Vec<LabelledDto<'_>> {
     figures
         .iter()
         .map(|figure| LabelledDto {
             label: &figure.label,
-            quantity: quantity_dto(&figure.quantity),
+            quantity: quantity_dto(&figure.quantity, offset),
         })
         .collect()
 }
 
-pub(super) fn finding_dto(finding: &Finding) -> FindingDto<'_> {
+pub(super) fn finding_dto(finding: &Finding, offset: UtcOffset) -> FindingDto<'_> {
     FindingDto {
         method: finding.method(),
         evidence: match finding.evidence() {
@@ -328,13 +339,13 @@ pub(super) fn finding_dto(finding: &Finding) -> FindingDto<'_> {
             Evidence::Unavailable(reason) => EvidenceDto::Unavailable { reason },
             Evidence::Unrepresentative(reason) => EvidenceDto::Unrepresentative { reason },
         },
-        figures: labelled_dtos(finding.figures()),
+        figures: labelled_dtos(finding.figures(), offset),
         parts: finding
             .parts()
             .iter()
             .map(|part| PartDto {
                 heading: &part.heading,
-                figures: labelled_dtos(&part.figures),
+                figures: labelled_dtos(&part.figures, offset),
             })
             .collect(),
         conclusion: finding.conclusion().map(|conclusion| ConclusionDto {

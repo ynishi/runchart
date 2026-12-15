@@ -197,13 +197,47 @@ impl ConditionKey {
 pub struct Timestamp(i64);
 
 impl fmt::Display for Timestamp {
-    /// RFC 3339 in UTC, with milliseconds only when it has any: the one
-    /// place a moment is written as text.
+    /// RFC 3339 in UTC, with milliseconds only when it has any: the moment
+    /// as [`Timestamp::at_offset`] writes it at no offset.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.at_offset(UtcOffset::UTC).fmt(f)
+    }
+}
+
+/// A moment as it is written at an offset from UTC
+/// ([`Timestamp::at_offset`]): the one place a moment is written as text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AtOffset {
+    moment: Timestamp,
+    offset: UtcOffset,
+}
+
+impl fmt::Display for AtOffset {
+    /// RFC 3339: the date and the time of day at the offset, with
+    /// milliseconds only when the moment has any, then `Z` for UTC or the
+    /// offset as `+hh:mm` / `-hh:mm`. The text names the same moment
+    /// whatever the offset.
+    ///
+    /// RFC 3339 has the years 0000 to 9999. A moment whose date at the
+    /// offset is in another year (the first or the last hours of that
+    /// span) is written in UTC instead, so that a moment the records can
+    /// hold is always written as text that reads back.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         const MILLIS_A_DAY: i64 = 86_400_000;
-        let days = self.0.div_euclid(MILLIS_A_DAY);
-        let rest = self.0.rem_euclid(MILLIS_A_DAY);
-        let (year, month, day) = civil_from_days(days);
+        let civil = |millis: i64| {
+            let (year, month, day) = civil_from_days(millis.div_euclid(MILLIS_A_DAY));
+            (year, month, day, millis.rem_euclid(MILLIS_A_DAY))
+        };
+        let at_offset = self
+            .moment
+            .0
+            .checked_add(i64::from(self.offset.minutes()) * 60_000)
+            .map(civil)
+            .filter(|(year, ..)| (0..=9999).contains(year));
+        let (offset, (year, month, day, rest)) = match at_offset {
+            Some(local) => (self.offset, local),
+            None => (UtcOffset::UTC, civil(self.moment.0)),
+        };
         let (hour, minute, second, millis) = (
             rest / 3_600_000,
             rest / 60_000 % 60,
@@ -214,15 +248,29 @@ impl fmt::Display for Timestamp {
             f,
             "{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}"
         )?;
-        if millis == 0 {
+        if millis != 0 {
+            write!(f, ".{millis:03}")?;
+        }
+        if offset == UtcOffset::UTC {
             f.write_str("Z")
         } else {
-            write!(f, ".{millis:03}Z")
+            write!(f, "{offset}")
         }
     }
 }
 
 impl Timestamp {
+    /// This moment as text at an offset from UTC: the date and the time a
+    /// reader at that offset would write for it, with the offset. A date
+    /// given at the offset of a command is read back as that date.
+    #[must_use]
+    pub fn at_offset(self, offset: UtcOffset) -> AtOffset {
+        AtOffset {
+            moment: self,
+            offset,
+        }
+    }
+
     /// A moment from its milliseconds since the epoch.
     #[must_use]
     pub fn from_millis(millis: i64) -> Self {
@@ -656,6 +704,64 @@ pub(crate) mod tests {
         assert_eq!(
             Timestamp::from_millis(1_796_068_800_250).to_string(),
             "2026-11-30T20:00:00.250Z"
+        );
+    }
+
+    #[test]
+    fn a_moment_is_written_at_an_offset_as_the_date_and_the_time_there() {
+        // 2026-11-30T15:00:00Z is the start of December the 1st at +09:00.
+        let start = Timestamp::from_millis(1_796_050_800_000);
+        let tokyo = UtcOffset::from_minutes(9 * 60).unwrap();
+        assert_eq!(start.to_string(), "2026-11-30T15:00:00Z");
+        assert_eq!(
+            start.at_offset(tokyo).to_string(),
+            "2026-12-01T00:00:00+09:00"
+        );
+        // No offset is UTC, written `Z` as before.
+        assert_eq!(
+            start.at_offset(UtcOffset::UTC).to_string(),
+            start.to_string()
+        );
+        // West of UTC by half an hour and more, with milliseconds: the
+        // fraction stays before the offset.
+        let later = Timestamp::from_millis(1_796_068_800_250);
+        let west = UtcOffset::from_minutes(-(5 * 60 + 30)).unwrap();
+        assert_eq!(
+            later.at_offset(west).to_string(),
+            "2026-11-30T14:30:00.250-05:30"
+        );
+        assert_eq!(
+            later.at_offset(tokyo).to_string(),
+            "2026-12-01T05:00:00.250+09:00"
+        );
+        // Across the epoch, to the day before.
+        assert_eq!(
+            Timestamp::from_millis(0).at_offset(west).to_string(),
+            "1969-12-31T18:30:00-05:30"
+        );
+        // RFC 3339 has no year before 0000 or after 9999: a moment whose
+        // date at the offset would be in one is written in UTC.
+        let day = 86_400_000_i64;
+        let first = Timestamp::from_millis(crate::domain::period::days_from_civil(0, 1, 1) * day);
+        assert_eq!(first.at_offset(west).to_string(), "0000-01-01T00:00:00Z");
+        assert_eq!(
+            first.at_offset(tokyo).to_string(),
+            "0000-01-01T09:00:00+09:00"
+        );
+        let last = Timestamp::from_millis(
+            crate::domain::period::days_from_civil(9999, 12, 31) * day + 20 * 3_600_000,
+        );
+        assert_eq!(last.at_offset(tokyo).to_string(), "9999-12-31T20:00:00Z");
+        assert_eq!(
+            last.at_offset(west).to_string(),
+            "9999-12-31T14:30:00-05:30"
+        );
+        // The ends of what a moment can hold do not overflow.
+        assert!(
+            Timestamp::from_millis(i64::MAX)
+                .at_offset(tokyo)
+                .to_string()
+                .ends_with('Z')
         );
     }
 

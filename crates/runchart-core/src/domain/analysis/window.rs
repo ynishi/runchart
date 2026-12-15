@@ -63,7 +63,7 @@
 //! - `window-compare`: a part `latest N` and a part `N before`, each with
 //!   `good`, `rate`, `interval`; `latest minus before` in points once both
 //!   windows are full. No conclusion. With `split` the parts are
-//!   `from MOMENT` and `before MOMENT` (the moment in UTC), the two sides
+//!   `from MOMENT` and `before MOMENT` (the moment at the offset of the slice), the two sides
 //!   need not be as large as each other, and `latest minus before` is the
 //!   side from the moment on minus the side before it, once neither side is
 //!   empty.
@@ -205,6 +205,8 @@ impl Cut {
             Self::At(moment) => {
                 let at = moment.at(offset);
                 let (before, latest) = points.split_at(points.partition_point(|p| p.at < at));
+                // The moment as the one who gave it at this offset wrote it.
+                let at = at.at_offset(offset);
                 let note = match (before.is_empty(), latest.is_empty()) {
                     (true, false) => Some(format!("no unit before {at}")),
                     (false, true) => Some(format!("no unit from {at} on")),
@@ -742,6 +744,13 @@ mod tests {
             day.at(tokyo),
             Timestamp::from_millis(86_400_000 - 32_400_000)
         );
+        // The headings of the two sides name the moment as it was given:
+        // the date at the offset, not the day before in UTC.
+        let sides = Cut::At(day).sides::<f64>(&[], tokyo);
+        assert_eq!(sides.latest_heading, "from 1970-01-02T00:00:00+09:00");
+        assert_eq!(sides.before_heading, "before 1970-01-02T00:00:00+09:00");
+        let sides = Cut::At(day).sides::<f64>(&[], UtcOffset::UTC);
+        assert_eq!(sides.latest_heading, "from 1970-01-02T00:00:00Z");
     }
 
     #[test]

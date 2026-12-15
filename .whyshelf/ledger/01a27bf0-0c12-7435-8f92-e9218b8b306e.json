@@ -1,0 +1,83 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "b46c6dba6ed6be669465015d1da63b3d2e935b36",
+      "hash": "sha256:ea58ee7930a84b71bb5dc9ceda47d9c84925d8bc9c417ed7e2b759bb811839ea",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "cb44472b2d94d8ae22da8bfb44c3e4b8c1bbdba3",
+      "hash": "sha256:4fb9eb712d3808d50f6cca9da793345412376dbc059ea07d44ecd65a1efaffe2",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/event.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "02ac5bd62d7c1dfd3e35c5455c8b0ad9fe2bcc57",
+      "hash": "sha256:faa33aaf8cf8c838802593d69870ed1d0d61353d22e170f7b03f29ea6c45c930",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/slice.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "0bedc8adfb209c67fd89a4c5963ec6e2127c242e",
+      "hash": "sha256:6cf4c1e7ae8a5bc92bd1d6d37a40caa33f2c2ba54875b4f6df1ead637a472ad4",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/events.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "d8861619e48750f3b2b22cefe1fd9bbcb9f90d14",
+      "hash": "sha256:61afa9e2c83653e148b1d23a6e5fb7085d9358ea2f2baab945ee8c844c0695a2",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/time.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "9df6bda93d2f6bfd0615856cf41559753ac07ade",
+      "hash": "sha256:05bd3bbb5c5a7bcabdb734629f448fb3e4180815ffb95da5b274170b4e7b319b",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797375658639,
+  "expires": null,
+  "frame": [
+    {
+      "address": "4121f9299621e4d8078455812ee614165c500f19",
+      "hash": "sha256:0264e19686a050fc2cbe8ab49a5e362f500d69751a00ece26730c82c75cc0164",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "20"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26f10-f757-7176-b714-cc15ba91c6d0"
+    }
+  ],
+  "id": "01a27bf0-0c12-7435-8f92-e9218b8b306e",
+  "kind": "decision",
+  "reason": "The files that write a moment changed for fix/moment-offset-print (`fact.rs`, `slice.rs`, `window.rs`, `infra/time.rs`, the views, the docs of `lib.rs` and `main.rs`, `tests/cli.rs`), and DEC-30 gained one clause that points to DEC-38; the tests the verifications describe pass on that tree, four of them reading a moment at the offset where they read it in UTC.",
+  "revision": "61f0552446faa93d079e95a2b95ddd3c101b8531",
+  "seen": "sha256:de9b2269399ca72be169273f722f8e3aea705df380064f01729aaffec5db6bb1",
+  "seen_address": "f63b3d16c55681c00a7ceb7a917ebd4925958aca",
+  "subject": "01a26f10-f757-7176-b714-cc1607b312d0",
+  "v": 1,
+  "verb": "approve"
+}
