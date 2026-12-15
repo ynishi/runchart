@@ -13,8 +13,10 @@
 //! ([`parse_bound`]: a moment, or a date `YYYY-MM-DD`, the start of that day
 //! at the offset given), and a span of time ([`parse_duration`]: `7d`,
 //! `12h`, `30m`). The events file also reads a date and time without an
-//! offset ([`parse_local`]), at the offset given.
+//! offset ([`parse_local`]), at the offset given. A parameter of a method
+//! written as a TOML date or time is read by [`from_toml`].
 
+use crate::domain::analysis::Moment;
 use crate::domain::event::Distance;
 use crate::domain::fact::Timestamp;
 use crate::domain::period::{UtcOffset, days_from_civil, days_in};
@@ -82,6 +84,38 @@ pub fn parse(text: &str) -> Option<Timestamp> {
     Some(Timestamp::from_millis(
         days_from_civil(year, month, day) * MILLIS_A_DAY + seconds * 1000 + millis,
     ))
+}
+
+/// Reads a TOML date or time as a moment: a date alone is the start of that
+/// day (at an offset applied later, [`Moment::at`]), a date and time with an
+/// offset is that instant, cut to the millisecond. `None` for a time alone
+/// and for a date and time with no offset, which name no instant.
+#[must_use]
+pub fn from_toml(datetime: &toml::value::Datetime) -> Option<Moment> {
+    let date = datetime.date?;
+    let days = days_from_civil(
+        i64::from(date.year),
+        i64::from(date.month),
+        i64::from(date.day),
+    );
+    match (datetime.time, datetime.offset) {
+        (None, None) => Some(Moment::StartOf(days)),
+        (Some(time), Some(offset)) => {
+            let offset_minutes = match offset {
+                toml::value::Offset::Z => 0,
+                toml::value::Offset::Custom { minutes } => i64::from(minutes),
+            };
+            let seconds = i64::from(time.hour) * 3600
+                + i64::from(time.minute) * 60
+                + i64::from(time.second.unwrap_or(0))
+                - offset_minutes * 60;
+            let millis = i64::from(time.nanosecond.unwrap_or(0) / 1_000_000);
+            Some(Moment::At(Timestamp::from_millis(
+                days * MILLIS_A_DAY + seconds * 1000 + millis,
+            )))
+        }
+        _ => None,
+    }
 }
 
 /// Writes a moment as RFC 3339 in UTC, with milliseconds only when it has

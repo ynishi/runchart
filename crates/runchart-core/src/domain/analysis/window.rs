@@ -15,10 +15,32 @@
 //!                                      value: median above the limit
 //! ```
 //!
+//! The two methods that compare take a moment in place of the count, for a
+//! before/after question, which has a date and not a count:
+//!
+//! ```text
+//! split = 2026-12-01
+//!   ... every unit before the moment │ every unit from the moment on ...
+//!                  │                                │
+//!                  └──────────── compare ───────────┘
+//! ```
+//!
 //! Invariants:
 //!
 //! - the windows are taken in the order of the series;
+//! - a split is on the moment of the point, the moment the series is ordered
+//!   by ([`Point::at`]): a point before the moment is on the side before,
+//!   a point at it or after is on the side from it on, as `--until` and
+//!   `--since` read a moment. So a split gives the figures of the count
+//!   that puts the same points in each window. The moment of a point of a
+//!   rate is that of the standing judgement, not of the trial: a unit tried
+//!   before the moment and judged after it is on the side from it on, while
+//!   `--until` at the same moment, which selects by the time of the trial,
+//!   keeps it;
+//! - a method takes `n` or `split`, never both;
 //! - fewer points than the windows need is too few, and gives no conclusion;
+//!   a split with no point on one side is too few, counted as the points of
+//!   the smaller side (0) of the 1 needed;
 //! - the median of an even count is the mean of the two in the middle
 //!   ([`median`]).
 //!
@@ -26,16 +48,25 @@
 //!
 //! | method | keys |
 //! |---|---|
-//! | `window-compare` | `n` (default 10): the size of a window |
+//! | `window-compare` | `n` (default 10): the size of a window; or `split`: a moment |
 //! | `window-rule` | `n` (default 10); `rule`: `"baseline"` (default) or `"none-bad"` |
-//! | `value-window-compare` | `n` (default 10) |
+//! | `value-window-compare` | `n` (default 10); or `split`: a moment |
 //! | `value-window-rule` | `n` (default 10); `limit` (required): the line for the median |
+//!
+//! `split` is a date (`2026-12-01`: the start of that day at the offset the
+//! records are read at, `--utc-offset`) or a moment with an offset
+//! (`2026-12-01T09:00:00+09:00`), written without quotes
+//! ([`Moment`]).
 //!
 //! # Labels and conclusions
 //!
 //! - `window-compare`: a part `latest N` and a part `N before`, each with
 //!   `good`, `rate`, `interval`; `latest minus before` in points once both
-//!   windows are full. No conclusion.
+//!   windows are full. No conclusion. With `split` the parts are
+//!   `from MOMENT` and `before MOMENT` (the moment in UTC), the two sides
+//!   need not be as large as each other, and `latest minus before` is the
+//!   side from the moment on minus the side before it, once neither side is
+//!   empty.
 //! - `window-rule`, rule `baseline`: `good`, `rate`, `interval`, `baseline`;
 //!   `beyond` when the rate of the latest N is below the baseline, `within`
 //!   otherwise. Rule `none-bad`: `bad` (bad out of N); `none_bad` or
@@ -48,7 +79,8 @@
 //!   baseline.
 //! - `value-window-compare`: a part `latest N` and a part `N before`, each
 //!   with `count` and `median`; `latest over before`, the ratio of the
-//!   medians, once both windows are full. No conclusion.
+//!   medians, once both windows are full. No conclusion. With `split`, as
+//!   for `window-compare`.
 //! - `value-window-rule`: `median`, `limit`; `beyond` when the median of the
 //!   latest N is above the limit, `within` otherwise. When the median and the
 //!   limit differ and would print alike at the decimals a view gives a
@@ -56,18 +88,20 @@
 //!   so the conclusion is never read against two numbers that look equal.
 //!
 //! With too few points every window method gives `units` (the points there
-//! are) and no conclusion.
+//! are) and no conclusion; a split with an empty side says in a note which
+//! side holds no unit.
 
 use std::sync::Arc;
 
 use super::classic::{conclude, rate_figures};
 use super::{
-    Analysis, Evidence, Finding, Method, ParamError, Params, Part, Quantity, RateAnalysis,
+    Analysis, Evidence, Finding, Method, Moment, ParamError, Params, Part, Quantity, RateAnalysis,
     RateInput, Shape, Unit, ValueAnalysis, ValueInput,
 };
 use crate::domain::estimate::{RateEstimate, median};
 use crate::domain::fact::{Amount, Verdict};
 use crate::domain::metric::Point;
+use crate::domain::period::UtcOffset;
 
 /// The size of a window when `n` is not given.
 pub const DEFAULT_N: u64 = 10;
@@ -75,7 +109,7 @@ pub const DEFAULT_N: u64 = 10;
 /// The rate of the latest N against the rate of the N before.
 pub const WINDOW_COMPARE: Method = Method::new(
     "window-compare",
-    "the rate of the latest N units against the N before them, in points",
+    "the rate of the latest N units against the N before them, or of the units from a moment on against those before it, in points",
     Shape::Rate,
     build_window_compare,
 );
@@ -91,7 +125,7 @@ pub const WINDOW_RULE: Method = Method::new(
 /// The median of the latest N values against the median of the N before.
 pub const VALUE_WINDOW_COMPARE: Method = Method::new(
     "value-window-compare",
-    "the median of the latest N values against the N before them, as a ratio",
+    "the median of the latest N values against the N before them, or of the values from a moment on against those before it, as a ratio",
     Shape::Value,
     build_value_window_compare,
 );
@@ -116,6 +150,101 @@ fn windows<T>(points: &[T], n: usize) -> (&[T], &[T]) {
     let (rest, latest) = points.split_at(points.len().saturating_sub(n));
     let (_, before) = rest.split_at(rest.len().saturating_sub(n));
     (latest, before)
+}
+
+/// Where the two sides of a comparison part: at a count from the end, or at
+/// a moment.
+#[derive(Debug, Clone, Copy)]
+enum Cut {
+    /// The latest `n` against the `n` before.
+    Latest(usize),
+    /// The points from the moment on against the points before it.
+    At(Moment),
+}
+
+/// Takes `split`, or `n` when there is none; both together are refused.
+fn cut(params: &mut Params) -> Result<Cut, ParamError> {
+    match params.moment("split")? {
+        Some(_) if params.has("n") => {
+            Err(params.invalid("split", "a moment with no \"n\" beside it"))
+        }
+        Some(moment) => Ok(Cut::At(moment)),
+        None => window(params).map(Cut::Latest),
+    }
+}
+
+/// The two sides of a comparison, with their headings.
+struct Sides<'a, T> {
+    latest: &'a [Point<T>],
+    before: &'a [Point<T>],
+    latest_heading: String,
+    before_heading: String,
+    /// What there is and what is needed, when the sides are too few to
+    /// compare.
+    short: Option<(usize, usize)>,
+    /// Which side is empty, for a split that leaves one so.
+    note: Option<String>,
+}
+
+impl Cut {
+    /// The two sides of the points, which are in order of their moment.
+    fn sides<T>(self, points: &[Point<T>], offset: UtcOffset) -> Sides<'_, T> {
+        match self {
+            Self::Latest(n) => {
+                let (latest, before) = windows(points, n);
+                let need = n.saturating_mul(2);
+                Sides {
+                    latest,
+                    before,
+                    latest_heading: format!("latest {n}"),
+                    before_heading: format!("{n} before"),
+                    short: (points.len() < need).then_some((points.len(), need)),
+                    note: None,
+                }
+            }
+            Self::At(moment) => {
+                let at = moment.at(offset);
+                let (before, latest) = points.split_at(points.partition_point(|p| p.at < at));
+                let note = match (before.is_empty(), latest.is_empty()) {
+                    (true, false) => Some(format!("no unit before {at}")),
+                    (false, true) => Some(format!("no unit from {at} on")),
+                    (true, true) | (false, false) => None,
+                };
+                Sides {
+                    latest,
+                    before,
+                    latest_heading: format!("from {at}"),
+                    before_heading: format!("before {at}"),
+                    short: (before.is_empty() || latest.is_empty())
+                        .then_some((before.len().min(latest.len()), 1)),
+                    note,
+                }
+            }
+        }
+    }
+}
+
+impl<T> Sides<'_, T> {
+    /// The finding the sides start: with enough evidence, or too few with
+    /// the points there are and the note of an empty side.
+    fn finding(&self, method: &'static str) -> Finding {
+        let units = self.latest.len() + self.before.len();
+        let finding = match self.short {
+            Some((have, need)) => Finding::new(
+                method,
+                Evidence::TooFew {
+                    have: have as u64,
+                    need: need as u64,
+                },
+            )
+            .figure("units", Quantity::Count(units as u64)),
+            None => Finding::new(method, Evidence::Enough),
+        };
+        match &self.note {
+            Some(note) => finding.note(note.clone()),
+            None => finding,
+        }
+    }
 }
 
 fn estimate(points: &[Point<Verdict>]) -> RateEstimate {
@@ -153,32 +282,28 @@ fn rate_part(heading: String, points: &[Point<Verdict>]) -> Part {
 
 #[derive(Debug)]
 struct WindowCompare {
-    n: usize,
+    cut: Cut,
 }
 
 fn build_window_compare(params: &mut Params) -> Result<Analysis, ParamError> {
     Ok(Analysis::Rate(Arc::new(WindowCompare {
-        n: window(params)?,
+        cut: cut(params)?,
     })))
 }
 
 impl RateAnalysis for WindowCompare {
     fn analyse(&self, input: &RateInput<'_>) -> Finding {
-        let points = input.series.points();
-        let need = self.n.saturating_mul(2);
-        let (latest, before) = windows(points, self.n);
-        let finding = if points.len() < need {
-            too_few(WINDOW_COMPARE.name, points.len(), need)
-        } else {
-            Finding::new(WINDOW_COMPARE.name, Evidence::Enough)
-        };
-        let finding = finding
-            .part(rate_part(format!("latest {}", self.n), latest))
-            .part(rate_part(format!("{} before", self.n), before));
+        let sides = self
+            .cut
+            .sides(input.series.points(), input.series.slice().offset());
+        let finding = sides
+            .finding(WINDOW_COMPARE.name)
+            .part(rate_part(sides.latest_heading.clone(), sides.latest))
+            .part(rate_part(sides.before_heading.clone(), sides.before));
         match (
-            estimate(latest).rate,
-            estimate(before).rate,
-            points.len() < need,
+            estimate(sides.latest).rate,
+            estimate(sides.before).rate,
+            sides.short.is_some(),
         ) {
             (Some(now), Some(then), false) => finding.figure(
                 "latest minus before",
@@ -278,12 +403,12 @@ impl RateAnalysis for WindowRule {
 
 #[derive(Debug)]
 struct ValueWindowCompare {
-    n: usize,
+    cut: Cut,
 }
 
 fn build_value_window_compare(params: &mut Params) -> Result<Analysis, ParamError> {
     Ok(Analysis::Value(Arc::new(ValueWindowCompare {
-        n: window(params)?,
+        cut: cut(params)?,
     })))
 }
 
@@ -304,21 +429,18 @@ fn value_part(heading: String, values: &[f64]) -> Part {
 
 impl ValueAnalysis for ValueWindowCompare {
     fn analyse(&self, input: &ValueInput<'_>) -> Finding {
-        let all = values(input.series.points());
-        let need = self.n.saturating_mul(2);
-        let (latest, before) = windows(&all, self.n);
-        let finding = if all.len() < need {
-            too_few(VALUE_WINDOW_COMPARE.name, all.len(), need)
-        } else {
-            Finding::new(VALUE_WINDOW_COMPARE.name, Evidence::Enough)
-        };
-        let finding = finding
-            .part(value_part(format!("latest {}", self.n), latest))
-            .part(value_part(format!("{} before", self.n), before));
-        if all.len() < need {
+        let sides = self
+            .cut
+            .sides(input.series.points(), input.series.slice().offset());
+        let (latest, before) = (values(sides.latest), values(sides.before));
+        let finding = sides
+            .finding(VALUE_WINDOW_COMPARE.name)
+            .part(value_part(sides.latest_heading.clone(), &latest))
+            .part(value_part(sides.before_heading.clone(), &before));
+        if sides.short.is_some() {
             return finding;
         }
-        match (median(latest), median(before)) {
+        match (median(&latest), median(&before)) {
             (Some(now), Some(then)) if then > 0.0 => finding.figure(
                 "latest over before",
                 Quantity::scalar(now / then, Unit::Ratio),
@@ -419,6 +541,7 @@ mod tests {
     use super::super::{Param, build};
     use super::*;
     use crate::domain::estimate::Baseline;
+    use crate::domain::fact::Timestamp;
     use crate::domain::metric::tests::{cost_series, rate_series};
 
     fn given(pairs: &[(&str, Param)]) -> BTreeMap<String, Param> {
@@ -515,6 +638,128 @@ mod tests {
                 .iter()
                 .all(|figure| figure.label != "latest minus before")
         );
+    }
+
+    fn split_at(millis: i64) -> Param {
+        Param::Moment(Moment::At(Timestamp::from_millis(millis)))
+    }
+
+    fn figure<'a>(finding: &'a Finding, label: &str) -> Option<&'a Quantity> {
+        finding
+            .figures()
+            .iter()
+            .find(|figure| figure.label == label)
+            .map(|figure| &figure.quantity)
+    }
+
+    #[test]
+    fn a_split_gives_the_figures_of_the_count_that_puts_the_same_points_in_each_window() {
+        // The points are at 1, 1001, 2001, 3001: a split at 2001 puts the
+        // latest two against the two before, as n = 2 does.
+        let verdicts = [true, false, true, true];
+        let by_count = on_rate("window-compare", &[("n", Param::Number(2.0))], &verdicts);
+        let by_moment = on_rate("window-compare", &[("split", split_at(2001))], &verdicts);
+        assert_eq!(by_moment.evidence(), &Evidence::Enough);
+        assert_eq!(by_moment.figures(), by_count.figures());
+        let figures = |finding: &Finding| -> Vec<_> {
+            finding
+                .parts()
+                .iter()
+                .map(|part| part.figures.clone())
+                .collect()
+        };
+        assert_eq!(figures(&by_moment), figures(&by_count));
+        let headings: Vec<_> = by_moment
+            .parts()
+            .iter()
+            .map(|part| part.heading.as_str())
+            .collect();
+        assert_eq!(
+            headings,
+            [
+                "from 1970-01-01T00:00:02.001Z",
+                "before 1970-01-01T00:00:02.001Z"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_point_at_the_moment_of_a_split_is_on_the_side_from_it_on() {
+        // A split at 1001 leaves one point before (good) and three from it
+        // on (one good of three); the sides need not be as large.
+        let verdicts = [true, false, true, false];
+        let finding = on_rate("window-compare", &[("split", split_at(1001))], &verdicts);
+        let good: Vec<_> = finding
+            .parts()
+            .iter()
+            .map(|part| part.figures[0].quantity.clone())
+            .collect();
+        assert_eq!(
+            good,
+            [
+                Quantity::Fraction { part: 1, whole: 3 },
+                Quantity::Fraction { part: 1, whole: 1 }
+            ]
+        );
+    }
+
+    #[test]
+    fn a_split_with_no_point_on_one_side_is_too_few_and_says_which() {
+        let verdicts = [true, false];
+        let early = on_rate("window-compare", &[("split", split_at(0))], &verdicts);
+        assert_eq!(early.evidence(), &Evidence::TooFew { have: 0, need: 1 });
+        assert_eq!(figure(&early, "units"), Some(&Quantity::Count(2)));
+        assert_eq!(figure(&early, "latest minus before"), None);
+        assert_eq!(early.notes(), ["no unit before 1970-01-01T00:00:00Z"]);
+        let late = on_value("value-window-compare", &[("split", split_at(5000))], &[1.0]);
+        assert_eq!(late.evidence(), &Evidence::TooFew { have: 0, need: 1 });
+        assert_eq!(figure(&late, "latest over before"), None);
+        assert_eq!(late.notes(), ["no unit from 1970-01-01T00:00:05Z on"]);
+    }
+
+    #[test]
+    fn a_split_of_values_gives_the_ratio_of_the_medians_of_its_sides() {
+        // The points are at 0, 1000, 2000: one before 1000 (2), two from it
+        // on (3 and 5, the median 4).
+        let finding = on_value(
+            "value-window-compare",
+            &[("split", split_at(1000))],
+            &[2.0, 3.0, 5.0],
+        );
+        assert_eq!(
+            figure(&finding, "latest over before"),
+            Some(&Quantity::scalar(2.0, Unit::Ratio))
+        );
+    }
+
+    #[test]
+    fn a_date_of_a_split_is_the_start_of_that_day_at_the_offset() {
+        let day = Moment::StartOf(1);
+        assert_eq!(day.at(UtcOffset::UTC), Timestamp::from_millis(86_400_000));
+        let tokyo = UtcOffset::from_minutes(540).unwrap();
+        assert_eq!(
+            day.at(tokyo),
+            Timestamp::from_millis(86_400_000 - 32_400_000)
+        );
+    }
+
+    #[test]
+    fn a_split_is_refused_beside_a_count_in_quotes_and_by_a_rule() {
+        let both = given(&[("split", split_at(0)), ("n", Param::Number(2.0))]);
+        assert!(matches!(
+            build("window-compare", both),
+            Err(ParamError::Invalid { ref key, .. }) if key == "split"
+        ));
+        let quoted = given(&[("split", Param::Text("2026-12-01".to_owned()))]);
+        assert!(matches!(
+            build("value-window-compare", quoted),
+            Err(ParamError::Invalid { ref key, .. }) if key == "split"
+        ));
+        // The rules are on the latest N only.
+        assert!(matches!(
+            build("window-rule", given(&[("split", split_at(0))])),
+            Err(ParamError::UnknownKey { ref key, .. }) if key == "split"
+        ));
     }
 
     #[test]

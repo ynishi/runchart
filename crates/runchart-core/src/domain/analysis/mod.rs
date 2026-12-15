@@ -62,6 +62,7 @@ use std::sync::Arc;
 use super::estimate::Baseline;
 use super::fact::{Amount, Conditions, Lens, Timestamp, Trial, UnitId, Verdict};
 use super::metric::{JudgedByBoth, MetricId, MetricKind, Rounds, Series};
+use super::period::UtcOffset;
 
 pub mod agreement;
 pub mod bayes;
@@ -588,6 +589,32 @@ pub enum Param {
     List(Vec<Param>),
     /// A table of named parameters.
     Table(BTreeMap<String, Param>),
+    /// A moment or a date.
+    Moment(Moment),
+}
+
+/// A moment as a parameter gives it: one instant, or a date, which stands
+/// for the start of that day at the offset the records are read at. The date
+/// is kept as a date because the offset is not known when the definitions
+/// are read: it comes with the slice ([`Moment::at`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Moment {
+    /// One instant.
+    At(Timestamp),
+    /// The start of a day, counted from 1970-01-01.
+    StartOf(i64),
+}
+
+impl Moment {
+    /// The instant: of a date, the start of that day at the offset, as
+    /// `--since` and `--until` read a date.
+    #[must_use]
+    pub fn at(self, offset: UtcOffset) -> Timestamp {
+        match self {
+            Self::At(at) => at,
+            Self::StartOf(days) => offset.start_of_day(days),
+        }
+    }
 }
 
 /// What is wrong with the parameters of a method. Each is fixed in the
@@ -765,6 +792,22 @@ impl Params {
             None => Ok(None),
             Some(Param::Text(text)) => Ok(Some(text)),
             Some(_) => Err(self.invalid(key, "text")),
+        }
+    }
+
+    /// Takes a moment or a date.
+    ///
+    /// # Errors
+    ///
+    /// The key holds something else: text in quotes is text, not a moment.
+    pub fn moment(&mut self, key: &str) -> Result<Option<Moment>, ParamError> {
+        match self.take(key) {
+            None => Ok(None),
+            Some(Param::Moment(moment)) => Ok(Some(moment)),
+            Some(_) => Err(self.invalid(
+                key,
+                "a date (2026-12-01) or a moment with an offset (2026-12-01T09:00:00+09:00), without quotes",
+            )),
         }
     }
 
