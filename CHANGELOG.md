@@ -326,6 +326,11 @@ and this project adheres to
   `--cell` reads the cell that is judged. The JSON row gains
   `never_judged_cells` (`cell`, `units`). The counts are unchanged, and a
   slice of one cell prints as before.
+- A variable of `logit` that is a value takes `transform = "log"` or
+  `transform = "log1p"`: the variable is the logarithm of the value (of the
+  value plus 1), for a long-tailed value. Its part is headed `<name> (log)`
+  or `<name> (log1p)`, and a unit whose value has no logarithm is left out
+  and counted with the units missing a variable.
 - `by-factor` takes `bins`, the cut points of a value
   (`bins = { cost = [1, 4, 10] }`; on the command line,
   `--param 'bins={cost=[1,4,10]}'`): the rate for the units in each range
@@ -533,3 +538,17 @@ and this project adheres to
 - A ratio that is not 1 and would print as `1.000` (an odds ratio per second,
   for one) is printed with the fewest decimals, up to 12, that show which
   side of 1 it is on.
+- `logit` no longer calls a fit separated because a fitted probability is
+  next to 0 or 1 or a coefficient is large: a unit far out on a long-tailed
+  variable did that, though the likelihood had its maximum, and the fit was
+  withheld as `a sign of complete separation`. A fit is now given whenever
+  the Newton steps shrink to nothing, which they do at a maximum and do not
+  under separation. Separation is told from its definition: a variable that
+  separates the good units from the bad on its own is found before the fit
+  and named with its bound and the counts (`separation by integration: all
+  30 units with workflow = integration are good (50 good and 25 bad units
+  fitted)`), and variables that separate the units completely together are
+  told by the coefficients that do so. A fit that did not converge with
+  neither proof says that, and names the variable whose coefficient grew
+  largest. The reason `the fit does not converge: a sign of complete
+  separation` is gone.
