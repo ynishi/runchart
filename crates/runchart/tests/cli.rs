@@ -1802,14 +1802,12 @@ fn a_repeated_trial_is_ignored_with_a_notice_and_the_figures_are_those_of_the_cl
         stdout(&output)
     );
     assert!(
-        stderr(&output).starts_with(
-            "1 line not read: the same trial again (the trial t0 of line 1); it is ignored (at "
-        ),
+        stderr(&output).starts_with("1 line not read: the same trial again; it is ignored (at "),
         "{}",
         stderr(&output)
     );
     assert!(
-        stderr(&output).contains("records.jsonl:7)\n"),
+        stderr(&output).contains("records.jsonl:7 (the trial t0 of line 1))\n"),
         "{}",
         stderr(&output)
     );
@@ -1846,15 +1844,84 @@ fn another_trial_under_a_used_id_is_not_read_and_names_the_line_of_the_first() {
         stdout(&output)
     );
     assert!(
-        stderr(&output).starts_with("1 line not read: another trial with the id of line 1 (t0)"),
+        stderr(&output)
+            .starts_with("1 line not read: another trial with the id of an earlier one; "),
         "{}",
         stderr(&output)
     );
     assert!(
-        stderr(&output).contains("records.jsonl:7)\n"),
+        stderr(&output).contains("records.jsonl:7 (the id t0 of line 1))\n"),
         "{}",
         stderr(&output)
     );
+    // Every line keeps its full reason, with the id, under `--unread all`.
+    let all = runchart(&["report", "--unread", "all"], &[&file]);
+    assert!(
+        stderr(&all)
+            .contains("records.jsonl:7: not read: another trial with the id of line 1 (t0)"),
+        "{}",
+        stderr(&all)
+    );
+}
+
+#[test]
+fn the_lines_that_reuse_different_ids_are_one_entry_of_the_notice() {
+    let dir = workdir("conflicting-trials-many");
+    // Four units: the trials t0 to t3 on the lines 1, 3, 5 and 7.
+    let clean_text = records(4, two_groups, |unit| unit != 1);
+    let clean = write(&dir, "clean.jsonl", &clean_text);
+    // Four more lines, each another trial under one of the ids t0 to t3.
+    let mut text = clean_text;
+    for id in 0..4 {
+        text.push_str(&format!(
+            r#"{{"v":1,"kind":"trial","id":"t{id}","unit":"u9{id}","cell":"implement","at":"2026-12-01T05:00:00Z"}}"#
+        ));
+        text.push('\n');
+    }
+    let file = write(&dir, "records.jsonl", &text);
+    let before = runchart(&["report"], &[&clean]);
+    let output = runchart(&["report"], &[&file]);
+    // The exit code and the figures are as for one such line.
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert_eq!(figures_of(&output), figures_of(&before));
+    let notice = stderr(&output);
+    // One entry for the four lines, then the closing count: two lines.
+    assert_eq!(notice.lines().count(), 2, "{notice}");
+    assert!(
+        notice.starts_with("4 lines not read: another trial with the id of an earlier one; "),
+        "{notice}"
+    );
+    // The first three are named, each with its own id and first line.
+    for id in 0..3 {
+        assert!(
+            notice.contains(&format!(
+                "records.jsonl:{} (the id t{id} of line {})",
+                9 + id,
+                1 + 2 * id
+            )),
+            "{notice}"
+        );
+    }
+    assert!(notice.contains(" and 1 more)\n"), "{notice}");
+    assert!(
+        notice.ends_with("; --unread all lists every line\n"),
+        "{notice}"
+    );
+    // The JSON gives every line its reason and the kind it is counted by.
+    let json = runchart(&["report", "--json"], &[&file]);
+    let json: serde_json::Value = serde_json::from_str(&stdout(&json)).unwrap();
+    let unread = json["input"]["unread"].as_array().unwrap();
+    assert_eq!(unread.len(), 4, "{json}");
+    let kinds: std::collections::BTreeSet<&str> = unread
+        .iter()
+        .map(|line| line["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds.len(), 1, "{json}");
+    let reasons: std::collections::BTreeSet<&str> = unread
+        .iter()
+        .map(|line| line["reason"].as_str().unwrap())
+        .collect();
+    assert_eq!(reasons.len(), 4, "{json}");
 }
 
 /// Twelve cases done in both groups: both good in c0 to c3, better in

@@ -756,6 +756,7 @@ fn the_trials_left_out_for_their_id_are_counted_apart() {
             source: "records.jsonl".to_owned(),
             line,
             reason: reason.to_owned(),
+            kind: None,
         });
     }
     input.summary.repeated_trials = 1;
@@ -894,11 +895,74 @@ fn unread_summary(reasons: &[(&str, usize)]) -> InputSummary {
                     source: "records.jsonl".to_owned(),
                     line,
                     reason: (*reason).to_owned(),
+                    kind: None,
                 });
             }
         }
     }
     summary
+}
+
+#[test]
+fn the_unread_lines_of_one_kind_are_one_entry_whatever_each_names() {
+    // Five lines, each another trial under a different used id, and one
+    // line that is not JSON between them.
+    let mut summary = InputSummary {
+        lines_read: 10,
+        ..InputSummary::default()
+    };
+    for line in 1..=6 {
+        let unread = if line == 2 {
+            crate::app::ports::Unread {
+                source: "records.jsonl".to_owned(),
+                line,
+                reason: "not JSON".to_owned(),
+                kind: None,
+            }
+        } else {
+            crate::app::ports::Unread {
+                source: "records.jsonl".to_owned(),
+                line,
+                reason: format!("another trial with the id of line {line} (t{line})"),
+                kind: Some(crate::app::ports::UnreadKind {
+                    name: "another trial with the id of an earlier one".to_owned(),
+                    detail: format!("the id t{line} of line {line}"),
+                }),
+            }
+        };
+        summary.unread.push(unread);
+    }
+    assert_eq!(
+        unread_text(&summary, UnreadListing::First),
+        "5 lines not read: another trial with the id of an earlier one \
+         (at records.jsonl:1 (the id t1 of line 1), records.jsonl:3 (the id t3 of line 3), \
+         records.jsonl:4 (the id t4 of line 4) and 2 more)\n\
+         1 line not read: not JSON (at records.jsonl:2)\n\
+         6 lines were not read; --unread all lists every line\n"
+    );
+    // Every line keeps its own reason where every line is listed.
+    let all = unread_text(&summary, UnreadListing::All);
+    assert!(
+        all.contains("records.jsonl:3: not read: another trial with the id of line 3 (t3)\n"),
+        "{all}"
+    );
+    // The JSON holds both: the reason of the line, and the kind it is
+    // counted by, which for a line without one is its reason.
+    let input = Input { summary, ..input() };
+    let definitions = Definitions::defaults_for(&input.records);
+    let report = usecase::report(&input, &definitions, &Slice::whole());
+    let json: Value = serde_json::from_str(&report_json(&report).unwrap()).unwrap();
+    let unread = &json["input"]["unread"];
+    assert_eq!(
+        unread[0]["kind"],
+        "another trial with the id of an earlier one"
+    );
+    assert_eq!(
+        unread[0]["reason"],
+        "another trial with the id of line 1 (t1)"
+    );
+    assert_eq!(unread[1]["kind"], "not JSON");
+    assert_eq!(unread[1]["reason"], "not JSON");
 }
 
 #[test]

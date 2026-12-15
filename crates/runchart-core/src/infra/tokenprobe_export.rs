@@ -89,6 +89,7 @@ fn read_text(source: &str, text: &str, cost_key: &str) -> Result<Costs, SourceEr
             source: source.to_owned(),
             line: index + 1,
             reason,
+            kind: None,
         };
         match read_line(line, cost_key) {
             Ok(Line::Cost(Ok((run, cost)))) => {
@@ -123,6 +124,7 @@ fn read_text(source: &str, text: &str, cost_key: &str) -> Result<Costs, SourceEr
                 source: source.to_owned(),
                 line: 0,
                 reason: format!("the costs of the run {run} do not add up: {error}"),
+                kind: None,
             }),
         }
     }

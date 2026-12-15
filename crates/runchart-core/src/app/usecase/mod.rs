@@ -104,7 +104,7 @@
 //!   (`--since`, `--until`); widen the period or pick another moment.
 
 use super::ports::{
-    CostSource, DefinitionSource, FactSource, Origin, SourceError, Unpriced, Unread,
+    CostSource, DefinitionSource, FactSource, Origin, SourceError, Unpriced, Unread, UnreadKind,
 };
 use crate::domain::analysis::{
     self, Analysis, FactorInput, Finding, GroupAnalysis, GroupInput, LensInput, Param, ParamError,

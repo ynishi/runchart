@@ -64,6 +64,9 @@
 //!   under a used id)`, and `input` gains `repeated_trials` and
 //!   `conflicting_trials`; both keys are left out when 0, so an input
 //!   without such lines prints as before;
+//! - each line of `input.unread` gains `kind`, what the notice on the error
+//!   stream counts the line by: the reason, or for a trial left out for its
+//!   id the fault without the id and the line;
 //! - every chart prints a line `baseline: N points, from <first> to <last>;
 //!   centre <c>` (the window of its reference and the centre it gave: `p0`
 //!   of a CUSUM, the centre line of XmR, the pooled share of a p chart), and
@@ -192,15 +195,20 @@
 //! that is not recorded) printed a full line for every group, every time.
 //!
 //! The notice of unread lines on the error stream gives, by default, a line
-//! a reason: `<n> lines not read: <reason> (at <source>:<line>, …)`, the
-//! first [`UNREAD_SHOWN`] lines of the reason and `and <m> more`, the
-//! reasons in the order first met, then the count of every unread line;
+//! a kind: `<n> lines not read: <kind> (at <source>:<line>, …)`, the
+//! first [`UNREAD_SHOWN`] lines of the kind and `and <m> more`, the
+//! kinds in the order first met, then the count of every unread line;
 //! [`UnreadListing::All`] (`--unread all`) lists every line as
-//! `<source>:<line>: not read: <reason>`. A reason is its text word for
-//! word, as `input.unread[].reason` of the JSON holds it, so the count of a
-//! reason is the count of the JSON lines with that text; a reason that
-//! names something of its own line (the id and line of the first trial of
-//! an id, a column of a line that is not JSON) is a reason of its own.
+//! `<source>:<line>: not read: <reason>`. A kind is its text word for
+//! word, as `input.unread[].kind` of the JSON holds it, so the count of a
+//! kind is the count of the JSON lines with that text. A trial left out for
+//! its id has a kind that holds neither the id nor a line, and the notice
+//! names such a line as `<source>:<line> (<what the line adds>)`: the lines
+//! of one fault are one entry however many ids they name. Counted by the
+//! reason, each of them was an entry of its own, and the notice was as long
+//! as the list of every line. For any other line the kind is the reason, so
+//! a reason that names something of its own line (a column of a line that
+//! is not JSON) is still a kind of its own.
 //!
 //! `report --by --compact` is a second text form of a report by a key: the
 //! header and the heading of the long form, a table of one row a group with

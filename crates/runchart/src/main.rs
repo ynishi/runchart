@@ -156,7 +156,7 @@ struct Common {
     #[arg(long)]
     json: bool,
     /// How the lines not read are listed on the error stream: `first`, for
-    /// each reason its count and its first 3 lines; `all`, every line.
+    /// each kind of fault its count and its first 3 lines; `all`, every line.
     #[arg(long, value_enum, value_name = "first|all", default_value = "first")]
     unread: UnreadArg,
 }
