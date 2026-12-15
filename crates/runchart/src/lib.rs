@@ -362,7 +362,11 @@
 //!   units before it, the date read at `--utc-offset`. A unit is placed by
 //!   the moment of its point, which for a rate is the standing judgement
 //!   and not the trial `--since` and `--until` select by
-//!   ([`domain::analysis::window`]). A method that compares two groups
+//!   ([`domain::analysis::window`]). `by-factor` takes `bins`, the cut
+//!   points of a value (`'bins={cost=[1,4,10]}'`): the rate for the units
+//!   in each range, headed by its bounds (`cost >= 1 and < 4`), a value at
+//!   a cut point in the range above it
+//!   ([`domain::analysis::breakdown`]). A method that compares two groups
 //!   takes them with `--by`, `--reference` and `--other`: such groups are
 //!   split after the fact, and the finding says that they say nothing about
 //!   cause. Each analysis prints its method, its figures, and a conclusion
@@ -486,10 +490,18 @@
 //!   so for a metric defined on a part of the trials the value compared and
 //!   the value the metric reports can differ. `@judgements` cannot be
 //!   compared: it needs a lens.
-//! - `by-factor` splits each named value at its median. It does not split a
+//! - `by-factor` splits each named value at its median, or cuts it into the
+//!   ranges between the cut points of `bins`. It does not split a
 //!   condition that holds numbers: a condition is read as text, one row a
 //!   value, listed by their count; `min_units` folds the values with fewer
 //!   units into one row.
+//! - The ranges of a value are rows of `by-factor` only: a range is no
+//!   condition, so `report --by`, `compare --by`, `value-by-factor`,
+//!   `by-reason` and `logit` do not take one. The units of one range are a
+//!   slice (`--where-value` with its two bounds). The value a range reads
+//!   is the sum over the trials the metric selects, and `--where-value`
+//!   reads the trials of the slice before that selection, so for a metric
+//!   defined on a part of the trials the two can place a unit differently.
 //! - `bootstrap-change`, `utility` and the cost lines of `compare` read a
 //!   rate and a value over the units that have both, and say how many units
 //!   of each group were left out and how many of those were bad. When the

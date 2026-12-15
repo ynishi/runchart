@@ -1463,6 +1463,74 @@ fn a_window_split_at_a_date_compares_the_units_before_with_those_from_it_on() {
 }
 
 #[test]
+fn by_factor_cuts_a_value_into_the_ranges_of_its_cut_points() {
+    let dir = workdir("by-factor-bins");
+    // Seven units: costs 1 to 6 and one with no cost; the unit of cost 5 is
+    // bad.
+    let text = records_of(7, |index| {
+        let cost = (index < 6).then_some(index as f64 + 1.0);
+        ("a", index != 4, cost)
+    });
+    let file = write(&dir, "records.jsonl", &text);
+    let by_factor = |bins: &str| {
+        runchart(
+            &[
+                "analyse",
+                "--method",
+                "by-factor",
+                "--metric",
+                "review",
+                "--param",
+                "keys=[]",
+                "--param",
+                bins,
+            ],
+            &[&file],
+        )
+    };
+    let output = by_factor("bins={cost=[2,4]}");
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    // A cost at a cut point is in the range above it, and the rows add up
+    // to the seven units.
+    for part in [
+        "    cost < 2:\n        good: 1/1\n",
+        "    cost >= 2 and < 4:\n        good: 2/2\n",
+        "    cost >= 4:\n        good: 2/3\n",
+        "    cost: not recorded:\n        good: 1/1\n",
+    ] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+    assert!(text.contains("cost: highest minus lowest"), "{text}");
+    assert!(
+        text.contains("note: the groups were split after the fact"),
+        "{text}"
+    );
+    // The units of a range are those the slice by its bounds selects.
+    let sliced = stdout(&runchart(
+        &[
+            "analyse",
+            "--method",
+            "wilson",
+            "--metric",
+            "review",
+            "--where-value",
+            "cost>=4",
+        ],
+        &[&file],
+    ));
+    assert!(sliced.contains("2/3"), "{sliced}");
+    // Cut points that do not rise are refused.
+    let refused = by_factor("bins={cost=[4,2]}");
+    assert_eq!(refused.status.code(), Some(1), "{}", stderr(&refused));
+    assert!(
+        stderr(&refused).contains("each above the one before"),
+        "{}",
+        stderr(&refused)
+    );
+}
+
+#[test]
 fn analyse_compact_prints_a_finding_and_each_part_on_one_line() {
     let dir = workdir("analyse-compact");
     let file = write(

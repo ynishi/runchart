@@ -112,7 +112,8 @@
 //! metric = "review-pass"
 //! method = "by-factor"
 //! keys = ["model"]
-//! split = ["cost"]
+//! split = ["cost"]                 # at its median
+//! bins = { duration = [60, 600] }  # at these cut points: three ranges
 //! ```
 //!
 //! The analyses were added to version 1 as an optional table: a file without
@@ -879,6 +880,7 @@ metric = "pass"
 method = "by-factor"
 keys = ["model"]
 split = ["cost"]
+bins = { duration = [60, 600.5] }
 
 [[analysis]]
 metric = "pass"
@@ -911,6 +913,15 @@ reference = { first = 20 }
         );
         let first = &definitions.analyses()[0];
         assert_eq!(first.given().get("n"), Some(&Param::Number(5.0)));
+        // The cut points of a value: a table of lists of numbers, a whole
+        // number and a decimal alike.
+        assert_eq!(
+            definitions.analyses()[3].given().get("bins"),
+            Some(&Param::Table(BTreeMap::from([(
+                "duration".to_owned(),
+                Param::List(vec![Param::Number(60.0), Param::Number(600.5)]),
+            )])))
+        );
         assert!(matches!(
             definitions.analyses()[2].target(),
             Target::Experiment(name) if name.as_str() == "new-prompt"

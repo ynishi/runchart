@@ -7,6 +7,8 @@
 //!   ├─ by-factor  for each condition key: a row a value, and `not recorded`
 //!   │             for each value name split at its median: two rows, and
 //!   │             `not recorded`
+//!   │             for each value name with cut points: a row a range that
+//!   │             holds a unit, lowest first, and `not recorded`
 //!   │             each row: good out of counted, rate, Wilson interval;
 //!   │             per key: the highest rate minus the lowest, in points
 //!   │
@@ -31,10 +33,16 @@
 //!
 //! Invariants:
 //!
-//! - the rows of one key (or of one split value) add up to the units: a unit
-//!   without the key, or without the value, is a row of its own and never
-//!   merged into another, and the values folded by `min_units` are one row
-//!   that says how many values it holds;
+//! - the rows of one key (or of one value, split at its median or cut into
+//!   ranges) add up to the units: a unit without the key, or without the
+//!   value, is a row of its own and never merged into another, and the
+//!   values folded by `min_units` are one row that says how many values it
+//!   holds;
+//! - the cut points of a value are finite numbers, each above the one
+//!   before, and at least one ([`Cuts`]); a value at a cut point is in the
+//!   range above it, as `--where-value NAME>=N` keeps it, so the units of a
+//!   row are those a slice by the bounds in its heading selects when the
+//!   two read the same trials;
 //! - the rows of `by-reason` add up to the bad units; a unit with no reason
 //!   is in its own row; the rows of one key under a reason add up to the
 //!   units of the reason;
@@ -51,7 +59,7 @@
 //!
 //! | method | keys |
 //! |---|---|
-//! | `by-factor` | `keys`: a list of condition keys (default: every key a unit has); `split`: a list of value names, each split at its median; `min_units` (a whole number of at least 1, default 1: nothing folded): the values of a key with fewer units are folded into one part |
+//! | `by-factor` | `keys`: a list of condition keys (default: every key a unit has); `split`: a list of value names, each split at its median; `bins`: a table of value names, each with its cut points, a list of numbers each above the one before (`bins = { cost = [1, 4, 10] }`), the value cut into the ranges between them; a name of `bins` is the name of a value the records carry, `cost` or `duration` (not a count such as `@trials`), and is in neither `split` nor `keys`; `min_units` (a whole number of at least 1, default 1: nothing folded): the values of a key with fewer units are folded into one part (it folds no range) |
 //! | `value-by-factor` | `keys` and `min_units`, as for `by-factor` |
 //! | `by-reason` | `latest`: only the latest N units (default: every unit); `keys`: a list of condition keys, any derived key allowed, each broken down under every reason (default: none); `min_units` (only with `keys`), as for `by-factor`, over the units of one reason |
 //!
@@ -67,6 +75,11 @@
 //!   Per split value: `<value> median`, the parts
 //!   `<value> at or below the median`, `<value> above the median` and
 //!   `<value>: not recorded`, and `<value>: highest minus lowest`.
+//!   Per value with cut points `a`, `b`, … `z`: the parts `<value> < a`,
+//!   `<value> >= a and < b`, … `<value> >= z`, lowest first, a range with no
+//!   unit left out, then `<value>: not recorded`, and
+//!   `<value>: highest minus lowest` over the ranges. A cut point is written
+//!   as the shortest decimal of the number (`10` for `10.0`).
 //! - `value-by-factor`: `units` (the units counted in the series); per key
 //!   the parts of `by-factor`, in the same order, each with the figures of
 //!   the method `summary` (`count`, `median`, `max`, `sum`, `mean`, `p90`,
@@ -102,7 +115,7 @@ use crate::domain::period::DerivedKey;
 /// The rate for each value of each condition.
 pub const BY_FACTOR: Method = Method::new(
     "by-factor",
-    "the rate for each value of each condition, and of each value split at its median",
+    "the rate for each value of each condition, and of each value split at its median or cut into ranges",
     Shape::Factors,
     build_by_factor,
 );
@@ -239,10 +252,119 @@ fn keys_param(params: &mut Params) -> Result<Option<Vec<ConditionKey>>, ParamErr
 
 // ----------------------------------------------------------------- by-factor
 
+/// The cut points of a value: finite numbers, each above the one before, at
+/// least one. `k` cut points make `k + 1` ranges, numbered from 0: below the
+/// first, from each to below the next, and from the last on.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Cuts(Vec<f64>);
+
+impl Cuts {
+    /// The cut points, or `None` when there is none, one is not finite, or
+    /// one is not above the one before.
+    #[must_use]
+    pub fn new(points: Vec<f64>) -> Option<Self> {
+        let finite = points.iter().all(|point| point.is_finite());
+        let rising = points
+            .iter()
+            .zip(points.iter().skip(1))
+            .all(|(point, next)| point < next);
+        (!points.is_empty() && finite && rising).then_some(Self(points))
+    }
+
+    /// The range a value is in: the count of the cut points at or below it,
+    /// so a value at a cut point is in the range above it. The value is a
+    /// finite number, as every value of a unit is.
+    #[must_use]
+    pub fn range_of(&self, value: f64) -> usize {
+        self.0.partition_point(|cut| *cut <= value)
+    }
+
+    /// The heading of a range of a value: `<name> < a`,
+    /// `<name> >= a and < b` or `<name> >= z`, the bounds as the shortest
+    /// decimal of the number. The one place a range is put into words.
+    #[must_use]
+    pub fn heading(&self, name: &str, range: usize) -> String {
+        let lower = range.checked_sub(1).and_then(|below| self.0.get(below));
+        match (lower, self.0.get(range)) {
+            (None, Some(upper)) => format!("{name} < {upper}"),
+            (Some(lower), Some(upper)) => format!("{name} >= {lower} and < {upper}"),
+            (Some(lower), None) => format!("{name} >= {lower}"),
+            // No range has this number: `range_of` gives 0 to the count of
+            // the cut points, and there is at least one cut point.
+            (None, None) => name.to_owned(),
+        }
+    }
+}
+
+/// What `bins` takes, for the error of a value that is not it.
+const BINS: &str = "a table of value names, each with its cut points, a list of numbers each above the one before (bins = { cost = [1, 4, 10] })";
+
+/// Takes `bins`: the cut points of each value named. Refused: a name that
+/// `split` or `keys` gives too, since the two breakdowns would share the
+/// label of their spread (a key that is read by default, because the units
+/// record it, is not known here and is not checked); and a name that starts
+/// with `@`, a count no unit carries as a value, which would put every unit
+/// under `not recorded`.
+fn bins_param(
+    params: &mut Params,
+    keys: Option<&[ConditionKey]>,
+    split: &[ValueName],
+) -> Result<Vec<(ValueName, Cuts)>, ParamError> {
+    let table = match params.take("bins") {
+        None => return Ok(Vec::new()),
+        Some(Param::Table(table)) => table,
+        Some(_) => return Err(params.invalid("bins", BINS)),
+    };
+    table
+        .into_iter()
+        .map(|(name, points)| {
+            let name = ValueName::new(name).map_err(|_| params.invalid("bins", BINS))?;
+            if split.contains(&name) {
+                return Err(params.invalid(
+                    "bins",
+                    format!("a value that \"split\" does not name (\"{name}\" is in both)"),
+                ));
+            }
+            if keys
+                .unwrap_or_default()
+                .iter()
+                .any(|key| key.as_str() == name.as_str())
+            {
+                return Err(params.invalid(
+                    "bins",
+                    format!("a value that \"keys\" does not name (\"{name}\" is in both)"),
+                ));
+            }
+            if name.as_str().starts_with('@') {
+                return Err(params.invalid(
+                    "bins",
+                    format!(
+                        "a value the records carry, \"cost\" or \"duration\" (\"{name}\" is a count, which a slice reads and a unit of this method does not carry)"
+                    ),
+                ));
+            }
+            let Param::List(points) = points else {
+                return Err(params.invalid("bins", BINS));
+            };
+            points
+                .into_iter()
+                .map(|point| match point {
+                    Param::Number(point) => Some(point),
+                    _ => None,
+                })
+                .collect::<Option<Vec<f64>>>()
+                .and_then(Cuts::new)
+                .map(|cuts| (name, cuts))
+                .ok_or_else(|| params.invalid("bins", BINS))
+        })
+        .collect()
+}
+
 #[derive(Debug)]
 struct ByFactor {
     keys: Option<Vec<ConditionKey>>,
     split: Vec<ValueName>,
+    bins: Vec<(ValueName, Cuts)>,
     min_units: u64,
 }
 
@@ -255,10 +377,12 @@ fn build_by_factor(params: &mut Params) -> Result<Analysis, ParamError> {
             ValueName::new(name).map_err(|_| params.invalid("split", "a list of value names"))
         })
         .collect::<Result<Vec<_>, _>>()?;
+    let bins = bins_param(params, keys.as_deref(), &split)?;
     let min_units = params.whole_or("min_units", 1, 1)?;
     Ok(Analysis::Factors(Arc::new(ByFactor {
         keys,
         split,
+        bins,
         min_units,
     })))
 }
@@ -341,6 +465,37 @@ impl ByFactor {
         .collect();
         grouped(finding, name.as_str(), parts)
     }
+
+    /// The rows of a value cut into ranges: a row for each range that holds
+    /// a unit, lowest first, then the units without the value.
+    fn by_bins(finding: Finding, units: &[FactorUnit], name: &ValueName, cuts: &Cuts) -> Finding {
+        let mut ranges: BTreeMap<usize, Tally> = BTreeMap::new();
+        let mut not_recorded = Tally::default();
+        for unit in units {
+            match unit.values.get(name) {
+                Some(value) => ranges
+                    .entry(cuts.range_of(*value))
+                    .or_default()
+                    .add(unit.verdict),
+                None => not_recorded.add(unit.verdict),
+            }
+        }
+        let mut parts: Vec<(Group, String, Tally)> = ranges
+            .into_iter()
+            .map(|(range, tally)| {
+                let heading = cuts.heading(name.as_str(), range);
+                (Group::Value(heading.clone()), heading, tally)
+            })
+            .collect();
+        if not_recorded.total > 0 {
+            parts.push((
+                Group::NotRecorded,
+                Group::NotRecorded.heading(name.as_str()),
+                not_recorded,
+            ));
+        }
+        grouped(finding, name.as_str(), parts)
+    }
 }
 
 impl FactorAnalysis for ByFactor {
@@ -360,6 +515,9 @@ impl FactorAnalysis for ByFactor {
         }
         for name in &self.split {
             finding = Self::by_split(finding, units, name);
+        }
+        for (name, cuts) in &self.bins {
+            finding = Self::by_bins(finding, units, name, cuts);
         }
         finding.note(AFTER_THE_FACT)
     }
@@ -784,6 +942,141 @@ mod tests {
                 .iter()
                 .any(|part| part.heading == "cost above the median")
         );
+    }
+
+    fn bins(name: &str, points: &[f64]) -> BTreeMap<String, Param> {
+        let points = points.iter().copied().map(Param::Number).collect();
+        BTreeMap::from([(
+            "bins".to_owned(),
+            Param::Table(BTreeMap::from([(name.to_owned(), Param::List(points))])),
+        )])
+    }
+
+    #[test]
+    fn a_value_cut_into_ranges_has_a_row_for_each_range_that_holds_a_unit() {
+        // Costs 0 to 7, the unit of cost 5 bad, and one unit with no cost.
+        let mut units: Vec<FactorUnit> = (0..8)
+            .map(|index| unit(index, index != 5, None, None))
+            .collect();
+        let mut without = unit(8, false, None, None);
+        without.values.clear();
+        units.push(without);
+        let mut given = bins("cost", &[1.0, 4.0, 10.0]);
+        given.insert("keys".to_owned(), Param::List(Vec::new()));
+        let finding = run("by-factor", given, &units);
+        // A cost at a cut point (1, 4) is in the range above it; no unit is
+        // at 10 or more, and that range has no row.
+        assert_eq!(
+            headings(&finding),
+            [
+                "cost < 1",
+                "cost >= 1 and < 4",
+                "cost >= 4 and < 10",
+                "cost: not recorded"
+            ]
+        );
+        let good: Vec<Quantity> = finding
+            .parts()
+            .iter()
+            .map(|part| part.figures[0].quantity.clone())
+            .collect();
+        assert_eq!(
+            good,
+            [
+                Quantity::Fraction { part: 1, whole: 1 },
+                Quantity::Fraction { part: 3, whole: 3 },
+                Quantity::Fraction { part: 3, whole: 4 },
+                Quantity::Fraction { part: 0, whole: 1 },
+            ]
+        );
+        // Over the ranges only: from 3 of 4 to all good.
+        let labels: Vec<&str> = finding
+            .figures()
+            .iter()
+            .map(|figure| figure.label.as_str())
+            .collect();
+        assert_eq!(labels, ["units", "cost: highest minus lowest"]);
+        assert_eq!(
+            finding.figures()[1].quantity,
+            Quantity::scalar(25.0, Unit::Points)
+        );
+        assert_eq!(finding.notes(), [AFTER_THE_FACT.to_owned()]);
+    }
+
+    #[test]
+    fn the_ranges_of_cut_points_are_headed_by_their_bounds() {
+        let cuts = Cuts::new(vec![0.5, 10.0]).unwrap();
+        let ranges: Vec<usize> = [-1.0, 0.5, 9.99, 10.0, 1e9]
+            .into_iter()
+            .map(|value| cuts.range_of(value))
+            .collect();
+        assert_eq!(ranges, [0, 1, 1, 2, 2]);
+        let headings: Vec<String> = (0..3).map(|range| cuts.heading("wait", range)).collect();
+        assert_eq!(
+            headings,
+            ["wait < 0.5", "wait >= 0.5 and < 10", "wait >= 10"]
+        );
+        // One cut point: two ranges.
+        let one = Cuts::new(vec![3.0]).unwrap();
+        assert_eq!(one.heading("n", 0), "n < 3");
+        assert_eq!(one.heading("n", 1), "n >= 3");
+        for refused in [
+            vec![],
+            vec![1.0, 1.0],
+            vec![4.0, 1.0],
+            vec![f64::NAN],
+            vec![1.0, f64::INFINITY],
+        ] {
+            assert_eq!(Cuts::new(refused.clone()), None, "{refused:?}");
+        }
+    }
+
+    #[test]
+    fn bins_that_are_no_cut_points_of_a_value_are_refused() {
+        let refused = |given: BTreeMap<String, Param>| {
+            build("by-factor", given).expect_err("refused").to_string()
+        };
+        // No table, no list, a point that is no number, points not rising,
+        // no point.
+        let no_table = BTreeMap::from([("bins".to_owned(), Param::List(vec![Param::Number(1.0)]))]);
+        assert!(refused(no_table).contains("a table of value names"));
+        let no_list = BTreeMap::from([(
+            "bins".to_owned(),
+            Param::Table(BTreeMap::from([("cost".to_owned(), Param::Number(1.0))])),
+        )]);
+        assert!(refused(no_list).contains("a table of value names"));
+        let text = BTreeMap::from([(
+            "bins".to_owned(),
+            Param::Table(BTreeMap::from([(
+                "cost".to_owned(),
+                Param::List(vec![Param::Text("1".to_owned())]),
+            )])),
+        )]);
+        assert!(refused(text).contains("a list of numbers"));
+        assert!(refused(bins("cost", &[4.0, 1.0])).contains("each above the one before"));
+        assert!(refused(bins("cost", &[])).contains("under \"bins\""));
+        // A value in `split` too.
+        let mut both = bins("cost", &[1.0]);
+        both.insert(
+            "split".to_owned(),
+            Param::List(vec![Param::Text("cost".to_owned())]),
+        );
+        assert!(refused(both).contains("\"split\" does not name (\"cost\" is in both"));
+        // A value that is a key named in `keys` too, and a count.
+        let mut key = bins("cost", &[1.0]);
+        key.insert(
+            "keys".to_owned(),
+            Param::List(vec![Param::Text("cost".to_owned())]),
+        );
+        assert!(refused(key).contains("\"keys\" does not name (\"cost\" is in both"));
+        assert!(refused(bins("@trials", &[2.0])).contains("\"@trials\" is a count"));
+        // Another value in `split` is taken.
+        let mut apart = bins("cost", &[1.0]);
+        apart.insert(
+            "split".to_owned(),
+            Param::List(vec![Param::Text("duration".to_owned())]),
+        );
+        assert!(build("by-factor", apart).is_ok());
     }
 
     #[test]
