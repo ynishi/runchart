@@ -4,7 +4,8 @@
 //! ```text
 //! units by value of the key ──► values with at least min_units units,
 //!   (and the units without it)    most units first, a tie in the order of
-//!                                 the values
+//!                                 the values (a key derived from the time:
+//!                                 in the order of time)
 //!                               ──► not recorded (when some unit has none)
 //!                               ──► other (k values): every value folded
 //! ```
@@ -13,11 +14,12 @@
 //! [`grouping`]: `by-factor`, `value-by-factor`, `by-reason` with `keys`
 //! and `report --by`. Their headings are [`Group::heading`].
 //!
-//! The values of a key that recurs in time, the hour of the day and the day
-//! of the week, are shown in their own order instead ([`GroupOrder::of`]):
-//! `00` to `23`, Monday to Sunday. Their count says when the work happens,
-//! and a reader looks for the shape over the day or the week, which an order
-//! by count would break up.
+//! The values of a key derived from the time are shown in the order of time
+//! instead ([`GroupOrder::of`]): the days, the weeks and the months from the
+//! earliest, the hours `00` to `23`, the weekdays Monday to Sunday. A reader
+//! of such rows looks for how the figure moves from one to the next, or for
+//! its shape over the day or the week, which an order by count would break
+//! up.
 //!
 //! Invariants:
 //!
@@ -37,22 +39,20 @@ pub enum GroupOrder {
     /// Most units first, a tie in the order of the values.
     #[default]
     MostUnitsFirst,
-    /// In the order of a key that recurs in time ([`DerivedKey::turn`]):
-    /// the hours from `00`, the weekdays from Monday. A value with no turn
-    /// comes after those that have one, in the order of the values.
+    /// In the order of time of a key derived from it ([`DerivedKey::turn`]):
+    /// the periods from the earliest, the hours from `00`, the weekdays
+    /// from Monday. A value with no turn comes after those that have one,
+    /// in the order of the values.
     InTurn(DerivedKey),
 }
 
 impl GroupOrder {
-    /// The order of the values of a key: in turn for `@hour` and
-    /// `@weekday`, most units first for every other key. The one place the
+    /// The order of the values of a key: in turn for a key derived from
+    /// the time, most units first for every other key. The one place the
     /// order of a key is decided.
     #[must_use]
     pub fn of(key: &ConditionKey) -> Self {
-        match DerivedKey::of(key) {
-            Some(derived) if !derived.is_period() => Self::InTurn(derived),
-            Some(_) | None => Self::MostUnitsFirst,
-        }
+        DerivedKey::of(key).map_or(Self::MostUnitsFirst, Self::InTurn)
     }
 }
 
@@ -178,16 +178,14 @@ mod tests {
     #[test]
     fn the_hours_and_the_weekdays_are_shown_in_their_own_order() {
         let key = |text: &str| ConditionKey::new(text).unwrap();
-        // Only the two keys that recur are shown in turn.
-        assert_eq!(
-            GroupOrder::of(&key("@weekday")),
-            GroupOrder::InTurn(DerivedKey::Weekday)
-        );
-        assert_eq!(
-            GroupOrder::of(&key("@hour")),
-            GroupOrder::InTurn(DerivedKey::Hour)
-        );
-        for other in ["@day", "@week", "@month", "model"] {
+        // Every key derived from the time is shown in turn, and no other.
+        for derived in DerivedKey::ALL {
+            assert_eq!(
+                GroupOrder::of(&key(derived.name())),
+                GroupOrder::InTurn(derived)
+            );
+        }
+        for other in ["model", "day", "week"] {
             assert_eq!(GroupOrder::of(&key(other)), GroupOrder::MostUnitsFirst);
         }
 
@@ -237,6 +235,52 @@ mod tests {
                 Group::Value("later".to_owned())
             ]
         );
+    }
+
+    #[test]
+    fn the_days_the_weeks_and_the_months_are_shown_from_the_earliest() {
+        let key = |text: &str| ConditionKey::new(text).unwrap();
+        let values = |groups: &[Group]| -> Vec<String> {
+            groups.iter().map(|group| group.heading("k")).collect()
+        };
+        // Three days, the middle one with the most units and the first
+        // with the fewest: by count the order would be 02, 03, 01.
+        let days = counts(&[("2026-12-01", 1), ("2026-12-02", 9), ("2026-12-03", 4)]);
+        let groups = grouping(&days, 0, 1, GroupOrder::of(&key("@day")));
+        assert_eq!(
+            values(&groups),
+            ["k = 2026-12-01", "k = 2026-12-02", "k = 2026-12-03"]
+        );
+        // A day of too few units is folded and the units without a moment
+        // keep their place, as for any key.
+        let groups = grouping(&days, 2, 2, GroupOrder::of(&key("@day")));
+        assert_eq!(
+            values(&groups),
+            [
+                "k = 2026-12-02",
+                "k = 2026-12-03",
+                "k: not recorded",
+                "k: other (1 value)"
+            ]
+        );
+        // The weeks and the months across the turn of a year.
+        let weeks = counts(&[("2026-W01", 9), ("2025-W52", 2), ("2026-W02", 5)]);
+        let groups = grouping(&weeks, 0, 1, GroupOrder::of(&key("@week")));
+        assert_eq!(
+            values(&groups),
+            ["k = 2025-W52", "k = 2026-W01", "k = 2026-W02"]
+        );
+        let months = counts(&[("2026-01", 9), ("2025-12", 2), ("2025-11", 5)]);
+        let groups = grouping(&months, 0, 1, GroupOrder::of(&key("@month")));
+        assert_eq!(
+            values(&groups),
+            ["k = 2025-11", "k = 2025-12", "k = 2026-01"]
+        );
+        // A year of five digits is after one of four, which the order of
+        // the texts would not give.
+        let far = counts(&[("10000-01-01", 1), ("9999-12-31", 1)]);
+        let groups = grouping(&far, 0, 1, GroupOrder::InTurn(DerivedKey::Day));
+        assert_eq!(values(&groups), ["k = 9999-12-31", "k = 10000-01-01"]);
     }
 
     #[test]

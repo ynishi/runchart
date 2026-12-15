@@ -27,9 +27,10 @@
 //! [`grouping`], as every breakdown by a
 //! condition is. A key derived from the time of a trial (`@day`, `@week`,
 //! `@month`, `@hour`, `@weekday`) is read when it is named in `keys`; the
-//! default keys are those the units record. The values of `@hour` and
-//! `@weekday` are shown in clock and week order
-//! ([`GroupOrder`]), not by their count.
+//! default keys are those the units record. The values of such a key are
+//! shown in the order of time ([`GroupOrder`]), not by their count: the
+//! days, the weeks and the months from the earliest, the hours by the
+//! clock, the weekdays from Monday.
 //!
 //! Invariants:
 //!
@@ -67,7 +68,8 @@
 //!
 //! - `by-factor`: `units`; a part `<key> = <value>` for each value with at
 //!   least `min_units` units, most units first (a tie in the order of the
-//!   values), then `<key>: not recorded`, then `<key>: other (<k> values)`
+//!   values; the values of a key derived from the time in the order of
+//!   time), then `<key>: not recorded`, then `<key>: other (<k> values)`
 //!   (`(1 value)` for one) holding the units of the values folded; each part
 //!   with `good`, `rate`, `interval`. Per key `<key>: highest minus lowest`
 //!   in points, over the parts `<key> = <value>` only (not `not recorded`,

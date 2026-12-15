@@ -55,8 +55,9 @@ pub struct ByReport {
     pub key: ConditionKey,
     /// The fewest units a value needs to be a group of its own.
     pub min_units: u64,
-    /// The groups, in the order shown: by their count of units, then `not
-    /// recorded`, then the values folded.
+    /// The groups, in the order shown: by their count of units, or in the
+    /// order of time for a key derived from it, then `not recorded`, then
+    /// the values folded.
     pub groups: Vec<Group>,
     /// For each metric in the order defined, a row for each group in the
     /// order of [`ByReport::groups`]. For each metric the rows add up to the
