@@ -590,3 +590,17 @@ and this project adheres to
   the units without the key. `DerivedKey::turn` now gives a period its
   place too and returns `Option<i64>`, and `GroupOrder::of` gives `InTurn`
   for all five derived keys.
+- A date given at `--utc-offset` (`--since`, `--until`, `--split-at`, the
+  `split` of a window method, a date of the events file) was printed back
+  in UTC: a date at `+09:00` read as 15:00 of the day before, with `Z`, and
+  nothing in the line said it was the same moment. Every moment of the
+  output, in the text and in the JSON, is now written at the offset of the
+  command with the offset in it (`2026-01-02T00:00:00+09:00`): the line of
+  the slice, the heading and the two spans of a before/after reading, the
+  headings and notes of the window methods, the points, baselines, signals
+  and events of a chart, and the refusal of a period whose start is not
+  before its end. With no offset the output is as it was, in UTC with `Z`.
+  A reader of the JSON that took the moments to end in `Z` under an offset
+  finds the offset there instead. `Timestamp::at_offset` is the one place a
+  moment is written as text, `infra::time::format` takes the offset, and
+  `PeriodError` gained `offset`.
