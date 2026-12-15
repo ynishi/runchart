@@ -1,0 +1,59 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "c9b4a90ca1b7d7b4608dfcc364a721450eb721a3",
+      "hash": "sha256:b10eac923535fe18f9319570cbfb47eb6933fd41f84748eda73ce7baf6ece0f9",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/breakdown.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "183267022f5410f5db854a3045c193b45f245f03",
+      "hash": "sha256:203c99aa43a746f357c334cde189a405cb33cde632f5d33c34a03f44ea501ac3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "c7326187a915fcdf8eb88e68c40afc9476f9ef92",
+      "hash": "sha256:602bb55a9fcaf0a341c37f070de7d2181f4882121f966898c37754865996c838",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797345522957,
+  "expires": null,
+  "frame": [
+    {
+      "address": "af5f088f99984afdc49a4f0ddec68d66dcfc6afa",
+      "hash": "sha256:f7f53c367e9771f7212c1ea74f001ccbc8b7855d3f6f4a7821145fce9b88943e",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "31"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27808-2845-70e9-8f17-297175c334f3"
+    }
+  ],
+  "id": "01a27a24-3744-708d-a523-5a543984b652",
+  "kind": "decision",
+  "reason": "The files these documents name changed for fix/unread-kinds, and DEC-24 gained one sentence that points to DEC-34; the tests they describe pass on that tree (the notice of one trial left out for its id reads the new wording).",
+  "revision": "f59f997941dd83d27edae5e08b2e79f90fda4520",
+  "seen": "sha256:f760c5b1279ce6729dbf150204ff51de8dd6bc34e9d962196f9e39f8e9c06155",
+  "seen_address": "ba50b73dbe9ab2ca9596a45caeec12f215dc5240",
+  "subject": "01a27808-2845-70e9-8f17-2972e76e4bef",
+  "v": 1,
+  "verb": "approve"
+}

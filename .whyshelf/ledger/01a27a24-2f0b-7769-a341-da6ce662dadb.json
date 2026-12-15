@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797345521271,
+  "expires": null,
+  "frame": [],
+  "id": "01a27a24-2f0b-7769-a341-da6ce662dadb",
+  "kind": "decision",
+  "reason": "Read against the code of fix/unread-kinds: the documents state the kind of an unread line, the two kinds of a trial left out for its id, the notice that counts by the kind and the key `kind` of the JSON as they are implemented, and `just check` passes on that tree.",
+  "revision": "f59f997941dd83d27edae5e08b2e79f90fda4520",
+  "seen": "sha256:5c13e8d895f044b9f02f56f1223d8596dbecb3fcb590b3ac016168d8ddc4a585",
+  "seen_address": "e1439ff275f37e53988b1a5d2ca7001b0540bc82",
+  "subject": "01a27a1e-12cd-7662-a347-a96c5b63872e",
+  "v": 1,
+  "verb": "approve"
+}

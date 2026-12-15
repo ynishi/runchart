@@ -192,8 +192,8 @@
 //!                          the dates are read at; UTC by default
 //!   --json                 one JSON document instead of text
 //!   --unread <first|all>   the lines not read, on the error stream: for each
-//!                          reason its count and first 3 lines (first, the
-//!                          default), or every line (all)
+//!                          kind of fault its count and first 3 lines
+//!                          (first, the default), or every line (all)
 //! ```
 //!
 //! A unit is in a period whole: its time is that of its latest trial in the
@@ -410,13 +410,15 @@
 //! The result goes to the standard output as text, or with `--json` as one
 //! JSON document with a version ([`infra::view`]). Lines of the input that
 //! were not read are reported on the standard error with their count, after
-//! every command that reads records: by default a line for each reason,
-//! with how many lines it holds, the first 3 of them and how many more;
-//! `--unread all` lists every line. The listing does not change the exit
-//! code. A trial
+//! every command that reads records: by default a line for each kind of
+//! fault, with how many lines it holds, the first 3 of them and how many
+//! more; `--unread all` lists every line. The listing does not change the
+//! exit code. A trial
 //! whose id was already read is one of them, told as `the same trial again`
-//! or `another trial with the id of line N`; the first trial of the id
-//! stands, and the line `input:` counts the two kinds apart.
+//! or `another trial with the id of an earlier one`; the first trial of the
+//! id stands, and the line `input:` counts the two kinds apart. All the
+//! lines of one of the two are one entry of the notice, and each line named
+//! there carries its id and the line of the trial that stands.
 //!
 //! Exit codes:
 //!

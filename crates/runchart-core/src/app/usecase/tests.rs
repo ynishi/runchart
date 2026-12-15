@@ -986,6 +986,27 @@ fn a_second_trial_of_an_id_is_an_unread_line_and_the_first_stands() {
         "{}",
         summary.unread[1].reason
     );
+    // The kind of each holds neither the id nor a line; they are its detail.
+    let kinds: Vec<(&str, &str)> = summary
+        .unread
+        .iter()
+        .map(|unread| {
+            let kind = unread.kind.as_ref().unwrap();
+            (kind.name.as_str(), kind.detail.as_str())
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (SAME_TRIAL_AGAIN, "the trial t1 of line 1"),
+            (OTHER_TRIAL_UNDER_THE_ID, "the id t1 of line 1 of a.jsonl"),
+        ]
+    );
+    assert!(
+        !OTHER_TRIAL_UNDER_THE_ID.contains("t1") && !SAME_TRIAL_AGAIN.contains("t1"),
+        "{}",
+        summary.unread[1].reason
+    );
 }
 
 #[test]

@@ -194,8 +194,18 @@ pub fn load(facts: &dyn FactSource, costs: Option<&dyn CostSource>) -> Result<In
     })
 }
 
+/// The kind of the unread line of a trial that repeats an earlier one: the
+/// same for every such line, whatever its id.
+pub const SAME_TRIAL_AGAIN: &str = "the same trial again; it is ignored";
+
+/// The kind of the unread line of another trial under a used id: the same
+/// for every such line, whatever its id.
+pub const OTHER_TRIAL_UNDER_THE_ID: &str = "another trial with the id of an earlier one; the earlier trial stands and this one is not read, and judgements naming the id count for the trial that stands: give each trial its own id";
+
 /// The unread line of a trial left out for its id: where it was read, and
-/// why, naming where the first trial of the id was read.
+/// why, naming where the first trial of the id was read. Its kind holds
+/// neither the id nor a line, so the lines of one fault are counted
+/// together; the id and the line of the first trial are its detail.
 pub(super) fn rejected_line(rejected: &RejectedTrial<Origin>) -> Unread {
     let (at, first) = (&rejected.at, &rejected.first);
     let of_first = if first.source == at.source {
@@ -203,20 +213,32 @@ pub(super) fn rejected_line(rejected: &RejectedTrial<Origin>) -> Unread {
     } else {
         format!("line {} of {}", first.line, first.source)
     };
-    let reason = match rejected.seen {
-        SeenAgain::SameTrial => format!(
-            "the same trial again (the trial {} of {of_first}); it is ignored",
-            rejected.id
+    let (reason, name, detail) = match rejected.seen {
+        SeenAgain::SameTrial => (
+            format!(
+                "the same trial again (the trial {} of {of_first}); it is ignored",
+                rejected.id
+            ),
+            SAME_TRIAL_AGAIN,
+            format!("the trial {} of {of_first}", rejected.id),
         ),
-        SeenAgain::OtherTrial => format!(
-            "another trial with the id of {of_first} ({id}); the trial of {of_first} stands and this one is not read, and judgements naming {id} count for the trial that stands: give each trial its own id",
-            id = rejected.id
+        SeenAgain::OtherTrial => (
+            format!(
+                "another trial with the id of {of_first} ({id}); the trial of {of_first} stands and this one is not read, and judgements naming {id} count for the trial that stands: give each trial its own id",
+                id = rejected.id
+            ),
+            OTHER_TRIAL_UNDER_THE_ID,
+            format!("the id {} of {of_first}", rejected.id),
         ),
     };
     Unread {
         source: at.source.clone(),
         line: at.line,
         reason,
+        kind: Some(UnreadKind {
+            name: name.to_owned(),
+            detail,
+        }),
     }
 }
 

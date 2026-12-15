@@ -1,0 +1,91 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "8c31836b894ff4294e4947c4d08bc8ba8d2942a9",
+      "hash": "sha256:acc588079661757e4694669f97d08bacaa75a917c6f41a21c838d3734035ab90",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/bayes.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "774d48e7ddee36fdb4829bceb2ad55bb07d8ffe5",
+      "hash": "sha256:fdabd47ece7da59b386dcaddf54d5f5e49a4943125d0a1a0e904279779de9900",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/decision.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "8932c4a4ff4374fd683c041dd5912875d2819367",
+      "hash": "sha256:ec223665506bf1f2a8b07253dede842ed340b63aa93e9b7b506bc2882751d51b",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/logit.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "536f80bb504e55642be98930c1443385ef867f69",
+      "hash": "sha256:a58be980bb5e5370be42a5d0bd4269fa29eef6d8c0aa8c5ac0c3b297c048514b",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/random.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "04fc2b561c5d87ee1df33a1944465e01398d3f56",
+      "hash": "sha256:e798466365f82efd9b11041306de6caba68508d9e5d8e97ff0af15f441ab8766",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/resample.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "130f997f5f0952a84cdbee0b2773631a76fe86c4",
+      "hash": "sha256:ad7d6de181feca612561a4edd071d8eff82963589d6a5fd60edfc9f96a29f2bc",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/special.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "c7326187a915fcdf8eb88e68c40afc9476f9ef92",
+      "hash": "sha256:602bb55a9fcaf0a341c37f070de7d2181f4882121f966898c37754865996c838",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797345522957,
+  "expires": null,
+  "frame": [
+    {
+      "address": "d94d38eaba933ce3b82cca5a4e858736fe4d3949",
+      "hash": "sha256:21201492c0a76cee4ecc02ebf40771b8e9eda1ad568207e15a8059fbe9a41b64",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "9"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26cfe-7c80-73ff-9d32-6579bc507727"
+    }
+  ],
+  "id": "01a27a24-3639-7712-84c4-560bdbab9cfc",
+  "kind": "decision",
+  "reason": "The files these documents name changed for fix/unread-kinds, and DEC-24 gained one sentence that points to DEC-34; the tests they describe pass on that tree (the notice of one trial left out for its id reads the new wording).",
+  "revision": "f59f997941dd83d27edae5e08b2e79f90fda4520",
+  "seen": "sha256:e5df3cdbdb193343a6676bd147e8dd7c2c86f57887422440e9d2a369ae41e831",
+  "seen_address": "fbdcfd2093e3923a111f8d445819dffb7d68cb79",
+  "subject": "01a26cfe-7c80-73ff-9d32-657a6fcf1907",
+  "v": 1,
+  "verb": "approve"
+}

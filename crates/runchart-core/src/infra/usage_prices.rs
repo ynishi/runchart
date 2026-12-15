@@ -337,6 +337,7 @@ fn read_usage(source: &str, text: &str, prices: &Prices) -> Costs {
                 source: source.to_owned(),
                 line: index + 1,
                 reason,
+                kind: None,
             }),
         }
     }
@@ -354,6 +355,7 @@ fn read_usage(source: &str, text: &str, prices: &Prices) -> Costs {
                 source: source.to_owned(),
                 line: 0,
                 reason: format!("the costs of the run {run} do not add up: {error}"),
+                kind: None,
             }),
         }
     }

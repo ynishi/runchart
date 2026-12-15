@@ -52,8 +52,34 @@ pub struct Unread {
     pub source: String,
     /// The line, counted from 1.
     pub line: usize,
-    /// Why it was not read.
+    /// Why it was not read, in full: what the line says of itself is in it.
     pub reason: String,
+    /// The fault apart from what names this line, when the reason holds
+    /// something of its own line (an id, the line of an earlier trial).
+    /// Without it the reason is the kind.
+    pub kind: Option<UnreadKind>,
+}
+
+impl Unread {
+    /// What a listing groups the line by: the name of its kind, or the
+    /// reason when it has no kind of its own.
+    #[must_use]
+    pub fn group(&self) -> &str {
+        self.kind
+            .as_ref()
+            .map_or(self.reason.as_str(), |kind| kind.name.as_str())
+    }
+}
+
+/// The kind of a fault that many lines can share, and what this line adds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnreadKind {
+    /// The fault, in words that hold nothing of one line: equal for every
+    /// line of the kind.
+    pub name: String,
+    /// What this line adds to it, such as the id and the line of the trial
+    /// that stands.
+    pub detail: String,
 }
 
 /// Where a record was read: the source and its line.

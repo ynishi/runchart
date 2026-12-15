@@ -94,25 +94,25 @@ pub(super) fn header(slice: &impl std::fmt::Display, input: &InputSummary) -> St
 /// How the notice of unread lines lists them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnreadListing {
-    /// A line for each reason: its count, its first [`UNREAD_SHOWN`] lines
+    /// A line for each kind: its count, its first [`UNREAD_SHOWN`] lines
     /// and how many more there are.
     First,
     /// Every line, one a line.
     All,
 }
 
-/// How many lines of one reason the notice names before it counts the rest
+/// How many lines of one kind the notice names before it counts the rest
 /// ([`UnreadListing::First`]).
 pub const UNREAD_SHOWN: usize = 3;
 
-/// The unread lines grouped by their reason, word for word as the line of
-/// JSON `input.unread` holds it, in the order each reason was first met;
-/// the lines of a reason keep their order.
-pub(super) fn unread_by_reason(input: &InputSummary) -> Vec<(&str, Vec<&Unread>)> {
+/// The unread lines grouped by their kind ([`Unread::group`]), word for word
+/// as `kind` of a line of JSON `input.unread` holds it, in the order each
+/// kind was first met; the lines of a kind keep their order.
+pub(super) fn unread_by_kind(input: &InputSummary) -> Vec<(&str, Vec<&Unread>)> {
     let mut groups: Vec<(&str, Vec<&Unread>)> = Vec::new();
     let mut index: HashMap<&str, usize> = HashMap::new();
     for unread in &input.unread {
-        let reason = unread.reason.as_str();
+        let reason = unread.group();
         let at = *index.entry(reason).or_insert_with(|| {
             groups.push((reason, Vec::new()));
             groups.len() - 1
@@ -129,12 +129,24 @@ pub(super) fn unread_at(unread: &Unread) -> String {
     format!("{}:{}", unread.source, unread.line)
 }
 
+/// Where an unread line is, with what the line adds to its kind when it
+/// adds something: `<source>:<line> (<detail>)`.
+fn unread_shown(unread: &Unread) -> String {
+    match &unread.kind {
+        Some(kind) => format!("{} ({})", unread_at(unread), kind.detail),
+        None => unread_at(unread),
+    }
+}
+
 /// The notice of the unread lines of the input, for the error stream, closed
 /// by their count. Empty when every line was read.
 ///
-/// [`UnreadListing::First`] gives a line a reason, `<n> lines not read:
-/// <reason> (at <source>:<line>, …)`, naming the first [`UNREAD_SHOWN`]
-/// lines and then `and <m> more`; when it left lines out, the closing line
+/// [`UnreadListing::First`] gives a line a kind, `<n> lines not read:
+/// <kind> (at <source>:<line>, …)`, naming the first [`UNREAD_SHOWN`]
+/// lines and then `and <m> more`; a line whose reason holds something of
+/// its own is named `<source>:<line> (<detail>)`, so an id is with the line
+/// and not in what the lines are counted by. When it left lines out, the
+/// closing line
 /// adds `; --unread all lists every line`. [`UnreadListing::All`] gives
 /// every line as `<source>:<line>: not read: <reason>`.
 #[must_use]
@@ -155,11 +167,11 @@ pub fn unread_text(input: &InputSummary, listing: UnreadListing) -> String {
             }
         }
         UnreadListing::First => {
-            for (reason, lines) in unread_by_reason(input) {
+            for (reason, lines) in unread_by_kind(input) {
                 let shown: Vec<String> = lines
                     .iter()
                     .take(UNREAD_SHOWN)
-                    .map(|unread| unread_at(unread))
+                    .map(|unread| unread_shown(unread))
                     .collect();
                 let more = lines.len().saturating_sub(shown.len());
                 let more = if more == 0 {
@@ -295,6 +307,9 @@ pub(super) struct UnreadDto<'a> {
     pub(super) source: &'a str,
     pub(super) line: usize,
     pub(super) reason: &'a str,
+    /// What the text notice counts the line by: the reason, or the fault
+    /// without what names this line.
+    pub(super) kind: &'a str,
 }
 
 #[derive(Serialize)]
@@ -362,6 +377,7 @@ pub(super) fn input_dto(input: &InputSummary) -> InputDto<'_> {
                 source: &unread.source,
                 line: unread.line,
                 reason: &unread.reason,
+                kind: unread.group(),
             })
             .collect(),
         unattributed_costs: input

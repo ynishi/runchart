@@ -172,6 +172,7 @@ fn read_text(source: &str, text: &str, facts: &mut Facts) {
                 source: source.to_owned(),
                 line: index + 1,
                 reason,
+                kind: None,
             }),
         }
     }

@@ -552,3 +552,14 @@ and this project adheres to
   neither proof says that, and names the variable whose coefficient grew
   largest. The reason `the fit does not converge: a sign of complete
   separation` is gone.
+- The notice of unread lines gave an entry of its own to every line that
+  reused the id of an earlier trial, because its reason names the id and
+  the line of the first trial: on records with many such lines the default
+  notice was as long as `--unread all`. Such lines are now one entry for
+  each of the two kinds (`4 lines not read: another trial with the id of an
+  earlier one; … (at <file>:9 (the id t0 of line 1), … and 1 more)`), each
+  line named with its id and the line of the trial that stands. A line of
+  the JSON `input.unread` gains `kind`, the text the notice counts it by;
+  its `reason` is as before, and so are `--unread all` and the exit code.
+  `Unread` gained `kind` (`UnreadKind`) and `group`, and the names of the
+  two kinds are `SAME_TRIAL_AGAIN` and `OTHER_TRIAL_UNDER_THE_ID`.
