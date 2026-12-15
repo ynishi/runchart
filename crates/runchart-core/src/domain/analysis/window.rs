@@ -84,7 +84,7 @@
 //! - `value-window-rule`: `median`, `limit`; `beyond` when the median of the
 //!   latest N is above the limit, `within` otherwise. When the median and the
 //!   limit differ and would print alike at the decimals a view gives a
-//!   number ([`Unit::decimals`]), a note gives both with the fewest decimals that tell them apart,
+//!   value of a metric ([`Unit::decimals_of`]), a note gives both with the fewest decimals that tell them apart,
 //!   so the conclusion is never read against two numbers that look equal.
 //!
 //! With too few points every window method gives `units` (the points there
@@ -421,7 +421,7 @@ fn value_part(heading: String, values: &[f64]) -> Part {
         label: "median".to_owned(),
         quantity: median(values).map_or_else(
             || Quantity::Missing("nothing counted".to_owned()),
-            |median| Quantity::scalar(median, Unit::Number),
+            |median| Quantity::scalar(median, Unit::Amount),
         ),
     });
     Part { heading, figures }
@@ -455,23 +455,24 @@ impl ValueAnalysis for ValueWindowCompare {
 
 // --------------------------------------------------------- value-window-rule
 
-/// The decimals a view prints a number with: those of [`Unit::Number`].
-const NUMBER_DECIMALS: usize = Unit::Number.decimals();
-
 /// The most decimals the note of [`told_apart`] gives a number with.
 const MAX_DECIMALS: usize = 17;
 
 /// The note that tells the median from the limit, when the two would print
-/// alike at [`NUMBER_DECIMALS`] and are not equal: both with the fewest
-/// decimals that tell them apart (as they are past [`MAX_DECIMALS`]).
-/// `None` when they print apart, or are equal.
+/// alike as a view prints an amount ([`Unit::decimals_of`]: three decimals,
+/// more for a small value) and are not equal: both with the fewest decimals
+/// that tell them apart (as they are past [`MAX_DECIMALS`]). `None` when
+/// they print apart, or are equal.
 fn told_apart(median: f64, limit: f64) -> Option<String> {
     let alike = |decimals: usize| format!("{median:.decimals$}") == format!("{limit:.decimals$}");
-    if median == limit || !alike(NUMBER_DECIMALS) {
+    // Two amounts print alike only with the same decimals: with other
+    // decimals their texts differ in length.
+    let printed = Unit::Amount.decimals_of(median);
+    if median == limit || printed != Unit::Amount.decimals_of(limit) || !alike(printed) {
         return None;
     }
     let (median_text, limit_text) =
-        match (NUMBER_DECIMALS + 1..=MAX_DECIMALS).find(|decimals| !alike(*decimals)) {
+        match (printed + 1..=MAX_DECIMALS).find(|decimals| !alike(*decimals)) {
             Some(decimals) => (
                 format!("{median:.decimals$}"),
                 format!("{limit:.decimals$}"),
@@ -480,7 +481,7 @@ fn told_apart(median: f64, limit: f64) -> Option<String> {
         };
     let side = if median > limit { "above" } else { "below" };
     Some(format!(
-        "the median is {median_text}, {side} the limit {limit_text}: the two print alike at {NUMBER_DECIMALS} decimals"
+        "the median is {median_text}, {side} the limit {limit_text}: the two print alike at {printed} decimals"
     ))
 }
 
@@ -509,8 +510,8 @@ impl ValueAnalysis for ValueWindowRule {
             return too_few(VALUE_WINDOW_RULE.name, all.len(), self.n);
         };
         let mut finding = Finding::new(VALUE_WINDOW_RULE.name, Evidence::Enough)
-            .figure("median", Quantity::scalar(median, Unit::Number))
-            .figure("limit", Quantity::scalar(self.limit, Unit::Number));
+            .figure("median", Quantity::scalar(median, Unit::Amount))
+            .figure("limit", Quantity::scalar(self.limit, Unit::Amount));
         if let Some(note) = told_apart(median, self.limit) {
             finding = finding.note(note);
         }
@@ -801,6 +802,15 @@ mod tests {
             told_apart(2.49996, 2.5).as_deref(),
             Some(
                 "the median is 2.49996, below the limit 2.50000: the two print alike at 3 decimals"
+            )
+        );
+        // Small values print with more decimals, and are told apart only
+        // when they print alike at those: 0.0004 and 0.004 do not.
+        assert_eq!(told_apart(0.0004, 0.004), None);
+        assert_eq!(
+            told_apart(0.000_400_4, 0.0004).as_deref(),
+            Some(
+                "the median is 0.0004004, above the limit 0.0004000: the two print alike at 6 decimals"
             )
         );
     }

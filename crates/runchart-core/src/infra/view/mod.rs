@@ -253,13 +253,15 @@
 //! | unit | printed |
 //! |---|---|
 //! | proportion, number | 3 decimals |
+//! | amount | 3 decimals; a value that rounds to less than 0.1 takes as many decimals, up to 12, as show three significant figures; 0 is `0.000` |
 //! | ratio | 3 decimals; a ratio that is not 1 and would print `1.000` takes the fewest decimals, up to 12, that show which side of 1 it is on |
 //! | probability | 4 decimals |
 //! | points | signed, 1 decimal, `pt` |
 //! | percent | signed, 1 decimal, `%` |
 //!
-//! The decimals of each unit are [`Unit::decimals`], the one place they are
-//! written. An interval is printed as `95% [a, b]`, each end by the same
+//! The decimals of each unit are [`Unit::decimals`], and those of a small
+//! amount [`Unit::decimals_of`]: the one place they are written (the more
+//! decimals of a ratio near 1 are counted here). An interval is printed as `95% [a, b]`, each end by the same
 //! rule. A number is
 //! printed by its unit and by nothing else: no figure changes how another is
 //! printed. Where a method needs a figure told from the line it is read

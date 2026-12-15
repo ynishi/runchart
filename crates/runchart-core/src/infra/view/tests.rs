@@ -184,6 +184,20 @@ fn a_small_value_of_a_metric_keeps_three_significant_figures() {
         assert_eq!(amount_text(value), text, "{value}");
     }
     assert_ne!(amount_text(0.0004), amount_text(0.004));
+    // A figure of a finding that is a value of a metric prints the same
+    // way; a statistic keeps the decimals of its unit.
+    assert_eq!(scalar_text(0.0004, Unit::Amount), "0.000400");
+    assert_eq!(scalar_text(0.004, Unit::Amount), "0.00400");
+    assert_eq!(scalar_text(2.5004, Unit::Amount), "2.500");
+    assert_eq!(scalar_text(0.0004, Unit::Number), "0.000");
+    assert_eq!(
+        quantity_text(&Quantity::interval95(0.0004, 0.004, Unit::Amount)),
+        "95% [0.000400, 0.00400]"
+    );
+    assert_eq!(
+        serde_json::to_value(unit_dto(Unit::Amount)).unwrap(),
+        json!("amount")
+    );
     assert_eq!(amount(None), "-");
     assert_eq!(amount(Some(0.004)), "0.00400");
 }

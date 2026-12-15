@@ -471,8 +471,11 @@
 //!   line under the counts; they still count as `no judgement`, and `--cell`
 //!   is what leaves them out.
 //! - A value of a metric below 0.1 is printed with three significant
-//!   figures; the figures of an analysis keep the decimals of their unit, so
-//!   a small cost in a finding can still read `0.000`.
+//!   figures, in `report`, in a chart and in a finding (a median, a mean, a
+//!   sum, a limit: the figures whose unit is `amount` in the JSON). A
+//!   statistic of a method keeps the decimals of its unit, and so do a
+//!   utility and the ranges of an XmR chart on the log scale, which are not
+//!   values of the metric.
 //! - The JSON output of `analyse` is version 1, with rows of their own form;
 //!   the rows of `report`, `chart` and `compare` are unchanged.
 //! - `report`, `chart` and `compare` keep their version 1 rows and do not

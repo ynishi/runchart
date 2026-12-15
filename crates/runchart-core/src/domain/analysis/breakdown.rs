@@ -438,7 +438,7 @@ impl ByFactor {
         };
         let finding = finding.figure(
             format!("{name} median"),
-            Quantity::scalar(middle, Unit::Number),
+            Quantity::scalar(middle, Unit::Amount),
         );
         let (mut low, mut high, mut not_recorded) =
             (Tally::default(), Tally::default(), Tally::default());
@@ -935,7 +935,7 @@ mod tests {
             label("model: highest minus lowest"),
             Quantity::Missing(_)
         ));
-        assert_eq!(label("cost median"), Quantity::scalar(1.5, Unit::Number));
+        assert_eq!(label("cost median"), Quantity::scalar(1.5, Unit::Amount));
         assert!(
             finding
                 .parts()
@@ -1146,11 +1146,11 @@ mod tests {
         // a: median 2, sum 6; b: median 20, sum 40; none: 5.
         assert_eq!(
             part_figure(&parts[0], "median"),
-            &Quantity::scalar(2.0, Unit::Number)
+            &Quantity::scalar(2.0, Unit::Amount)
         );
         assert_eq!(
             part_figure(&parts[1], "sum"),
-            &Quantity::scalar(40.0, Unit::Number)
+            &Quantity::scalar(40.0, Unit::Amount)
         );
         // The sums of the parts add up to the sum of the whole, 51.
         let total: f64 = parts
