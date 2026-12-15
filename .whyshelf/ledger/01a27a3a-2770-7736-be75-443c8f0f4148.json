@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797346961115,
+  "expires": null,
+  "frame": [],
+  "id": "01a27a3a-2770-7736-be75-443c8f0f4148",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/hook-subagent-trial: the documents state the unit and the trial id the example hook writes for a sub-agent as they are written, and `just check` passes on that tree.",
+  "revision": "25dcd4adcb7e8d9d998ec85c596012158cfdd340",
+  "seen": "sha256:cde59ef332652509b7594b19de5a31405ba6dc8228fd203dc0230b13d4e343dd",
+  "seen_address": "c0c76e9eefc8140fde8c8df8ffe68e2e0e968e58",
+  "subject": "01a27a1f-b20b-72ac-a167-8a22f4efe75c",
+  "v": 1,
+  "verb": "approve"
+}

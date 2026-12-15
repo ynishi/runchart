@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797346961115,
+  "expires": null,
+  "frame": [
+    {
+      "address": "c5b3672312360d4879773e7d4d3c240eeb0392a7",
+      "hash": "sha256:707dff0f61492f632d31968a34c3a8e088cb445a9a225d5001b65a2bd1ed733a",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "33"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a27a1f-b20b-72ac-a167-8a23d39da73f"
+    }
+  ],
+  "id": "01a27a3a-278b-7765-a2cd-5c495d5ce01e",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/hook-subagent-trial: the documents state the unit and the trial id the example hook writes for a sub-agent as they are written, and `just check` passes on that tree.",
+  "revision": "25dcd4adcb7e8d9d998ec85c596012158cfdd340",
+  "seen": "sha256:9bfda473520121f15429547eeed6fea18a095678eaf234bc83208de54afa618a",
+  "seen_address": "0c6b6ad562cae7d2ca819ce0015944b7962c3079",
+  "subject": "01a27a1f-b20b-72ac-a167-8a24fb5dd92f",
+  "v": 1,
+  "verb": "approve"
+}

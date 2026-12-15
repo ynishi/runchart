@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797346961329,
+  "expires": null,
+  "frame": [
+    {
+      "address": "4525e069ca2ec9a2ecbc4d377b5c9857b64117dc",
+      "hash": "sha256:cf08789e29bd7388ace4c4a7ef81a9e7a13c7281f540dc3e12e897483f045cc7",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "14"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a26e10-2670-734b-9b04-ece5a575b81c"
+    }
+  ],
+  "id": "01a27a3a-2847-703f-a744-ddcda6ccfb07",
+  "kind": "decision",
+  "reason": "The example hook and its test changed for fix/hook-subagent-trial, and DEC-14 gained one sentence that points to DEC-35; the tests they describe pass on that tree.",
+  "revision": "25dcd4adcb7e8d9d998ec85c596012158cfdd340",
+  "seen": "sha256:932e83b38a4ee9766e571b6d13d1c340e90848708b8217fe8959df90afdc89d1",
+  "seen_address": "5ea83ae031a2f0e0d96ddbd25144564dc9436d8b",
+  "subject": "01a26e10-2670-734b-9b04-ece615f15b84",
+  "v": 1,
+  "verb": "approve"
+}

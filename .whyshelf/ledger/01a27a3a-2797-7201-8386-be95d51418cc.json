@@ -1,0 +1,43 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "579a7e72fcc15ec925ef3507dad623c6c62bbf1c",
+      "hash": "sha256:6ac6b02586f1f22dad760a1c83c3a6bd1afec31ef637566fb16b838bec973616",
+      "link": "tests",
+      "name": "crates/runchart/tests/hook_example.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797346961115,
+  "expires": null,
+  "frame": [
+    {
+      "address": "0c6b6ad562cae7d2ca819ce0015944b7962c3079",
+      "hash": "sha256:9bfda473520121f15429547eeed6fea18a095678eaf234bc83208de54afa618a",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "35"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27a1f-b20b-72ac-a167-8a24fb5dd92f"
+    }
+  ],
+  "id": "01a27a3a-2797-7201-8386-be95d51418cc",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/hook-subagent-trial: the documents state the unit and the trial id the example hook writes for a sub-agent as they are written, and `just check` passes on that tree.",
+  "revision": "25dcd4adcb7e8d9d998ec85c596012158cfdd340",
+  "seen": "sha256:62b4c0f7e674d7f0c4b9f68056b71655383fd9ad08906de1c96c94f108d9f3b3",
+  "seen_address": "ce379f2207f9963928aacadb3adf62b662e36fe6",
+  "subject": "01a27a1f-b20b-72ac-a167-8a25ccb41d0d",
+  "v": 1,
+  "verb": "approve"
+}
