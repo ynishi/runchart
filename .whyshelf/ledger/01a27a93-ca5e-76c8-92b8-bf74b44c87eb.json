@@ -1,0 +1,195 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "b46c6dba6ed6be669465015d1da63b3d2e935b36",
+      "hash": "sha256:ea58ee7930a84b71bb5dc9ceda47d9c84925d8bc9c417ed7e2b759bb811839ea",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "c9b4a90ca1b7d7b4608dfcc364a721450eb721a3",
+      "hash": "sha256:b10eac923535fe18f9319570cbfb47eb6933fd41f84748eda73ce7baf6ece0f9",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/breakdown.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "ec96f266482a92c8cf3e9e1bfa1515986f3ea520",
+      "hash": "sha256:2a0e12d10abeb90324ba80d92e04d30a31042e4ebc8fc142eb401c63c02e2455",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/classic.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b5d79ba4b95d43c379f05f4d9258204f7621fbbe",
+      "hash": "sha256:bed3039a3aaacd3112cf6fc43c44e72f1ffc8f8b13f3886b5f286976cc315b21",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/logit.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2710680d8d816ed51c128e863ecd20787127a31e",
+      "hash": "sha256:55dd67b7997167fb49099cd9a1bab8c9cbc0a3aeb9897918dbd5feb91449ecc2",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/cusum.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "cfabe680228f94ad9c9e90a91bd248d887f0c184",
+      "hash": "sha256:035f42c639be51699703ab69f651fa57e7e7cdd0f84a56df252e9278823688ac",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/signals.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "421fd75616b6fca5bc6bb7f4ad969527536c9a9c",
+      "hash": "sha256:bf3e17d27fb47e5a5965e2bb546fa071e81c0f336d5d651331c49865d6f731d5",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/xmr.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "46a47d5e4b999f9eee41cff673de3c70ab8f7d43",
+      "hash": "sha256:c7cde5523b22d13431bcefdcf5c1324b053d96393b1fbcfc263758a0d5052386",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/compare.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "4eb0d350cafdca33b60ea972dee133ac8acd34de",
+      "hash": "sha256:bdc7e8bb0953d0709d43d15bdad26b086f5158caca4ac283f8e6e0b19a8c6dd7",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/estimate.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "3f4052863eb04ce975ffaa319fa408728a761397",
+      "hash": "sha256:114ad9384a005421c1167c4c432419f7b252bb5a9bf22e7b540d93b61eaad1af",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/fact.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "0863ab103798460db170eacb60d7778a65c53565",
+      "hash": "sha256:cca4af5bd2228b8a4d17a9dc6e21103e09b0c29455bbbbc9cc0cde5dfc83bd5f",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/group.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "8f3b9ad9c0c990bcbdc873a76f46d673f1b3ce49",
+      "hash": "sha256:c01e6a3f157afbb3a01c5bb38479961e378defcd5d081e552f341e508e0dc988",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/metric.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "8aa7fbf5d0129083e5ea3724b8b13fde663902f3",
+      "hash": "sha256:43ed550e282b7753909703955106efdbb0d9ef95ef0200432838a941f8d489d6",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/period.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "02e2b2930025c2c3c88fddfd899f23e4c0563688",
+      "hash": "sha256:cedbab04edc97c33be95a1b15216416db550dcc573aaf7258924141c98ecaac4",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/slice.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "183267022f5410f5db854a3045c193b45f245f03",
+      "hash": "sha256:203c99aa43a746f357c334cde189a405cb33cde632f5d33c34a03f44ea501ac3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "cee50cadc070c3b75df7ef7fd9635ea2449a3619",
+      "hash": "sha256:d9a443d6085eeef69d5d2749332e7c7aadb8dcc5fe70d8a1bc4a41e37be6c8a6",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/facts_jsonl.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "ee7a575b4a8f9c990450d0f8a0171e4c2382949d",
+      "hash": "sha256:44b07638e9d37aded285bc6555f171a56f78988ee55edcb986519a344236ec54",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/time.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "85a752286fe0bc45936cb937eff0f910cc1ff2e0",
+      "hash": "sha256:a44ce7208e8375a4c8fbf8b5d4c300ce17f033c607ef669ec7ecf1b8e8bb9f46",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "014ac5d7cbfd82283db5941e440abda97f10776d",
+      "hash": "sha256:edf028bea8c6b4a9ca913c3816c41a891f60ed899c30d118a9a866065ff40bf9",
+      "link": "tests",
+      "name": "crates/runchart/src/main.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "c7326187a915fcdf8eb88e68c40afc9476f9ef92",
+      "hash": "sha256:602bb55a9fcaf0a341c37f070de7d2181f4882121f966898c37754865996c838",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797352835486,
+  "expires": null,
+  "frame": [
+    {
+      "address": "8f06b93beb5a1fe7e5ca4b25743cd0a9ff1050a2",
+      "hash": "sha256:0cc6bd8fd46e9aec485789b33d0d900a85b7bb762c29c0c49353cf8a99a39e80",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "12"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26dd1-2906-734a-bb8a-f5a404212b0c"
+    }
+  ],
+  "id": "01a27a93-ca5e-76c8-92b8-bf74b44c87eb",
+  "kind": "decision",
+  "reason": "`logit.rs` changed for fix/logit-equals-absent, and DEC-9 gained one clause that points to DEC-36; the tests the verifications describe pass on that tree (one of them now asks for `absent = \"left out\"` and checks the same counts).",
+  "revision": "4a32af48f72c91d2ebd8670950ed7ac27f9e50a7",
+  "seen": "sha256:46506aca4528d62b0f2a26ea89c3174bd5736f99d94cdcd798cea4d6c53afa3c",
+  "seen_address": "de7d674a784031dafd163eeba0d6948f49f17712",
+  "subject": "01a26dd1-2906-734a-bb8a-f5a5c2af915e",
+  "v": 1,
+  "verb": "approve"
+}

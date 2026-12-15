@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797352835269,
+  "expires": null,
+  "frame": [],
+  "id": "01a27a93-c95c-71f3-90a8-b53aa77a1df6",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/logit-equals-absent: the documents state what an `equals` variable of `logit` is for a unit that does not record its condition, the key `absent` and the note as they are implemented, and `just check` passes on that tree.",
+  "revision": "4a32af48f72c91d2ebd8670950ed7ac27f9e50a7",
+  "seen": "sha256:090dad8c3eefde9ee31572575b376c26b21a1eef89dd379a5d159e86de44a4b6",
+  "seen_address": "cb5a410355670585a1855f196bb04764014e4c9c",
+  "subject": "01a27a84-2d13-7338-8985-5894231e8f2a",
+  "v": 1,
+  "verb": "approve"
+}

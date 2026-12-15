@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797352835486,
+  "expires": null,
+  "frame": [
+    {
+      "address": "0088a1428c41f8952daf0c687adf3a590bd9cc9f",
+      "hash": "sha256:f443bc8f521705ee1ae8a2089b6b3b29cbfa1a619f1c896d402a1db48abc3b82",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "9"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a26cfe-7c80-73ff-9d32-65789a8b7522"
+    }
+  ],
+  "id": "01a27a93-ca41-7626-a741-a2f21defc3c3",
+  "kind": "decision",
+  "reason": "`logit.rs` changed for fix/logit-equals-absent, and DEC-9 gained one clause that points to DEC-36; the tests the verifications describe pass on that tree (one of them now asks for `absent = \"left out\"` and checks the same counts).",
+  "revision": "4a32af48f72c91d2ebd8670950ed7ac27f9e50a7",
+  "seen": "sha256:ebf23a49d096d4ecaccf5779cfc4827b0eb8a352e0e24d77aa3fcad0d7aef490",
+  "seen_address": "269f499f5284468e3ba49a755660d65b10c2a2a9",
+  "subject": "01a26cfe-7c80-73ff-9d32-6579bc507727",
+  "v": 1,
+  "verb": "approve"
+}
