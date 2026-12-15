@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797310703576,
+  "expires": null,
+  "frame": [
+    {
+      "address": "13946eae764b06cd5b7bd6ba19e29afe3d43e42e",
+      "hash": "sha256:53450334db1d59c23dd44ee78c0e668c7cfb92750ad7f92d0c1538c52adb4ef4",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "8"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a26cfe-7c80-73ff-9d32-6574e6da84e9"
+    }
+  ],
+  "id": "01a27810-e973-7372-9440-dedb46e7bbfb",
+  "kind": "decision",
+  "reason": "The files these documents name changed for feat/value-bins, and DEC-8 gained one sentence that points to DEC-31; the tests they describe pass on that tree.",
+  "revision": "f509b84ace7488328341ac78b1f9f771f8525978",
+  "seen": "sha256:d6567670f4774c73e00de5854aef0e24d02e3d70a0d6ec343aacbe251adc9739",
+  "seen_address": "ba3b224e75aeb31933958647cf6a959f086dc0f5",
+  "subject": "01a26cfe-7c80-73ff-9d32-65752417f74f",
+  "v": 1,
+  "verb": "approve"
+}

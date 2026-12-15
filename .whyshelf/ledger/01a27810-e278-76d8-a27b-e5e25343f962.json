@@ -1,0 +1,59 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "601c19fa5bd9ad0f8d7623b0dbb8a25ab20e8705",
+      "hash": "sha256:05cd0139314b0036f9975e7a8b47d12001d46bb2b696ea9420c9a2511ce0d976",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/breakdown.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "183267022f5410f5db854a3045c193b45f245f03",
+      "hash": "sha256:203c99aa43a746f357c334cde189a405cb33cde632f5d33c34a03f44ea501ac3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "f788a804b175674fefd3e6337ad4db864c2fecd2",
+      "hash": "sha256:bc16d38d82f36e9881f4a0a1ef087c2d5dcfb7c2edbbb7ce1c125caf2818c490",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797310701704,
+  "expires": null,
+  "frame": [
+    {
+      "address": "af5f088f99984afdc49a4f0ddec68d66dcfc6afa",
+      "hash": "sha256:f7f53c367e9771f7212c1ea74f001ccbc8b7855d3f6f4a7821145fce9b88943e",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "31"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27808-2845-70e9-8f17-297175c334f3"
+    }
+  ],
+  "id": "01a27810-e278-76d8-a27b-e5e25343f962",
+  "kind": "decision",
+  "reason": "Read against the code of feat/value-bins: the documents state the cut points of a value in `by-factor`, the ranges as rows headed by their bounds and the refusals as they are implemented, and `just check` passes on that tree.",
+  "revision": "f509b84ace7488328341ac78b1f9f771f8525978",
+  "seen": "sha256:f760c5b1279ce6729dbf150204ff51de8dd6bc34e9d962196f9e39f8e9c06155",
+  "seen_address": "ba50b73dbe9ab2ca9596a45caeec12f215dc5240",
+  "subject": "01a27808-2845-70e9-8f17-2972e76e4bef",
+  "v": 1,
+  "verb": "approve"
+}

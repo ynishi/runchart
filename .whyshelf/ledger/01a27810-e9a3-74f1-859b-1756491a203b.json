@@ -1,0 +1,123 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "601c19fa5bd9ad0f8d7623b0dbb8a25ab20e8705",
+      "hash": "sha256:05cd0139314b0036f9975e7a8b47d12001d46bb2b696ea9420c9a2511ce0d976",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/breakdown.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "9866832e4374de89494c8dde80540ead7557121c",
+      "hash": "sha256:9dc0075a52f00c9b1146934e89c76598cc1e7072fb1e3235e7f2c55445bc4e4f",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/classic.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "e39df8cc98a317bf4fca5e4ab9bcc7b66724e633",
+      "hash": "sha256:d8bb2d3a51612fc36013396cb3d02270b18df1aebbb3401750f2f446338d3a0d",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/decision.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b6fcb14b6deacac74d0970cee50efc90ffce34bd",
+      "hash": "sha256:bced3cdad11d68236f45e48a4826e931cddecea39c48b5757b5e36dda35e1148",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/resample.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "e66f3ad5dc6536b4989e6ce60f4e5bbc01d777b9",
+      "hash": "sha256:c85700c2e9d9161f4287c79e1e8813116b994b395b81ea0cc7858bff6d92c1b4",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/window.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2710680d8d816ed51c128e863ecd20787127a31e",
+      "hash": "sha256:55dd67b7997167fb49099cd9a1bab8c9cbc0a3aeb9897918dbd5feb91449ecc2",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/cusum.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "421fd75616b6fca5bc6bb7f4ad969527536c9a9c",
+      "hash": "sha256:bf3e17d27fb47e5a5965e2bb546fa071e81c0f336d5d651331c49865d6f731d5",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/xmr.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "46a47d5e4b999f9eee41cff673de3c70ab8f7d43",
+      "hash": "sha256:c7cde5523b22d13431bcefdcf5c1324b053d96393b1fbcfc263758a0d5052386",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/compare.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "183267022f5410f5db854a3045c193b45f245f03",
+      "hash": "sha256:203c99aa43a746f357c334cde189a405cb33cde632f5d33c34a03f44ea501ac3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "f2e29af940ed129163515c2a3691e5489aeb9385",
+      "hash": "sha256:d5d8a11a8fa17d7e1179fe419be740edaddbd76720da321c142ceeecf40f01a4",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "f788a804b175674fefd3e6337ad4db864c2fecd2",
+      "hash": "sha256:bc16d38d82f36e9881f4a0a1ef087c2d5dcfb7c2edbbb7ce1c125caf2818c490",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797310703576,
+  "expires": null,
+  "frame": [
+    {
+      "address": "9448f092f83910031ba454b0e590862a93bdcb20",
+      "hash": "sha256:583f73673b2c14ad882d0efd8e2b1fa0b295556e7666a6ac10d7cd3921b3f326",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "11"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26d7f-3dca-7668-810f-5265be403960"
+    }
+  ],
+  "id": "01a27810-e9a3-74f1-859b-1756491a203b",
+  "kind": "decision",
+  "reason": "The files these documents name changed for feat/value-bins, and DEC-8 gained one sentence that points to DEC-31; the tests they describe pass on that tree.",
+  "revision": "f509b84ace7488328341ac78b1f9f771f8525978",
+  "seen": "sha256:f3b6b58e97cd52c8ec71aa4652f706833ce59dabb18dd84d7b54f9178cb1e3f8",
+  "seen_address": "5fafd780d2e6f572353ea228ee07e19c5cdd76a4",
+  "subject": "01a26d7f-3dca-7668-810f-5266581fedf9",
+  "v": 1,
+  "verb": "approve"
+}

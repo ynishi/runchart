@@ -326,6 +326,17 @@ and this project adheres to
   `--cell` reads the cell that is judged. The JSON row gains
   `never_judged_cells` (`cell`, `units`). The counts are unchanged, and a
   slice of one cell prints as before.
+- `by-factor` takes `bins`, the cut points of a value
+  (`bins = { cost = [1, 4, 10] }`; on the command line,
+  `--param 'bins={cost=[1,4,10]}'`): the rate for the units in each range
+  between them, headed by its bounds (`cost < 1`, `cost >= 1 and < 4`,
+  `cost >= 10`), lowest first, then the units without the value, and the
+  highest rate minus the lowest over the ranges. A value at a cut point is
+  in the range above it, as `--where-value NAME>=N` keeps it. A range with
+  no unit has no row. The cut points are numbers, each above the one
+  before; a value named in `split` (the split at the median) or in `keys`
+  too, and a count such as `@trials`, are refused. The ranges are rows of `by-factor` only: `--by` and the other
+  breakdowns do not take them.
 - The usage export may state a run that used nothing: a line with the run
   and no `model` (`{"v":1,"run":"…"}`) makes the run known and adds
   nothing to its cost, so a run with no other line costs 0. A run with no
