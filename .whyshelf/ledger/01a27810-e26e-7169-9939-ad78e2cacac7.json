@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797310701704,
+  "expires": null,
+  "frame": [
+    {
+      "address": "b03a4a2f3eac459663b7e6b68e88fb5691822ef2",
+      "hash": "sha256:ecafa561d7bae7ac2de25aa9d886571c27c21f05014438539bf8e405f82f4233",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "29"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a27808-2845-70e9-8f17-2970ad5c8652"
+    }
+  ],
+  "id": "01a27810-e26e-7169-9939-ad78e2cacac7",
+  "kind": "decision",
+  "reason": "Read against the code of feat/value-bins: the documents state the cut points of a value in `by-factor`, the ranges as rows headed by their bounds and the refusals as they are implemented, and `just check` passes on that tree.",
+  "revision": "f509b84ace7488328341ac78b1f9f771f8525978",
+  "seen": "sha256:f7f53c367e9771f7212c1ea74f001ccbc8b7855d3f6f4a7821145fce9b88943e",
+  "seen_address": "af5f088f99984afdc49a4f0ddec68d66dcfc6afa",
+  "subject": "01a27808-2845-70e9-8f17-297175c334f3",
+  "v": 1,
+  "verb": "approve"
+}

@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "53b2177d4c9cd1a66f9755887af9d9e36acaf1c2",
+      "hash": "sha256:a060f662934609c01b5cea488a33c91a32c6aa34e8cd7619e9b21a5f2a19bced",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/mod.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "209a77c5659eb1405bd355895255556e40f067d4",
+      "hash": "sha256:bac757a94f66ff68cfae43709a01cdd402b29397ae45ffc101c674f4648fe303",
+      "link": "tests",
+      "name": "crates/runchart-core/src/lib.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "003e23c2852b75739cb92f87014f6c06b385a7b9",
+      "hash": "sha256:145f42f6930b7120fb3d3fbcf6d6958cf3943e7a50aa9d9b7d310f57cfd3447c",
+      "link": "tests",
+      "name": "crates/runchart-core/tests/architecture.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "d8afd31cd935f398a49ae8d8c2cc46a9d75d1364",
+      "hash": "sha256:6afcc1921c890e69ace5d2043864c3b33359605792bcc74f9fcdd3086c2d6b30",
+      "link": "tests",
+      "name": "crates/runchart/src/lib.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797310703576,
+  "expires": null,
+  "frame": [
+    {
+      "address": "dee33acc84d5c9fa72bb35d2463f435818e95d9a",
+      "hash": "sha256:164da87a7939e6fe71357732cdda1cb7f4c17e8b50d15733ba2c2549704db4e8",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "1"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26c13-bb29-75c0-85fe-05ad6b4371d3"
+    }
+  ],
+  "id": "01a27810-e912-77aa-a4e5-3af743f1d824",
+  "kind": "decision",
+  "reason": "The files these documents name changed for feat/value-bins, and DEC-8 gained one sentence that points to DEC-31; the tests they describe pass on that tree.",
+  "revision": "f509b84ace7488328341ac78b1f9f771f8525978",
+  "seen": "sha256:4ab9471d999209d3a5a707821bf444648a2ab20ef18eb68a50fa18cb6ba858d1",
+  "seen_address": "7fdc78328dc51937d8ec6c0d0b929fdbfa9c620d",
+  "subject": "01a26c13-bb29-75c0-85fe-05ae27563cf4",
+  "v": 1,
+  "verb": "approve"
+}

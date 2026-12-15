@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797310701704,
+  "expires": null,
+  "frame": [],
+  "id": "01a27810-e250-70af-b750-a9b536f1fc86",
+  "kind": "decision",
+  "reason": "Read against the code of feat/value-bins: the documents state the cut points of a value in `by-factor`, the ranges as rows headed by their bounds and the refusals as they are implemented, and `just check` passes on that tree.",
+  "revision": "f509b84ace7488328341ac78b1f9f771f8525978",
+  "seen": "sha256:598a0f67dde92785f3bd8ec1004a0b6528a8b2ecae4c964dff7e34314db2d2ba",
+  "seen_address": "b828b4baeee6b580abc998362a0e80d1839a0f4e",
+  "subject": "01a27808-2845-70e9-8f17-296fca5958ee",
+  "v": 1,
+  "verb": "approve"
+}
