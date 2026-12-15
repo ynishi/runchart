@@ -1,0 +1,51 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "02e2b2930025c2c3c88fddfd899f23e4c0563688",
+      "hash": "sha256:cedbab04edc97c33be95a1b15216416db550dcc573aaf7258924141c98ecaac4",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/slice.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "657ace1223d81d41bef020c7ef103ec8eff4328c",
+      "hash": "sha256:8d752eb6864c7a2d5ad581ba3612f65296e73dcf4021be7cc7264b891643115c",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797320626184,
+  "expires": null,
+  "frame": [
+    {
+      "address": "00c8c7cd712828d2c647c0208cbb8b4493c5d6c7",
+      "hash": "sha256:10cb4e6797c0cd13716a40df061e1ab89f0af10faad815d8bce5e7a563682c04",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "29"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a2750a-bf50-70fd-b892-3d02abc458b4"
+    }
+  ],
+  "id": "01a278a8-5218-7124-b6fe-7783c1acfb84",
+  "kind": "decision",
+  "reason": "The files these documents name changed for fix/logit-separation, and DEC-9 gained one sentence that points to DEC-33; the tests they describe pass on that tree (the separated set of V-9 is now reported as a separation by its variable).",
+  "revision": "3b1a9af8759e1442481db455590d4148ae4dbb5c",
+  "seen": "sha256:b67bb47eca7c8841a9a79e2cca4bb567102319b644b8c66d7c52faf84e369bde",
+  "seen_address": "c1dc81f482699a52440b90cc3de2099345a4481b",
+  "subject": "01a2750a-bf50-70fd-b892-3d032726289c",
+  "v": 1,
+  "verb": "approve"
+}

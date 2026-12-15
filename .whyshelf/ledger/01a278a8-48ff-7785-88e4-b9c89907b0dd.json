@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797320624028,
+  "expires": null,
+  "frame": [
+    {
+      "address": "e9e56a1078b4e4886c9078c92b38e9a502e46d60",
+      "hash": "sha256:361d09712d89e1b190cd3ed3bf31f4a2ad5dd4450f51cbaae6d15c9f7a8c4d1a",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "31"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a27899-bcaf-7033-80d5-c92d153a1c0c"
+    }
+  ],
+  "id": "01a278a8-48ff-7785-88e4-b9c89907b0dd",
+  "kind": "decision",
+  "reason": "Read against the code of fix/logit-separation: the documents state the convergence of `logit` by its Newton step, the two proofs of a separation, the fit that did not converge and the transform of a value as they are implemented, and `just check` passes on that tree.",
+  "revision": "3b1a9af8759e1442481db455590d4148ae4dbb5c",
+  "seen": "sha256:6ff8e9500eafa905fe4cf927d5144aa6e3ef7702ad1fc32b38c601961def3f63",
+  "seen_address": "ee20c9ed4d6fb045cc7e579acb0c39787ecf2e6f",
+  "subject": "01a27899-bcaf-7033-80d5-c92e3fc89c97",
+  "v": 1,
+  "verb": "approve"
+}

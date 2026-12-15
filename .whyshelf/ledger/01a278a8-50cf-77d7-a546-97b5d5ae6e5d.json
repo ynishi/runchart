@@ -1,0 +1,107 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "e57e8470f32edc56c35a0d1a9c32c3d2140f40fd",
+      "hash": "sha256:dc6a6ee55048ac37173c1486b391a350fbc4d54ebbc29ceb76f86389901c87a1",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/mod.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "3d197d253587c839afa89ba4cc4c3e85b06c342e",
+      "hash": "sha256:b70b048c25efc01faa51d5b6b0e155146ab53c487bed8ba8d4499f4b08925976",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/ports.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b8b6cb4ec3c8ee56fbdaa204ff8c19d27a6f7a55",
+      "hash": "sha256:833da0bab8a3fc6b0feac850d7048de200d3a5696e112491c754f2b5052e9ea3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "4eb0d350cafdca33b60ea972dee133ac8acd34de",
+      "hash": "sha256:bdc7e8bb0953d0709d43d15bdad26b086f5158caca4ac283f8e6e0b19a8c6dd7",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/estimate.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "8f3b9ad9c0c990bcbdc873a76f46d673f1b3ce49",
+      "hash": "sha256:c01e6a3f157afbb3a01c5bb38479961e378defcd5d081e552f341e508e0dc988",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/metric.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "02e2b2930025c2c3c88fddfd899f23e4c0563688",
+      "hash": "sha256:cedbab04edc97c33be95a1b15216416db550dcc573aaf7258924141c98ecaac4",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/slice.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "15f03592c48529906228862d927b5368e71b9a70",
+      "hash": "sha256:031a8e56c0764322960abc4513bfb220f3e54625c287254a22b3386e40ede81a",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "aab86c14cbf9ca81382be0d72bef85ad8fc91fed",
+      "hash": "sha256:7200764535c1355672274831f0fcbb951f071e4dea25af520c55d76047292a1a",
+      "link": "tests",
+      "name": "crates/runchart/src/main.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "657ace1223d81d41bef020c7ef103ec8eff4328c",
+      "hash": "sha256:8d752eb6864c7a2d5ad581ba3612f65296e73dcf4021be7cc7264b891643115c",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797320626184,
+  "expires": null,
+  "frame": [
+    {
+      "address": "b445eee0404cc3bbf3889c5019aed6a83b381d59",
+      "hash": "sha256:c9c98bd58c35eb8a34553753ed7ec1b327743ea216766c3fef1542bc891adc7b",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "3"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26c13-bb29-75c0-85fe-05b544328225"
+    }
+  ],
+  "id": "01a278a8-50cf-77d7-a546-97b5d5ae6e5d",
+  "kind": "decision",
+  "reason": "The files these documents name changed for fix/logit-separation, and DEC-9 gained one sentence that points to DEC-33; the tests they describe pass on that tree (the separated set of V-9 is now reported as a separation by its variable).",
+  "revision": "3b1a9af8759e1442481db455590d4148ae4dbb5c",
+  "seen": "sha256:192dad646bb91ef64f6f44db3bd5e666e6af99217f9e8bedce701a4575d9ab3d",
+  "seen_address": "0345063332834528d1d21c5b64bd6d4403eb01c7",
+  "subject": "01a26c13-bb29-75c0-85fe-05b674ad6ca8",
+  "v": 1,
+  "verb": "approve"
+}

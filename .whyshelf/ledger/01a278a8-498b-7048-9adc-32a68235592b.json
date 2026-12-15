@@ -1,0 +1,51 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "8932c4a4ff4374fd683c041dd5912875d2819367",
+      "hash": "sha256:ec223665506bf1f2a8b07253dede842ed340b63aa93e9b7b506bc2882751d51b",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/logit.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "657ace1223d81d41bef020c7ef103ec8eff4328c",
+      "hash": "sha256:8d752eb6864c7a2d5ad581ba3612f65296e73dcf4021be7cc7264b891643115c",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797320624028,
+  "expires": null,
+  "frame": [
+    {
+      "address": "ee20c9ed4d6fb045cc7e579acb0c39787ecf2e6f",
+      "hash": "sha256:6ff8e9500eafa905fe4cf927d5144aa6e3ef7702ad1fc32b38c601961def3f63",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "33"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27899-bcaf-7033-80d5-c92e3fc89c97"
+    }
+  ],
+  "id": "01a278a8-498b-7048-9adc-32a68235592b",
+  "kind": "decision",
+  "reason": "Read against the code of fix/logit-separation: the documents state the convergence of `logit` by its Newton step, the two proofs of a separation, the fit that did not converge and the transform of a value as they are implemented, and `just check` passes on that tree.",
+  "revision": "3b1a9af8759e1442481db455590d4148ae4dbb5c",
+  "seen": "sha256:a482cb790809f48a6b31682082a217cf17087dad19f92dbb038e59692f28d99e",
+  "seen_address": "e0dd1c4f3cdbaad54d3347be73d4584af3b02782",
+  "subject": "01a27899-bcaf-7033-80d5-c92fc0289d47",
+  "v": 1,
+  "verb": "approve"
+}
