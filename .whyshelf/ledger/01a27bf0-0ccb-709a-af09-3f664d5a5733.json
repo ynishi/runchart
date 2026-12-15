@@ -1,0 +1,51 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "b5d79ba4b95d43c379f05f4d9258204f7621fbbe",
+      "hash": "sha256:bed3039a3aaacd3112cf6fc43c44e72f1ffc8f8b13f3886b5f286976cc315b21",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/logit.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "9df6bda93d2f6bfd0615856cf41559753ac07ade",
+      "hash": "sha256:05bd3bbb5c5a7bcabdb734629f448fb3e4180815ffb95da5b274170b4e7b319b",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797375658639,
+  "expires": null,
+  "frame": [
+    {
+      "address": "ee20c9ed4d6fb045cc7e579acb0c39787ecf2e6f",
+      "hash": "sha256:6ff8e9500eafa905fe4cf927d5144aa6e3ef7702ad1fc32b38c601961def3f63",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "33"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27899-bcaf-7033-80d5-c92e3fc89c97"
+    }
+  ],
+  "id": "01a27bf0-0ccb-709a-af09-3f664d5a5733",
+  "kind": "decision",
+  "reason": "The files that write a moment changed for fix/moment-offset-print (`fact.rs`, `slice.rs`, `window.rs`, `infra/time.rs`, the views, the docs of `lib.rs` and `main.rs`, `tests/cli.rs`), and DEC-30 gained one clause that points to DEC-38; the tests the verifications describe pass on that tree, four of them reading a moment at the offset where they read it in UTC.",
+  "revision": "61f0552446faa93d079e95a2b95ddd3c101b8531",
+  "seen": "sha256:a482cb790809f48a6b31682082a217cf17087dad19f92dbb038e59692f28d99e",
+  "seen_address": "e0dd1c4f3cdbaad54d3347be73d4584af3b02782",
+  "subject": "01a27899-bcaf-7033-80d5-c92fc0289d47",
+  "v": 1,
+  "verb": "approve"
+}

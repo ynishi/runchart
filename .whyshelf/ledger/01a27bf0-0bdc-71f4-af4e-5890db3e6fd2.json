@@ -1,0 +1,139 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "a48c6bc7d6aa6f404a4577306ea733e349836d1d",
+      "hash": "sha256:7d29dde598850ea06564237594fb94c678f992b3ed7b62651558c08bbe63a4f7",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/ports.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b46c6dba6ed6be669465015d1da63b3d2e935b36",
+      "hash": "sha256:ea58ee7930a84b71bb5dc9ceda47d9c84925d8bc9c417ed7e2b759bb811839ea",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "0b38668b701c2a0214b07bfba739b97672158a99",
+      "hash": "sha256:33e47492620714fb75d6008d54215abb601cdef628ae98e48b2a2f6af8d045b6",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/agreement.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "18db8d6274075af437224aefcde1e3ea436b06e8",
+      "hash": "sha256:7638cba66659a715a75ac51ae17774118f7c20c47f450b88a1a9934cd8e549e8",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/mod.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "84f9baac8f77f86e9c2f1f5fe33e5b41fb420598",
+      "hash": "sha256:2bbafb9f2f98b1cab607a6eb52414ab8a9371ed03c84f63bbe17908894c9d9d3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/paired.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2f6fa5bc90281c1668896c86e114bbea37cf9895",
+      "hash": "sha256:8864c2c06ef42ba19d3e3e062938c479e68fbf23d7209226b031a8eea20e5ad8",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/rounds.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "f9b37d64f689ee353ccb057f725abb425cee1473",
+      "hash": "sha256:3b1ee65070ef21c2f58631de482ec12dbf21776145853094a09e4425184b7e1f",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/fact.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "8f3b9ad9c0c990bcbdc873a76f46d673f1b3ce49",
+      "hash": "sha256:c01e6a3f157afbb3a01c5bb38479961e378defcd5d081e552f341e508e0dc988",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/metric.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "183267022f5410f5db854a3045c193b45f245f03",
+      "hash": "sha256:203c99aa43a746f357c334cde189a405cb33cde632f5d33c34a03f44ea501ac3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "cee50cadc070c3b75df7ef7fd9635ea2449a3619",
+      "hash": "sha256:d9a443d6085eeef69d5d2749332e7c7aadb8dcc5fe70d8a1bc4a41e37be6c8a6",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/facts_jsonl.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "6f854fabfdf5a8db8e31f5f3dda949ec553f5b56",
+      "hash": "sha256:771cd106d31eefec197546f65ba2ff7c95a9e6743053740f88fb6a1a71863a3b",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "bfaae7db2423d28ee6698969cba7ca0c383201e2",
+      "hash": "sha256:cd8b323c8ac4ee88ba867479528b1cd423f8e7cf83e4cab5750f6905d6a86b04",
+      "link": "tests",
+      "name": "crates/runchart/src/main.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "9df6bda93d2f6bfd0615856cf41559753ac07ade",
+      "hash": "sha256:05bd3bbb5c5a7bcabdb734629f448fb3e4180815ffb95da5b274170b4e7b319b",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797375658639,
+  "expires": null,
+  "frame": [
+    {
+      "address": "20238706286ace0315359584eb6571900ead99a8",
+      "hash": "sha256:597a5843cf557174f4d91c39eea9897eb903f8bb302a8f050b8cee400e6f8cf7",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "13"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26e08-2230-77a8-bf03-dbd8cacd3077"
+    }
+  ],
+  "id": "01a27bf0-0bdc-71f4-af4e-5890db3e6fd2",
+  "kind": "decision",
+  "reason": "The files that write a moment changed for fix/moment-offset-print (`fact.rs`, `slice.rs`, `window.rs`, `infra/time.rs`, the views, the docs of `lib.rs` and `main.rs`, `tests/cli.rs`), and DEC-30 gained one clause that points to DEC-38; the tests the verifications describe pass on that tree, four of them reading a moment at the offset where they read it in UTC.",
+  "revision": "61f0552446faa93d079e95a2b95ddd3c101b8531",
+  "seen": "sha256:c21ecbc85341611b2a37927229a857632dba2761c8a31e2869ce0de88140d98f",
+  "seen_address": "ef4952ff0af28b4c76423a786be4c1f5f6068dab",
+  "subject": "01a26e08-2230-77a8-bf03-dbd9f7e032f5",
+  "v": 1,
+  "verb": "approve"
+}

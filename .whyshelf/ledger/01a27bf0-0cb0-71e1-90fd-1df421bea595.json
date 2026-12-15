@@ -1,0 +1,59 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "35bfccb62fc89caba70996ec5de9cfef5b34da87",
+      "hash": "sha256:2ce6fd836aba63799e326f445816c7b3a08e0f1e9a108c1f8215e77ac999dcd9",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/breakdown.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "183267022f5410f5db854a3045c193b45f245f03",
+      "hash": "sha256:203c99aa43a746f357c334cde189a405cb33cde632f5d33c34a03f44ea501ac3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "9df6bda93d2f6bfd0615856cf41559753ac07ade",
+      "hash": "sha256:05bd3bbb5c5a7bcabdb734629f448fb3e4180815ffb95da5b274170b4e7b319b",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797375658639,
+  "expires": null,
+  "frame": [
+    {
+      "address": "af5f088f99984afdc49a4f0ddec68d66dcfc6afa",
+      "hash": "sha256:f7f53c367e9771f7212c1ea74f001ccbc8b7855d3f6f4a7821145fce9b88943e",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "31"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27808-2845-70e9-8f17-297175c334f3"
+    }
+  ],
+  "id": "01a27bf0-0cb0-71e1-90fd-1df421bea595",
+  "kind": "decision",
+  "reason": "The files that write a moment changed for fix/moment-offset-print (`fact.rs`, `slice.rs`, `window.rs`, `infra/time.rs`, the views, the docs of `lib.rs` and `main.rs`, `tests/cli.rs`), and DEC-30 gained one clause that points to DEC-38; the tests the verifications describe pass on that tree, four of them reading a moment at the offset where they read it in UTC.",
+  "revision": "61f0552446faa93d079e95a2b95ddd3c101b8531",
+  "seen": "sha256:f760c5b1279ce6729dbf150204ff51de8dd6bc34e9d962196f9e39f8e9c06155",
+  "seen_address": "ba50b73dbe9ab2ca9596a45caeec12f215dc5240",
+  "subject": "01a27808-2845-70e9-8f17-2972e76e4bef",
+  "v": 1,
+  "verb": "approve"
+}

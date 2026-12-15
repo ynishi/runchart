@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797375658411,
+  "expires": null,
+  "frame": [],
+  "id": "01a27bf0-0a60-7442-a468-923ebe71bd67",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/moment-offset-print: the documents state how a moment is written at the offset of the slice, in the domain and in the views, as it is implemented, and `just check` passes on that tree.",
+  "revision": "61f0552446faa93d079e95a2b95ddd3c101b8531",
+  "seen": "sha256:c848d5a36fc8706961a5de60c1da450da4c5b17510e141bb519a2170bc91fc62",
+  "seen_address": "7932eae73bd16c137f253be4451ad14e95440726",
+  "subject": "01a27b14-9ada-7725-af5c-cfc1195d2c42",
+  "v": 1,
+  "verb": "approve"
+}
