@@ -189,7 +189,8 @@
 //!                          RFC 3339 moment, or the start of this date
 //!   --until <MOMENT|DATE>  only units whose latest trial is before it
 //!   --utc-offset <OFFSET>  the offset (+09:00, -05:00, Z) the derived keys and
-//!                          the dates are read at; UTC by default
+//!                          the dates are read at, and every moment of the
+//!                          output is written at; UTC by default
 //!   --json                 one JSON document instead of text
 //!   --unread <first|all>   the lines not read, on the error stream: for each
 //!                          kind of fault its count and first 3 lines

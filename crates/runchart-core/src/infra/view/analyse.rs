@@ -1,18 +1,26 @@
 //! The views of `analyse` and of `methods`: the long text, the compact form and the JSON.
+//!
+//! The moment of a figure is written at the offset of the report's slice.
 
 use super::*;
 
-pub(super) fn analysis_row_text(row: &AnalysisRow) -> String {
-    let mut text = finding_text(&analysis_title(row), &row.finding, row.counts);
+pub(super) fn analysis_row_text(row: &AnalysisRow, offset: UtcOffset) -> String {
+    let mut text = finding_text(&analysis_title(row), &row.finding, row.counts, offset);
     text.push_str(&never_judged_text(&row.never_judged, THE_LENS, row.counts));
     text
 }
 
 /// Figures on one line, in their order: `label value, label value`.
-pub(super) fn compact_figures(figures: &[Labelled]) -> String {
+pub(super) fn compact_figures(figures: &[Labelled], offset: UtcOffset) -> String {
     figures
         .iter()
-        .map(|figure| format!("{} {}", figure.label, quantity_text(&figure.quantity)))
+        .map(|figure| {
+            format!(
+                "{} {}",
+                figure.label,
+                quantity_text(&figure.quantity, offset)
+            )
+        })
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -20,11 +28,11 @@ pub(super) fn compact_figures(figures: &[Labelled]) -> String {
 /// One analysis in the compact form: the title with the conclusion (or why
 /// there is none) and the finding's own figures on one line; each part on a
 /// line of its own with its figures; then the notes and the counts.
-pub(super) fn analysis_row_compact(row: &AnalysisRow) -> String {
+pub(super) fn analysis_row_compact(row: &AnalysisRow, offset: UtcOffset) -> String {
     let finding = &row.finding;
     let mut line = analysis_title(row);
     let state = finding_state_text(finding);
-    let figures = compact_figures(finding.figures());
+    let figures = compact_figures(finding.figures(), offset);
     if let Some(state) = &state {
         line.push_str(&format!(": {state}"));
     }
@@ -37,7 +45,7 @@ pub(super) fn analysis_row_compact(row: &AnalysisRow) -> String {
         text.push_str(&format!(
             "    {}: {}\n",
             part.heading,
-            compact_figures(&part.figures)
+            compact_figures(&part.figures, offset)
         ));
     }
     for note in finding.notes() {
@@ -54,12 +62,13 @@ pub(super) fn analysis_row_compact(row: &AnalysisRow) -> String {
 /// default text is, and carrying every figure the default text carries.
 #[must_use]
 pub fn analysis_compact_text(report: &AnalysisReport) -> String {
+    let offset = report.slice.offset();
     let mut text = header(&report.slice, &report.input);
     if report.rows.is_empty() {
         text.push_str("no analysis is defined\n");
     }
     for row in &report.rows {
-        text.push_str(&analysis_row_compact(row));
+        text.push_str(&analysis_row_compact(row, offset));
     }
     text
 }
@@ -91,12 +100,13 @@ pub(super) fn analysis_title(row: &AnalysisRow) -> String {
 /// the conclusion or why there is none, the figures, the parts and the notes.
 #[must_use]
 pub fn analysis_text(report: &AnalysisReport) -> String {
+    let offset = report.slice.offset();
     let mut text = header(&report.slice, &report.input);
     if report.rows.is_empty() {
         text.push_str("no analysis is defined\n");
     }
     for row in &report.rows {
-        text.push_str(&analysis_row_text(row));
+        text.push_str(&analysis_row_text(row, offset));
     }
     text
 }
@@ -153,7 +163,7 @@ pub(super) struct AnalysisGroupsDto<'a> {
     pub(super) assignment: AssignmentDto,
 }
 
-pub(super) fn analysis_row_dto(row: &AnalysisRow) -> AnalysisRowDto<'_> {
+pub(super) fn analysis_row_dto(row: &AnalysisRow, offset: UtcOffset) -> AnalysisRowDto<'_> {
     let finding = &row.finding;
     AnalysisRowDto {
         target: match &row.target {
@@ -176,7 +186,7 @@ pub(super) fn analysis_row_dto(row: &AnalysisRow) -> AnalysisRowDto<'_> {
         }),
         counts: counts_dto(row.counts),
         never_judged_cells: never_judged_dto(&row.never_judged),
-        finding: finding_dto(finding),
+        finding: finding_dto(finding, offset),
     }
 }
 
@@ -188,6 +198,11 @@ pub(super) fn analysis_row_dto(row: &AnalysisRow) -> AnalysisRowDto<'_> {
 ///
 /// `serde_json` could not write the document.
 pub fn analysis_json(report: &AnalysisReport) -> Result<String, serde_json::Error> {
-    let rows: Vec<AnalysisRowDto<'_>> = report.rows.iter().map(analysis_row_dto).collect();
+    let offset = report.slice.offset();
+    let rows: Vec<AnalysisRowDto<'_>> = report
+        .rows
+        .iter()
+        .map(|row| analysis_row_dto(row, offset))
+        .collect();
     document("analyse", &report.slice, &report.input, rows)
 }

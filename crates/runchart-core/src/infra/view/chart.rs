@@ -1,13 +1,16 @@
 //! The views of `chart`: a rate chart, a chart of a rate over periods and a value chart, with their baseline, signals, episodes and events, as text and as JSON.
+//!
+//! Every moment is written at the offset of the report's slice
+//! ([`time::format`]); a p chart reads its periods at that same offset.
 
 use super::*;
 
-pub(super) fn point_text(point: &SignalPoint) -> String {
+pub(super) fn point_text(point: &SignalPoint, offset: UtcOffset) -> String {
     format!(
         "point {} looked at (unit {}, {})",
         point.number,
         point.unit,
-        time::format(point.at)
+        time::format(point.at, offset)
     )
 }
 
@@ -86,17 +89,18 @@ pub(super) fn signals_text<R: Copy>(
     rule_text: fn(R) -> &'static str,
     in_signal: &str,
     end_statistic: Option<f64>,
-    point: fn(&SignalPoint) -> String,
+    point: fn(&SignalPoint, UtcOffset) -> String,
+    offset: UtcOffset,
 ) -> String {
     let latest = signals.latest.as_ref().map_or_else(String::new, |raised| {
-        format!(", latest at {}", point(&raised.point))
+        format!(", latest at {}", point(&raised.point, offset))
     });
     let at_end = match (&signals.at_end, end_statistic) {
         (AtEnd::InControl, None) => "in control".to_owned(),
         (AtEnd::InControl, Some(statistic)) => format!("in control, statistic {statistic:.3}"),
         (AtEnd::InSignal(raised), _) => format!(
             "{in_signal} at {}: {}",
-            point(&raised.point),
+            point(&raised.point, offset),
             rule_text(raised.rule)
         ),
     };
@@ -106,12 +110,12 @@ pub(super) fn signals_text<R: Copy>(
     )
 }
 
-/// A span of time: `from <first> to <last>`.
-pub(super) fn range_text(range: TimeRange) -> String {
+/// A span of time: `from <first> to <last>`, each moment at `offset`.
+pub(super) fn range_text(range: TimeRange, offset: UtcOffset) -> String {
     format!(
         "from {} to {}",
-        time::format(range.first()),
-        time::format(range.last())
+        time::format(range.first(), offset),
+        time::format(range.last(), offset)
     )
 }
 
@@ -148,10 +152,11 @@ pub(super) fn baseline_text(
     fitted: Option<DefaultBaseline>,
     origin: ChartOrigin,
     rate_of: &str,
+    offset: UtcOffset,
 ) -> String {
     let chosen = chosen_text(fitted);
     let window = match range {
-        Some(range) => format!("{points} {noun}{chosen}, {}", range_text(range)),
+        Some(range) => format!("{points} {noun}{chosen}, {}", range_text(range, offset)),
         None => format!("no {noun}{chosen}"),
     };
     let give = origin.name(Setting::Baseline);
@@ -243,7 +248,7 @@ pub(super) fn side_signals_text(side: &SideChart) -> String {
     )
 }
 
-pub(super) fn rate_chart_text(chart: &RateChart, origin: ChartOrigin) -> String {
+pub(super) fn rate_chart_text(chart: &RateChart, origin: ChartOrigin, offset: UtcOffset) -> String {
     let state = match chart.state() {
         RateState::InControl => format!(
             "in control. Nothing calls for action. ({} points looked at after a reference of {})",
@@ -251,7 +256,7 @@ pub(super) fn rate_chart_text(chart: &RateChart, origin: ChartOrigin) -> String 
             chart.reference_points()
         ),
         RateState::Signal { point, rule } => {
-            format!("SIGNAL at {}: {}", point_text(point), rule.words())
+            format!("SIGNAL at {}: {}", point_text(point, offset), rule.words())
         }
         RateState::TooShort { have, need } => format!(
             "{}{}",
@@ -285,6 +290,7 @@ pub(super) fn rate_chart_text(chart: &RateChart, origin: ChartOrigin) -> String 
             chart.default_baseline(),
             origin,
             "rate of failure",
+            offset,
         ));
     }
     if let Some(false_signals) = chart.false_signals() {
@@ -298,7 +304,8 @@ pub(super) fn rate_chart_text(chart: &RateChart, origin: ChartOrigin) -> String 
                 RateRule::words,
                 RATE_AT_END,
                 end_statistic,
-                point_text
+                point_text,
+                offset
             )
         ),
         None => text,
@@ -306,12 +313,12 @@ pub(super) fn rate_chart_text(chart: &RateChart, origin: ChartOrigin) -> String 
 }
 
 /// A point of a p chart: a period.
-pub(super) fn period_point_text(point: &SignalPoint) -> String {
+pub(super) fn period_point_text(point: &SignalPoint, offset: UtcOffset) -> String {
     format!(
         "period {} looked at (its last unit {}, {})",
         point.number,
         point.unit,
-        time::format(point.at)
+        time::format(point.at, offset)
     )
 }
 
@@ -396,7 +403,9 @@ pub(super) fn limits_used_text(used: Option<&LimitsUsed>) -> String {
     }
 }
 
-pub(super) fn period_chart_text(chart: &PChart, origin: ChartOrigin) -> String {
+/// A p chart as text. Its moments are written at `offset`, the slice's,
+/// which is the offset the chart read its periods at (`chart.offset`).
+pub(super) fn period_chart_text(chart: &PChart, origin: ChartOrigin, offset: UtcOffset) -> String {
     let period = chart.spec.period().name();
     let state = match &chart.state {
         RateState::InControl => format!(
@@ -404,7 +413,11 @@ pub(super) fn period_chart_text(chart: &PChart, origin: ChartOrigin) -> String {
             chart.looked_at, chart.reference_periods
         ),
         RateState::Signal { point, rule } => {
-            format!("SIGNAL at {}: {}", period_point_text(point), rule.words())
+            format!(
+                "SIGNAL at {}: {}",
+                period_point_text(point, offset),
+                rule.words()
+            )
         }
         RateState::TooShort { have, need } => format!(
             "too short to chart: it has {have} periods and needs {need}{}",
@@ -434,6 +447,7 @@ pub(super) fn period_chart_text(chart: &PChart, origin: ChartOrigin) -> String {
         chart.default_baseline,
         origin,
         "share judged good",
+        offset,
     ));
     for row in &chart.rows {
         text.push_str(&period_row_text(row));
@@ -446,14 +460,19 @@ pub(super) fn period_chart_text(chart: &PChart, origin: ChartOrigin) -> String {
                 RateRule::words,
                 RATE_AT_END,
                 None,
-                period_point_text
+                period_point_text,
+                offset
             )
         ),
         None => text,
     }
 }
 
-pub(super) fn value_chart_text(chart: &ValueChart, origin: ChartOrigin) -> String {
+pub(super) fn value_chart_text(
+    chart: &ValueChart,
+    origin: ChartOrigin,
+    offset: UtcOffset,
+) -> String {
     let state = match &chart.state {
         ValueState::InControl => format!(
             "in control. Nothing calls for action. ({} points looked at after a reference of {})",
@@ -461,7 +480,7 @@ pub(super) fn value_chart_text(chart: &ValueChart, origin: ChartOrigin) -> Strin
         ),
         ValueState::LookAt { point, rule } => format!(
             "a point to look at, not a call to act: {}: {}",
-            point_text(point),
+            point_text(point, offset),
             rule.words()
         ),
         ValueState::TooShort { have, need } => format!(
@@ -485,6 +504,7 @@ pub(super) fn value_chart_text(chart: &ValueChart, origin: ChartOrigin) -> Strin
                 chart.default_baseline,
                 origin,
                 "mean",
+                offset,
             )
         ),
         None => state,
@@ -492,16 +512,23 @@ pub(super) fn value_chart_text(chart: &ValueChart, origin: ChartOrigin) -> Strin
     match &chart.signals {
         Some(signals) => format!(
             "{text}{}",
-            signals_text(signals, ValueRule::words, VALUE_AT_END, None, point_text)
+            signals_text(
+                signals,
+                ValueRule::words,
+                VALUE_AT_END,
+                None,
+                point_text,
+                offset
+            )
         ),
         None => text,
     }
 }
 
-/// An event in words: its name, its moment, and its scope and note when it
-/// has them.
-pub(super) fn event_text(event: &Event) -> String {
-    let mut text = format!("{} ({}", event.name, time::format(event.at));
+/// An event in words: its name, its moment (at `offset`), and its scope and
+/// note when it has them.
+pub(super) fn event_text(event: &Event, offset: UtcOffset) -> String {
+    let mut text = format!("{} ({}", event.name, time::format(event.at, offset));
     if let Some(scope) = &event.scope {
         text.push_str(&format!(", only {scope}"));
     }
@@ -513,19 +540,28 @@ pub(super) fn event_text(event: &Event) -> String {
 }
 
 /// A list of events on one line, or `none`.
-pub(super) fn events_text(events: &[Event]) -> String {
+pub(super) fn events_text(events: &[Event], offset: UtcOffset) -> String {
     if events.is_empty() {
         return "none".to_owned();
     }
-    events.iter().map(event_text).collect::<Vec<_>>().join("; ")
+    events
+        .iter()
+        .map(|event| event_text(event, offset))
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 /// The lines of the events of a chart: those in its series and, when it
 /// signalled, those before its first signal.
-pub(super) fn row_events_text(row: &Drawn, events: &RowEvents, distance: Distance) -> String {
+pub(super) fn row_events_text(
+    row: &Drawn,
+    events: &RowEvents,
+    distance: Distance,
+    offset: UtcOffset,
+) -> String {
     let mut text = format!(
         "    events in the series: {}\n",
-        events_text(&events.in_series)
+        events_text(&events.in_series, offset)
     );
     // A value chart names its signals points to look at, here too.
     let first = match &row.chart {
@@ -545,17 +581,17 @@ pub(super) fn row_events_text(row: &Drawn, events: &RowEvents, distance: Distanc
     if let Some(first) = first {
         text.push_str(&format!(
             "    events within {distance} before the first {first}: {}\n",
-            events_text(&events.before_first)
+            events_text(&events.before_first, offset)
         ));
     }
     text
 }
 
-pub(super) fn chart_row_text(row: &Drawn) -> String {
+pub(super) fn chart_row_text(row: &Drawn, offset: UtcOffset) -> String {
     let body = match &row.chart {
-        Ok(Chart::Rate(chart)) => rate_chart_text(chart, row.origin),
-        Ok(Chart::Period(chart)) => period_chart_text(chart, row.origin),
-        Ok(Chart::Value(chart)) => value_chart_text(chart, row.origin),
+        Ok(Chart::Rate(chart)) => rate_chart_text(chart, row.origin, offset),
+        Ok(Chart::Period(chart)) => period_chart_text(chart, row.origin, offset),
+        Ok(Chart::Value(chart)) => value_chart_text(chart, row.origin, offset),
         Err(error) => format!("cannot be charted: {}", error.words(row.origin)),
     };
     format!("{}: {body}\n    ({})\n", row.key, counts_text(row.counts))
@@ -573,13 +609,13 @@ pub(super) type Beside<'a> = Option<(&'a [Vec<Event>], Distance)>;
 
 /// The line of the events before one signal or episode of a listing, or
 /// nothing when no events were given.
-pub(super) fn beside_text(beside: Beside<'_>, index: usize) -> String {
+pub(super) fn beside_text(beside: Beside<'_>, index: usize, offset: UtcOffset) -> String {
     match beside {
         Some((lists, distance)) => {
             let found = lists.get(index).map_or(&[][..], Vec::as_slice);
             format!(
                 "      events within {distance} before it: {}\n",
-                events_text(found)
+                events_text(found, offset)
             )
         }
         None => String::new(),
@@ -590,8 +626,9 @@ pub(super) fn beside_text(beside: Beside<'_>, index: usize) -> String {
 pub(super) struct ListingWords {
     /// One signal and many: `signal`/`signals`, or `point to look at`.
     pub(super) names: (&'static str, &'static str),
-    /// A point of the chart: a point looked at, or a period.
-    pub(super) point: fn(&SignalPoint) -> String,
+    /// A point of the chart: a point looked at, or a period; its moment
+    /// written at the offset given.
+    pub(super) point: fn(&SignalPoint, UtcOffset) -> String,
     /// What lies between two signals: `points` or `periods`.
     pub(super) between: &'static str,
 }
@@ -606,6 +643,7 @@ pub(super) fn listing_text<R: Copy>(
     rule_text: fn(R) -> &'static str,
     words: &ListingWords,
     (before_signals, before_episodes): (Beside<'_>, Beside<'_>),
+    offset: UtcOffset,
 ) -> String {
     let (one, many) = words.names;
     let mut text = String::new();
@@ -613,10 +651,10 @@ pub(super) fn listing_text<R: Copy>(
         text.push_str(&format!(
             "    {one} {}: {}: {}\n",
             index + 1,
-            (words.point)(&raised.point),
+            (words.point)(&raised.point, offset),
             rule_text(raised.rule)
         ));
-        text.push_str(&beside_text(before_signals, index));
+        text.push_str(&beside_text(before_signals, index, offset));
     }
     text.push_str(&format!(
         "    episodes of {many} fewer than {gap} {} apart: {}\n",
@@ -627,11 +665,11 @@ pub(super) fn listing_text<R: Copy>(
         text.push_str(&format!(
             "    episode {}: from {} to {}, {} {many}\n",
             index + 1,
-            (words.point)(&episode.first.point),
-            (words.point)(&episode.last.point),
+            (words.point)(&episode.first.point, offset),
+            (words.point)(&episode.last.point, offset),
             episode.count
         ));
-        text.push_str(&beside_text(before_episodes, index));
+        text.push_str(&beside_text(before_episodes, index, offset));
     }
     text
 }
@@ -660,6 +698,7 @@ pub(super) fn row_listing_text(
     episodes: Option<&Episodes>,
     gap: usize,
     events: Option<(&RowEvents, Distance)>,
+    offset: UtcOffset,
 ) -> String {
     let beside = (
         events.map(|(found, distance)| (found.before_signals.as_slice(), distance)),
@@ -668,7 +707,15 @@ pub(super) fn row_listing_text(
     match (&row.chart, episodes) {
         (Ok(Chart::Rate(chart)), Some(Episodes::Rate(found))) => {
             chart.signals().map_or_else(String::new, |signals| {
-                listing_text(signals, found, gap, RateRule::words, &RATE_LISTING, beside)
+                listing_text(
+                    signals,
+                    found,
+                    gap,
+                    RateRule::words,
+                    &RATE_LISTING,
+                    beside,
+                    offset,
+                )
             })
         }
         (Ok(Chart::Period(chart)), Some(Episodes::Rate(found))) => {
@@ -680,6 +727,7 @@ pub(super) fn row_listing_text(
                     RateRule::words,
                     &PERIOD_LISTING,
                     beside,
+                    offset,
                 )
             })
         }
@@ -692,6 +740,7 @@ pub(super) fn row_listing_text(
                     ValueRule::words,
                     &VALUE_LISTING,
                     beside,
+                    offset,
                 )
             })
         }
@@ -704,24 +753,32 @@ pub(super) fn row_listing_text(
 /// signal and its episodes. With events (`--events`), each chart is
 /// followed by the events in its series and those before its first signal,
 /// and each signal and episode of the listing by the events before it.
+/// Every moment is written at the offset of the slice.
 #[must_use]
 pub fn chart_text(report: &ChartReport) -> String {
+    let offset = report.slice.offset();
     let mut text = header(&report.slice, &report.input);
     if report.rows.is_empty() {
         text.push_str("no chart is defined\n");
     }
     for (index, row) in report.rows.iter().enumerate() {
-        text.push_str(&chart_row_text(row));
+        text.push_str(&chart_row_text(row, offset));
         let events = report
             .events
             .as_ref()
             .and_then(|events| events.rows.get(index).map(|found| (found, events.distance)));
         if let Some((found, distance)) = events {
-            text.push_str(&row_events_text(row, found, distance));
+            text.push_str(&row_events_text(row, found, distance, offset));
         }
         if let Some(listing) = &report.listing {
             let episodes = listing.episodes.get(index).and_then(Option::as_ref);
-            text.push_str(&row_listing_text(row, episodes, listing.gap, events));
+            text.push_str(&row_listing_text(
+                row,
+                episodes,
+                listing.gap,
+                events,
+                offset,
+            ));
         }
     }
     text
@@ -1102,11 +1159,11 @@ pub(super) struct PointDto {
     pub(super) at: String,
 }
 
-pub(super) fn point_dto(point: &SignalPoint) -> PointDto {
+pub(super) fn point_dto(point: &SignalPoint, offset: UtcOffset) -> PointDto {
     PointDto {
         number: point.number,
         unit: point.unit.as_str().to_owned(),
-        at: time::format(point.at),
+        at: time::format(point.at, offset),
     }
 }
 
@@ -1124,11 +1181,12 @@ pub(super) fn baseline_dto(
     range: Option<TimeRange>,
     centre: Option<f64>,
     fitted: Option<DefaultBaseline>,
+    offset: UtcOffset,
 ) -> BaselineDto {
     BaselineDto {
         points,
-        first: range.map(|range| time::format(range.first())),
-        last: range.map(|range| time::format(range.last())),
+        first: range.map(|range| time::format(range.first(), offset)),
+        last: range.map(|range| time::format(range.last(), offset)),
         centre,
         shortened_from: shortened(fitted).map(|fitted| fitted.count()),
         chosen: fitted.map(|fitted| match fitted.chosen() {
@@ -1193,11 +1251,11 @@ pub(super) fn period_standing_dto(standing: PeriodStanding) -> PeriodStandingDto
     }
 }
 
-pub(super) fn rate_state_dto(state: &RateState) -> RateStateDto {
+pub(super) fn rate_state_dto(state: &RateState, offset: UtcOffset) -> RateStateDto {
     match state {
         RateState::InControl => RateStateDto::InControl,
         RateState::Signal { point, rule } => RateStateDto::Signal {
-            point: point_dto(point),
+            point: point_dto(point, offset),
             rule: rate_rule_dto(*rule),
         },
         RateState::TooShort { have, need } => RateStateDto::TooShort {
@@ -1211,10 +1269,12 @@ pub(super) fn rate_state_dto(state: &RateState) -> RateStateDto {
     }
 }
 
-pub(super) fn period_chart_dto(chart: &PChart) -> PChartDto {
+/// A p chart as JSON. Its moments are written at `offset`, the slice's,
+/// which is the offset the chart read its periods at (`utc_offset`).
+pub(super) fn period_chart_dto(chart: &PChart, offset: UtcOffset) -> PChartDto {
     PChartDto {
         method: MethodDto::PChart,
-        state: rate_state_dto(&chart.state),
+        state: rate_state_dto(&chart.state, offset),
         period: chart.spec.period().name(),
         utc_offset: chart.offset.to_string(),
         min_units: chart.spec.min_units(),
@@ -1224,6 +1284,7 @@ pub(super) fn period_chart_dto(chart: &PChart) -> PChartDto {
             chart.reference_range,
             chart.centre,
             chart.default_baseline,
+            offset,
         ),
         limits_used: chart.limits_used.as_ref().map(limits_used_dto),
         looked_at: chart.looked_at,
@@ -1242,29 +1303,33 @@ pub(super) fn period_chart_dto(chart: &PChart) -> PChartDto {
         signals: chart
             .signals
             .as_ref()
-            .map(|signals| signals_dto(signals, rate_rule_dto, rate_at_end_dto, None)),
+            .map(|signals| signals_dto(signals, rate_rule_dto, rate_at_end_dto, None, offset)),
         signal_list: None,
         episodes: None,
     }
 }
 
-pub(super) fn row_events_dto(events: &RowEvents, distance: Distance) -> RowEventsDto<'_> {
-    fn list(found: &[Event]) -> Vec<EventDto<'_>> {
-        found.iter().map(event_dto).collect()
+pub(super) fn row_events_dto(
+    events: &RowEvents,
+    distance: Distance,
+    offset: UtcOffset,
+) -> RowEventsDto<'_> {
+    fn list(found: &[Event], offset: UtcOffset) -> Vec<EventDto<'_>> {
+        found.iter().map(|event| event_dto(event, offset)).collect()
     }
     RowEventsDto {
         distance: distance.to_string(),
-        in_series: list(&events.in_series),
-        before_first: list(&events.before_first),
+        in_series: list(&events.in_series, offset),
+        before_first: list(&events.before_first, offset),
         before_signals: events
             .before_signals
             .iter()
-            .map(|found| list(found))
+            .map(|found| list(found, offset))
             .collect(),
         before_episodes: events
             .before_episodes
             .iter()
-            .map(|found| list(found))
+            .map(|found| list(found, offset))
             .collect(),
     }
 }
@@ -1309,9 +1374,10 @@ pub(super) fn signals_dto<R: Copy, D, E>(
     rule_dto: fn(R) -> D,
     at_end: fn(Option<RaisedDto<D>>) -> E,
     end_statistic: Option<f64>,
+    offset: UtcOffset,
 ) -> SignalsDto<D, E> {
     let raised_dto = |raised: &Raised<R>| RaisedDto {
-        point: point_dto(&raised.point),
+        point: point_dto(&raised.point, offset),
         rule: rule_dto(raised.rule),
     };
     SignalsDto {
@@ -1346,11 +1412,11 @@ pub(super) fn scale_dto(scale: Scale) -> ScaleDto {
     }
 }
 
-pub(super) fn rate_chart_dto(chart: &RateChart) -> RateChartDto {
+pub(super) fn rate_chart_dto(chart: &RateChart, offset: UtcOffset) -> RateChartDto {
     let first = chart.sides().map(Watch::first);
     RateChartDto {
         method: MethodDto::BernoulliCusum,
-        state: rate_state_dto(chart.state()),
+        state: rate_state_dto(chart.state(), offset),
         reference_points: chart.reference_points(),
         looked_at: chart.looked_at(),
         statistic: first.map_or(0.0, |side| side.statistic),
@@ -1370,17 +1436,22 @@ pub(super) fn rate_chart_dto(chart: &RateChart) -> RateChartDto {
             chart.reference_range(),
             chart.design().map(|design| design.p0),
             chart.default_baseline(),
+            offset,
         ),
         false_signals: chart.false_signals().map(false_signals_dto),
-        signals: rate_signals_dto(chart),
+        signals: rate_signals_dto(chart, offset),
         signal_list: None,
         episodes: None,
     }
 }
 
-pub(super) fn raised_dto<R: Copy, D>(raised: &Raised<R>, rule_dto: fn(R) -> D) -> RaisedDto<D> {
+pub(super) fn raised_dto<R: Copy, D>(
+    raised: &Raised<R>,
+    rule_dto: fn(R) -> D,
+    offset: UtcOffset,
+) -> RaisedDto<D> {
     RaisedDto {
-        point: point_dto(&raised.point),
+        point: point_dto(&raised.point, offset),
         rule: rule_dto(raised.rule),
     }
 }
@@ -1391,17 +1462,18 @@ pub(super) fn listing_dtos<R: Copy, D>(
     episodes: &[Episode<R>],
     gap: usize,
     rule_dto: fn(R) -> D,
+    offset: UtcOffset,
 ) -> (Vec<RaisedDto<D>>, EpisodesDto<D>) {
     let list = signals
         .list
         .iter()
-        .map(|raised| raised_dto(raised, rule_dto))
+        .map(|raised| raised_dto(raised, rule_dto, offset))
         .collect();
     let items = episodes
         .iter()
         .map(|episode| EpisodeDto {
-            first: raised_dto(&episode.first, rule_dto),
-            last: raised_dto(&episode.last, rule_dto),
+            first: raised_dto(&episode.first, rule_dto, offset),
+            last: raised_dto(&episode.last, rule_dto, offset),
             count: episode.count,
         })
         .collect();
@@ -1410,20 +1482,29 @@ pub(super) fn listing_dtos<R: Copy, D>(
 
 /// The signals of a rate chart, with the statistic at the end of a chart
 /// that watches one side.
-pub(super) fn rate_signals_dto(chart: &RateChart) -> Option<SignalsDto<RateRuleDto, RateAtEndDto>> {
+pub(super) fn rate_signals_dto(
+    chart: &RateChart,
+    offset: UtcOffset,
+) -> Option<SignalsDto<RateRuleDto, RateAtEndDto>> {
     let end = match chart.sides() {
         Some(Watch::Upper(side) | Watch::Lower(side)) => side.end_statistic,
         Some(Watch::Both { .. }) | None => None,
     };
     let signals = chart.signals()?;
-    Some(signals_dto(signals, rate_rule_dto, rate_at_end_dto, end))
+    Some(signals_dto(
+        signals,
+        rate_rule_dto,
+        rate_at_end_dto,
+        end,
+        offset,
+    ))
 }
 
-pub(super) fn value_chart_dto(chart: &ValueChart) -> ValueChartDto {
+pub(super) fn value_chart_dto(chart: &ValueChart, offset: UtcOffset) -> ValueChartDto {
     let state = match &chart.state {
         ValueState::InControl => ValueStateDto::InControl,
         ValueState::LookAt { point, rule } => ValueStateDto::LookAt {
-            point: point_dto(point),
+            point: point_dto(point, offset),
             rule: value_rule_dto(*rule),
         },
         ValueState::TooShort { have, need } => ValueStateDto::TooShort {
@@ -1444,6 +1525,7 @@ pub(super) fn value_chart_dto(chart: &ValueChart) -> ValueChartDto {
             chart.reference_range,
             chart.limits.map(|limits| limits.centre),
             chart.default_baseline,
+            offset,
         ),
         looked_at: chart.looked_at,
         limits: chart.limits.as_ref().map(limits_dto),
@@ -1452,7 +1534,7 @@ pub(super) fn value_chart_dto(chart: &ValueChart) -> ValueChartDto {
         signals: chart
             .signals
             .as_ref()
-            .map(|signals| signals_dto(signals, value_rule_dto, value_at_end_dto, None)),
+            .map(|signals| signals_dto(signals, value_rule_dto, value_at_end_dto, None, offset)),
         points_to_look_at: None,
         episodes: None,
     }
@@ -1462,36 +1544,37 @@ pub(super) fn chart_row_dto<'a>(
     row: &'a Drawn,
     listing: Option<(Option<&Episodes>, usize)>,
     events: Option<(&'a RowEvents, Distance)>,
+    offset: UtcOffset,
 ) -> ChartRowDto<'a> {
     let chart = match &row.chart {
         Ok(Chart::Rate(chart)) => {
-            let mut dto = rate_chart_dto(chart);
+            let mut dto = rate_chart_dto(chart, offset);
             if let (Some((Some(Episodes::Rate(found)), gap)), Some(signals)) =
                 (listing, chart.signals())
             {
-                let (list, episodes) = listing_dtos(signals, found, gap, rate_rule_dto);
+                let (list, episodes) = listing_dtos(signals, found, gap, rate_rule_dto, offset);
                 dto.signal_list = Some(list);
                 dto.episodes = Some(episodes);
             }
             DrawnDto::Chart(Box::new(ChartDto::Rate(dto)))
         }
         Ok(Chart::Period(chart)) => {
-            let mut dto = period_chart_dto(chart);
+            let mut dto = period_chart_dto(chart, offset);
             if let (Some((Some(Episodes::Rate(found)), gap)), Some(signals)) =
                 (listing, &chart.signals)
             {
-                let (list, episodes) = listing_dtos(signals, found, gap, rate_rule_dto);
+                let (list, episodes) = listing_dtos(signals, found, gap, rate_rule_dto, offset);
                 dto.signal_list = Some(list);
                 dto.episodes = Some(episodes);
             }
             DrawnDto::Chart(Box::new(ChartDto::Period(dto)))
         }
         Ok(Chart::Value(chart)) => {
-            let mut dto = value_chart_dto(chart);
+            let mut dto = value_chart_dto(chart, offset);
             if let (Some((Some(Episodes::Value(found)), gap)), Some(signals)) =
                 (listing, &chart.signals)
             {
-                let (list, episodes) = listing_dtos(signals, found, gap, value_rule_dto);
+                let (list, episodes) = listing_dtos(signals, found, gap, value_rule_dto, offset);
                 dto.points_to_look_at = Some(list);
                 dto.episodes = Some(episodes);
             }
@@ -1506,16 +1589,18 @@ pub(super) fn chart_row_dto<'a>(
         version: row.key.version.get(),
         counts: counts_dto(row.counts),
         chart,
-        events: events.map(|(found, distance)| row_events_dto(found, distance)),
+        events: events.map(|(found, distance)| row_events_dto(found, distance, offset)),
     }
 }
 
-/// A chart report as one JSON document.
+/// A chart report as one JSON document. Every moment is written at the
+/// offset of the slice.
 ///
 /// # Errors
 ///
 /// `serde_json` could not write the document.
 pub fn chart_json(report: &ChartReport) -> Result<String, serde_json::Error> {
+    let offset = report.slice.offset();
     let rows: Vec<ChartRowDto<'_>> = report
         .rows
         .iter()
@@ -1529,7 +1614,7 @@ pub fn chart_json(report: &ChartReport) -> Result<String, serde_json::Error> {
                 .events
                 .as_ref()
                 .and_then(|events| events.rows.get(index).map(|found| (found, events.distance)));
-            chart_row_dto(row, listing, events)
+            chart_row_dto(row, listing, events, offset)
         })
         .collect();
     document("chart", &report.slice, &report.input, rows)

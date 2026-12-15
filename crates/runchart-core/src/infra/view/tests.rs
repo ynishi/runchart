@@ -126,13 +126,16 @@ fn a_number_is_printed_by_its_unit_alone() {
             quantity: Quantity::scalar(2.0400000001, Unit::Points),
         },
     ];
-    let text = figures_text(&figures, "");
+    let text = figures_text(&figures, "", UtcOffset::UTC);
     assert_eq!(
         text,
         "median: 2.500\nlimit: 2.500\nchange: +2.0pt\nother change: +2.0pt\n"
     );
     assert_eq!(
-        quantity_text(&Quantity::interval95(-1.24, 3.0, Unit::Percent)),
+        quantity_text(
+            &Quantity::interval95(-1.24, 3.0, Unit::Percent),
+            UtcOffset::UTC
+        ),
         "95% [-1.2%, +3.0%]"
     );
 }
@@ -145,7 +148,10 @@ fn a_ratio_near_1_shows_which_side_of_1_it_is_on() {
     assert_eq!(scalar_text(0.99996, Unit::Ratio), "0.99996");
     assert_eq!(scalar_text(1.000_000_3, Unit::Ratio), "1.0000003");
     assert_eq!(
-        quantity_text(&Quantity::interval95(0.999_98, 1.000_02, Unit::Ratio)),
+        quantity_text(
+            &Quantity::interval95(0.999_98, 1.000_02, Unit::Ratio),
+            UtcOffset::UTC
+        ),
         "95% [0.99998, 1.00002]"
     );
     // Beyond 12 decimals the number is printed as it is.
@@ -191,7 +197,10 @@ fn a_small_value_of_a_metric_keeps_three_significant_figures() {
     assert_eq!(scalar_text(2.5004, Unit::Amount), "2.500");
     assert_eq!(scalar_text(0.0004, Unit::Number), "0.000");
     assert_eq!(
-        quantity_text(&Quantity::interval95(0.0004, 0.004, Unit::Amount)),
+        quantity_text(
+            &Quantity::interval95(0.0004, 0.004, Unit::Amount),
+            UtcOffset::UTC
+        ),
         "95% [0.000400, 0.00400]"
     );
     assert_eq!(
@@ -257,7 +266,7 @@ fn the_json_of_an_xmr_chart_never_says_signal() {
     // 30 is beyond the limits: the first point to look at, the latest and
     // the state at the end.
     let chart = xmr(&[11.0, 30.0], Scale::Linear);
-    let json = serde_json::to_value(value_chart_dto(&chart)).unwrap();
+    let json = serde_json::to_value(value_chart_dto(&chart, UtcOffset::UTC)).unwrap();
     assert_eq!(json["state"], "look_at");
     assert_eq!(json["signals"]["at_end"]["state"], "look_at");
     assert_eq!(json["signals"]["at_end"]["rule"], "beyond_limits");
@@ -266,7 +275,7 @@ fn the_json_of_an_xmr_chart_never_says_signal() {
     states(&json, &mut found);
     assert_eq!(found.len(), 2, "{json}");
     assert!(found.iter().all(|state| state != "signal"), "{json}");
-    let text = value_chart_text(&chart, ChartOrigin::CommandLine);
+    let text = value_chart_text(&chart, ChartOrigin::CommandLine, UtcOffset::UTC);
     assert!(
         text.contains("; at the end: a point to look at at point 2 looked at"),
         "{text}"
@@ -292,12 +301,12 @@ fn a_rate_chart_gives_its_statistic_at_the_end() {
         &spec,
     )
     .unwrap();
-    let text = rate_chart_text(&chart, ChartOrigin::CommandLine);
+    let text = rate_chart_text(&chart, ChartOrigin::CommandLine, UtcOffset::UTC);
     assert!(
         text.ends_with("\n    signals: 0; at the end: in control, statistic 0.000"),
         "{text}"
     );
-    let json = serde_json::to_value(rate_chart_dto(&chart)).unwrap();
+    let json = serde_json::to_value(rate_chart_dto(&chart, UtcOffset::UTC)).unwrap();
     assert_eq!(json["signals"]["at_end"]["state"], "in_control");
     assert_eq!(json["signals"]["end_statistic"], 0.0);
 }
@@ -318,7 +327,7 @@ fn a_shortened_default_baseline_says_so_in_both_forms() {
         &spec,
     )
     .unwrap();
-    let text = rate_chart_text(&chart, ChartOrigin::CommandLine);
+    let text = rate_chart_text(&chart, ChartOrigin::CommandLine, UtcOffset::UTC);
     assert!(
         text.contains("\n    baseline: 37 points (a tenth of the series, at least 100), from "),
         "{text}"
@@ -329,7 +338,7 @@ fn a_shortened_default_baseline_says_so_in_both_forms() {
         ),
         "{text}"
     );
-    let json = serde_json::to_value(rate_chart_dto(&chart)).unwrap();
+    let json = serde_json::to_value(rate_chart_dto(&chart, UtcOffset::UTC)).unwrap();
     assert_eq!(json["baseline"]["points"], 37);
     assert_eq!(json["baseline"]["shortened_from"], 100);
     assert_eq!(json["baseline"]["chosen"], "tenth_below_least");
@@ -341,7 +350,7 @@ fn a_shortened_default_baseline_says_so_in_both_forms() {
         &spec,
     )
     .unwrap();
-    let text = rate_chart_text(&short, ChartOrigin::CommandLine);
+    let text = rate_chart_text(&short, ChartOrigin::CommandLine, UtcOffset::UTC);
     assert!(
         text.starts_with("too short to chart: it has 30 points and needs 40; the default baseline is half the series and needs at least 20 points: give one with --baseline-first or --baseline-until"),
         "{text}"
@@ -353,9 +362,9 @@ fn a_shortened_default_baseline_says_so_in_both_forms() {
         &spec,
     )
     .unwrap();
-    let text = rate_chart_text(&given, ChartOrigin::CommandLine);
+    let text = rate_chart_text(&given, ChartOrigin::CommandLine, UtcOffset::UTC);
     assert!(text.contains("\n    baseline: 37 points, from "), "{text}");
-    let json = serde_json::to_value(rate_chart_dto(&given)).unwrap();
+    let json = serde_json::to_value(rate_chart_dto(&given, UtcOffset::UTC)).unwrap();
     assert!(json["baseline"].get("chosen").is_none(), "{json}");
 }
 
@@ -380,19 +389,31 @@ fn a_p_chart_with_no_centre_names_the_rule_of_the_limits_asked_for() {
         default_baseline: None,
         limits_used: None,
     };
-    let laney = period_chart_text(&short(LimitsChoice::Laney), ChartOrigin::CommandLine);
+    let laney = period_chart_text(
+        &short(LimitsChoice::Laney),
+        ChartOrigin::CommandLine,
+        UtcOffset::UTC,
+    );
     assert!(
         laney.contains(": Laney's p′ limits of a period of n units p ± 3 s sqrt(p (1 - p) / n), clipped to [0, 1]; a period of fewer than 20 units is not judged\n"),
         "{laney}"
     );
     assert!(!laney.contains("\n    limits:"), "{laney}");
-    let auto = period_chart_text(&short(LimitsChoice::Auto), ChartOrigin::CommandLine);
+    let auto = period_chart_text(
+        &short(LimitsChoice::Auto),
+        ChartOrigin::CommandLine,
+        UtcOffset::UTC,
+    );
     assert!(
         auto.contains(": limits chosen by auto once the reference is drawn (laney from 6 judged reference periods, binomial below); a period of fewer than 20 units is not judged\n"),
         "{auto}"
     );
     assert!(!auto.contains("sqrt"), "{auto}");
-    let binomial = period_chart_text(&short(LimitsChoice::Binomial), ChartOrigin::CommandLine);
+    let binomial = period_chart_text(
+        &short(LimitsChoice::Binomial),
+        ChartOrigin::CommandLine,
+        UtcOffset::UTC,
+    );
     assert!(
         binomial.contains(
             ": limits of a period of n units p ± 3 sqrt(p (1 - p) / n), clipped to [0, 1];"
@@ -415,7 +436,7 @@ fn a_reference_too_short_names_the_options_or_the_keys_by_its_origin() {
     )
     .unwrap();
     assert_eq!(
-        rate_chart_text(&chart, ChartOrigin::CommandLine)
+        rate_chart_text(&chart, ChartOrigin::CommandLine, UtcOffset::UTC)
             .lines()
             .next(),
         Some(
@@ -423,7 +444,7 @@ fn a_reference_too_short_names_the_options_or_the_keys_by_its_origin() {
         )
     );
     assert_eq!(
-        rate_chart_text(&chart, ChartOrigin::DefinitionsFile)
+        rate_chart_text(&chart, ChartOrigin::DefinitionsFile, UtcOffset::UTC)
             .lines()
             .next(),
         Some(
@@ -452,7 +473,7 @@ fn a_rate_chart_gives_its_baseline_and_its_count_against_chance_in_both_forms() 
         &spec,
     )
     .unwrap();
-    let text = rate_chart_text(&chart, ChartOrigin::CommandLine);
+    let text = rate_chart_text(&chart, ChartOrigin::CommandLine, UtcOffset::UTC);
     assert!(text.starts_with("SIGNAL at point "), "{text}");
     assert!(text.contains("the rate of failure fell"), "{text}");
     assert!(
@@ -468,7 +489,7 @@ fn a_rate_chart_gives_its_baseline_and_its_count_against_chance_in_both_forms() 
         text.contains("\n    false signals expected by chance at the average run length reached: "),
         "{text}"
     );
-    let json = serde_json::to_value(rate_chart_dto(&chart)).unwrap();
+    let json = serde_json::to_value(rate_chart_dto(&chart, UtcOffset::UTC)).unwrap();
     assert_eq!(json["rule"], "lower_above_limit");
     assert_eq!(json["sides"].as_array().unwrap().len(), 2);
     assert_eq!(json["sides"][1]["design"]["side"], "lower");
@@ -568,7 +589,7 @@ fn a_finding_that_is_not_representative_says_why_in_every_form() {
 #[test]
 fn the_limits_of_an_xmr_chart_carry_the_lower_limit_as_computed() {
     let chart = xmr(&[11.0], Scale::Linear);
-    let json = serde_json::to_value(value_chart_dto(&chart)).unwrap();
+    let json = serde_json::to_value(value_chart_dto(&chart, UtcOffset::UTC)).unwrap();
     // Mean 11.375, mean moving range 10/7: 11.375 - 2.66 x 10/7.
     let computed = json["limits"]["lower_computed"].as_f64().unwrap();
     assert!((computed - 7.575).abs() < 1e-9, "{json}");
@@ -578,10 +599,18 @@ fn the_limits_of_an_xmr_chart_carry_the_lower_limit_as_computed() {
 #[test]
 fn the_limit_of_the_range_is_a_factor_on_the_log_scale() {
     // Linear: 3.267 x 10/7 = 4.667, an amount of the value.
-    let linear = value_chart_text(&xmr(&[11.0], Scale::Linear), ChartOrigin::CommandLine);
+    let linear = value_chart_text(
+        &xmr(&[11.0], Scale::Linear),
+        ChartOrigin::CommandLine,
+        UtcOffset::UTC,
+    );
     assert!(linear.contains(", limit of the range 4.667\n"), "{linear}");
     assert!(!linear.contains('×'), "{linear}");
-    let log = value_chart_text(&xmr(&[11.0], Scale::Log), ChartOrigin::CommandLine);
+    let log = value_chart_text(
+        &xmr(&[11.0], Scale::Log),
+        ChartOrigin::CommandLine,
+        UtcOffset::UTC,
+    );
     assert!(log.contains(", limit of the range ×"), "{log}");
 }
 
@@ -651,7 +680,7 @@ fn the_compact_form_carries_every_figure_of_each_shape_on_fewer_lines() {
             .iter()
             .chain(finding.parts().iter().flat_map(|part| &part.figures));
         for figure in every {
-            let value = quantity_text(&figure.quantity);
+            let value = quantity_text(&figure.quantity, UtcOffset::UTC);
             assert!(
                 full.contains(&format!("{}: {value}", figure.label)),
                 "{method}: {full}"

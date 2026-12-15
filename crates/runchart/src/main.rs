@@ -148,8 +148,9 @@ struct Common {
     /// this date (excluded).
     #[arg(long, value_name = "MOMENT|DATE")]
     until: Option<String>,
-    /// The offset from UTC the derived keys and the dates are read at
-    /// (`+09:00`, `-05:00`, `Z`); UTC by default.
+    /// The offset from UTC the derived keys and the dates are read at and
+    /// the moments of the output are written at (`+09:00`, `-05:00`, `Z`);
+    /// UTC by default.
     #[arg(long, value_name = "OFFSET", allow_hyphen_values = true)]
     utc_offset: Option<String>,
     /// Print one JSON document instead of text.

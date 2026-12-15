@@ -1,11 +1,12 @@
-//! Moments as text: RFC 3339 in, RFC 3339 in UTC out.
+//! Moments as text: RFC 3339 in, RFC 3339 at an offset from UTC out
+//! ([`format()`]: `Z` at UTC, `+hh:mm` / `-hh:mm` otherwise).
 //!
 //! The domain holds a moment as milliseconds since the epoch
 //! ([`Timestamp`]); the text forms read end here. The form read is
 //! `YYYY-MM-DDThh:mm:ss`, an optional fraction of a second, and `Z` or an
 //! offset `+hh:mm` / `-hh:mm`. Fractions finer than a millisecond are cut.
 //! The calendar and the form written are the domain's
-//! ([`crate::domain::period`], [`Timestamp`]'s `Display`), so they are
+//! ([`crate::domain::period`], [`Timestamp::at_offset`]), so they are
 //! written once.
 //!
 //! The command line reads more forms here: an offset from UTC
@@ -118,11 +119,13 @@ pub fn from_toml(datetime: &toml::value::Datetime) -> Option<Moment> {
     }
 }
 
-/// Writes a moment as RFC 3339 in UTC, with milliseconds only when it has
-/// any: the moment's own text form ([`Timestamp`]'s `Display`).
+/// Writes a moment as RFC 3339 at an offset from UTC, with milliseconds
+/// only when it has any: the moment's own text form
+/// ([`Timestamp::at_offset`]), `Z` for UTC and `+hh:mm` / `-hh:mm`
+/// otherwise.
 #[must_use]
-pub fn format(moment: Timestamp) -> String {
-    moment.to_string()
+pub fn format(moment: Timestamp, offset: UtcOffset) -> String {
+    moment.at_offset(offset).to_string()
 }
 
 /// Reads an offset from UTC: `Z`, `+hh:mm` or `-hh:mm` (at most 23:59).
@@ -302,7 +305,31 @@ mod tests {
             "2024-02-29T12:00:00Z",
             "2026-12-12T09:30:15.250Z",
         ] {
-            assert_eq!(format(parse(text).unwrap()), text);
+            assert_eq!(format(parse(text).unwrap(), UtcOffset::UTC), text);
+        }
+        // Written at an offset, the text reads back to the same moment,
+        // and a text at that offset is written as it was read.
+        let offsets = [
+            parse_offset("+09:00").unwrap(),
+            parse_offset("-05:30").unwrap(),
+        ];
+        for text in [
+            "1970-01-01T00:00:00Z",
+            "1969-12-31T23:59:59.999Z",
+            "2026-12-12T09:30:15.250Z",
+            "0000-01-01T00:00:00Z",
+            "9999-12-31T23:59:59Z",
+        ] {
+            let moment = parse(text).unwrap();
+            for offset in offsets {
+                assert_eq!(parse(&format(moment, offset)), Some(moment), "{text}");
+            }
+        }
+        for (text, offset) in [
+            ("2026-12-02T00:00:00+09:00", offsets[0]),
+            ("1969-12-31T18:30:00.250-05:30", offsets[1]),
+        ] {
+            assert_eq!(format(parse(text).unwrap(), offset), text);
         }
     }
 }

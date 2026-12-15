@@ -1,4 +1,7 @@
 //! The views of `compare`: two groups of an experiment or of a split, and the units before and after a moment, as text and as JSON.
+//!
+//! Every moment (a time range, the moment split at, an event) is written at
+//! the offset of the report's slice ([`time::format`]).
 
 use super::*;
 
@@ -87,7 +90,7 @@ pub(super) fn group_text(name: &str, estimate: &RateEstimate) -> String {
     )
 }
 
-pub(super) fn compare_row_text(row: &CompareRow) -> String {
+pub(super) fn compare_row_text(row: &CompareRow, offset: UtcOffset) -> String {
     let title = match &row.kind {
         CompareKind::Experiment { name, .. } | CompareKind::ApartInTime { name, .. } => {
             format!("experiment {name}")
@@ -147,9 +150,9 @@ pub(super) fn compare_row_text(row: &CompareRow) -> String {
             text.push_str(&format!(
                 "    {}: {}; {}: {}\n    note: {APART_IN_TIME}\n",
                 row.split.reference,
-                range_text(*reference),
+                range_text(*reference, offset),
                 row.split.other,
-                range_text(*other)
+                range_text(*other, offset)
             ));
         }
         CompareKind::AfterTheFact => {}
@@ -159,22 +162,24 @@ pub(super) fn compare_row_text(row: &CompareRow) -> String {
 
 /// The heading of a before/after reading: the moment, what it is, and that
 /// the records were split after the fact.
-pub(super) fn split_point_text(point: &SplitPoint) -> String {
+pub(super) fn split_point_text(point: &SplitPoint, offset: UtcOffset) -> String {
     match point {
-        SplitPoint::Event(event) => format!("the event {}", event_text(event)),
-        SplitPoint::Moment(at) => format!("the moment {}", time::format(*at)),
+        SplitPoint::Event(event) => format!("the event {}", event_text(event, offset)),
+        SplitPoint::Moment(at) => format!("the moment {}", time::format(*at, offset)),
     }
 }
 
 /// The words every before/after reading carries.
 pub(super) const BEFORE_AFTER: &str = "records split after the fact at a moment, not an experiment: a difference here says nothing about cause";
 
-pub(super) fn before_after_row_text(row: &BeforeAfterRow) -> String {
-    let at = time::format(row.point.at());
-    let window = |range: Option<TimeRange>| range.map_or_else(|| "no unit".to_owned(), range_text);
+pub(super) fn before_after_row_text(row: &BeforeAfterRow, offset: UtcOffset) -> String {
+    let at = time::format(row.point.at(), offset);
+    let window = |range: Option<TimeRange>| {
+        range.map_or_else(|| "no unit".to_owned(), |range| range_text(range, offset))
+    };
     let mut text = format!(
         "before/after {} on {}: the units from {at} on against the units before it ({BEFORE_AFTER})\n",
-        split_point_text(&row.point),
+        split_point_text(&row.point, offset),
         row.comparison.key()
     );
     let before = row.comparison.reference();
@@ -204,25 +209,27 @@ pub(super) fn before_after_row_text(row: &BeforeAfterRow) -> String {
 
 /// A before/after report as text: one reading a moment, each saying that
 /// the records were split after the fact, with the units and the time each
-/// side covers.
+/// side covers, every moment at the offset of the slice.
 #[must_use]
 pub fn before_after_text(report: &BeforeAfterReport) -> String {
+    let offset = report.slice.offset();
     let mut text = header(&report.slice, &report.input);
     for row in &report.rows {
-        text.push_str(&before_after_row_text(row));
+        text.push_str(&before_after_row_text(row, offset));
     }
     text
 }
 
-/// A compare report as text.
+/// A compare report as text, every moment at the offset of the slice.
 #[must_use]
 pub fn compare_text(report: &CompareReport) -> String {
+    let offset = report.slice.offset();
     let mut text = header(&report.slice, &report.input);
     if report.rows.is_empty() {
         text.push_str("no experiment is defined\n");
     }
     for row in &report.rows {
-        text.push_str(&compare_row_text(row));
+        text.push_str(&compare_row_text(row, offset));
     }
     text
 }
@@ -326,10 +333,10 @@ pub(super) struct RangeDto {
     pub(super) last: String,
 }
 
-pub(super) fn range_dto(range: TimeRange) -> RangeDto {
+pub(super) fn range_dto(range: TimeRange, offset: UtcOffset) -> RangeDto {
     RangeDto {
-        first: time::format(range.first()),
-        last: time::format(range.last()),
+        first: time::format(range.first(), offset),
+        last: time::format(range.last(), offset),
     }
 }
 
@@ -418,7 +425,7 @@ pub(super) fn difference_dto(difference: Difference) -> DifferenceDto {
     }
 }
 
-pub(super) fn compare_row_dto(row: &CompareRow) -> CompareRowDto<'_> {
+pub(super) fn compare_row_dto(row: &CompareRow, offset: UtcOffset) -> CompareRowDto<'_> {
     let (experiment, assignment, state) = match &row.kind {
         CompareKind::Experiment { name, state } => (
             Some(name.as_str()),
@@ -451,8 +458,8 @@ pub(super) fn compare_row_dto(row: &CompareRow) -> CompareRowDto<'_> {
         CompareKind::ApartInTime {
             reference, other, ..
         } => Some(TimeRangesDto {
-            reference: range_dto(*reference),
-            other: range_dto(*other),
+            reference: range_dto(*reference, offset),
+            other: range_dto(*other, offset),
         }),
         CompareKind::Experiment { .. } | CompareKind::AfterTheFact => None,
     };
@@ -518,10 +525,10 @@ pub(super) struct BeforeAfterRowDto<'a> {
     pub(super) cost_problems: Vec<CostProblemDto<'a>>,
 }
 
-pub(super) fn event_dto(event: &Event) -> EventDto<'_> {
+pub(super) fn event_dto(event: &Event, offset: UtcOffset) -> EventDto<'_> {
     EventDto {
         name: event.name.as_str(),
-        at: time::format(event.at),
+        at: time::format(event.at, offset),
         note: event.note.as_ref().map(|note| note.as_str()),
         scope: event.scope.as_ref().map(|scope| ScopeDto {
             key: scope.key.as_str(),
@@ -533,19 +540,23 @@ pub(super) fn event_dto(event: &Event) -> EventDto<'_> {
 pub(super) fn side_of_moment_dto(
     estimate: &RateEstimate,
     range: Option<TimeRange>,
+    offset: UtcOffset,
 ) -> SideOfMomentDto {
     SideOfMomentDto {
         estimate: estimate_dto(estimate),
-        first: range.map(|range| time::format(range.first())),
-        last: range.map(|range| time::format(range.last())),
+        first: range.map(|range| time::format(range.first(), offset)),
+        last: range.map(|range| time::format(range.last(), offset)),
     }
 }
 
-pub(super) fn before_after_row_dto(row: &BeforeAfterRow) -> BeforeAfterRowDto<'_> {
+pub(super) fn before_after_row_dto(
+    row: &BeforeAfterRow,
+    offset: UtcOffset,
+) -> BeforeAfterRowDto<'_> {
     let point = match &row.point {
-        SplitPoint::Event(event) => SplitPointDto::Event(event_dto(event)),
+        SplitPoint::Event(event) => SplitPointDto::Event(event_dto(event, offset)),
         SplitPoint::Moment(at) => SplitPointDto::Moment {
-            at: time::format(*at),
+            at: time::format(*at, offset),
         },
     };
     let key = row.comparison.key();
@@ -554,8 +565,8 @@ pub(super) fn before_after_row_dto(row: &BeforeAfterRow) -> BeforeAfterRowDto<'_
         assignment: AssignmentDto::AfterTheFact,
         metric: key.metric.as_str(),
         version: key.version.get(),
-        before: side_of_moment_dto(row.comparison.reference(), row.before),
-        after: side_of_moment_dto(row.comparison.other(), row.after),
+        before: side_of_moment_dto(row.comparison.reference(), row.before, offset),
+        after: side_of_moment_dto(row.comparison.other(), row.after, offset),
         difference: row.comparison.difference().map(difference_dto),
         cost_ratio: row.comparison.cost_ratio(),
         cost_mean_change: row.comparison.cost_mean_change(),
@@ -573,22 +584,34 @@ pub(super) fn before_after_row_dto(row: &BeforeAfterRow) -> BeforeAfterRowDto<'_
 /// A before/after report as one JSON document, in the envelope of the other
 /// commands (`command` `compare`): one row a moment, each with its point
 /// (`kind` `event` with the event, or `moment`), the assignment
-/// `after_the_fact`, and each side's estimate and time range.
+/// `after_the_fact`, and each side's estimate and time range. Every moment
+/// is written at the offset of the slice.
 ///
 /// # Errors
 ///
 /// `serde_json` could not write the document.
 pub fn before_after_json(report: &BeforeAfterReport) -> Result<String, serde_json::Error> {
-    let rows: Vec<BeforeAfterRowDto<'_>> = report.rows.iter().map(before_after_row_dto).collect();
+    let offset = report.slice.offset();
+    let rows: Vec<BeforeAfterRowDto<'_>> = report
+        .rows
+        .iter()
+        .map(|row| before_after_row_dto(row, offset))
+        .collect();
     document("compare", &report.slice, &report.input, rows)
 }
 
-/// A compare report as one JSON document.
+/// A compare report as one JSON document. Every moment is written at the
+/// offset of the slice.
 ///
 /// # Errors
 ///
 /// `serde_json` could not write the document.
 pub fn compare_json(report: &CompareReport) -> Result<String, serde_json::Error> {
-    let rows: Vec<CompareRowDto<'_>> = report.rows.iter().map(compare_row_dto).collect();
+    let offset = report.slice.offset();
+    let rows: Vec<CompareRowDto<'_>> = report
+        .rows
+        .iter()
+        .map(|row| compare_row_dto(row, offset))
+        .collect();
     document("compare", &report.slice, &report.input, rows)
 }
