@@ -1,0 +1,51 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "b5d79ba4b95d43c379f05f4d9258204f7621fbbe",
+      "hash": "sha256:bed3039a3aaacd3112cf6fc43c44e72f1ffc8f8b13f3886b5f286976cc315b21",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/logit.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2b679696def63222ceb0fbe3d9c5e31995ee5f0c",
+      "hash": "sha256:bcb0cf0a7c7a23f4d803aa3de75debc4007241398897e80babc2055436ee7569",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797378355671,
+  "expires": null,
+  "frame": [
+    {
+      "address": "ee20c9ed4d6fb045cc7e579acb0c39787ecf2e6f",
+      "hash": "sha256:6ff8e9500eafa905fe4cf927d5144aa6e3ef7702ad1fc32b38c601961def3f63",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "33"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27899-bcaf-7033-80d5-c92e3fc89c97"
+    }
+  ],
+  "id": "01a27c19-3435-7548-979a-e69f3d2a8e14",
+  "kind": "decision",
+  "reason": "The files of `report` changed for fix/report-units-of-slice (`slice.rs` counts the units, the use case holds them, the views print them, the example of `lib.rs` shows them, `tests/cli.rs` and `view/tests.rs` read them), and DEC-24 gained one sentence that points to DEC-40; the tests the verifications describe pass on that tree, three of them reading the closing line with its counts.",
+  "revision": "637a1d8f5f906c0c922cffec0cdf074967c50f49",
+  "seen": "sha256:a482cb790809f48a6b31682082a217cf17087dad19f92dbb038e59692f28d99e",
+  "seen_address": "e0dd1c4f3cdbaad54d3347be73d4584af3b02782",
+  "subject": "01a27899-bcaf-7033-80d5-c92fc0289d47",
+  "v": 1,
+  "verb": "approve"
+}
