@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797360211041,
+  "expires": null,
+  "frame": [
+    {
+      "address": "098694533685efb1b7bda06be6213ec708d24894",
+      "hash": "sha256:6c245684f17fd5cd97135147bebb87f94b6a80835521f11a125e01391e93cc80",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "12"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a26dd1-2906-734a-bb8a-f5a3174f9dec"
+    }
+  ],
+  "id": "01a27b04-559f-70f0-9fb2-2b4956b52b10",
+  "kind": "decision",
+  "reason": "The files of the order of a breakdown changed for fix/period-rows-order (`period.rs`, `group.rs`, the docs of `breakdown.rs`, `report.rs` and `lib.rs`, one more test in `tests/cli.rs`), and DEC-12, DEC-28, REQ-26 and V-26 gained pointers to the new documents (V-26 also the new name of one test); the tests the verifications describe pass on that tree.",
+  "revision": "e825fc1a1c058e214301450cc06b067bc5331361",
+  "seen": "sha256:5d432876f2389b3f555b90db1ace3294b635f423429ec43fa90346b0b43d616d",
+  "seen_address": "840d16a94481d966893f46ed876dfcb43ea36810",
+  "subject": "01a26dd1-2906-734a-bb8a-f5a404212b0c",
+  "v": 1,
+  "verb": "approve"
+}

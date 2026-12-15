@@ -1,0 +1,123 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "35bfccb62fc89caba70996ec5de9cfef5b34da87",
+      "hash": "sha256:2ce6fd836aba63799e326f445816c7b3a08e0f1e9a108c1f8215e77ac999dcd9",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/breakdown.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "ec96f266482a92c8cf3e9e1bfa1515986f3ea520",
+      "hash": "sha256:2a0e12d10abeb90324ba80d92e04d30a31042e4ebc8fc142eb401c63c02e2455",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/classic.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "774d48e7ddee36fdb4829bceb2ad55bb07d8ffe5",
+      "hash": "sha256:fdabd47ece7da59b386dcaddf54d5f5e49a4943125d0a1a0e904279779de9900",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/decision.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "04fc2b561c5d87ee1df33a1944465e01398d3f56",
+      "hash": "sha256:e798466365f82efd9b11041306de6caba68508d9e5d8e97ff0af15f441ab8766",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/resample.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "a0daa0a931c3b81b595219709382dbe218e99da6",
+      "hash": "sha256:f719905cb887d02576494b9652366a019e475d0e3b393ca73b9e2e1bc967d6a2",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/window.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2710680d8d816ed51c128e863ecd20787127a31e",
+      "hash": "sha256:55dd67b7997167fb49099cd9a1bab8c9cbc0a3aeb9897918dbd5feb91449ecc2",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/cusum.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "421fd75616b6fca5bc6bb7f4ad969527536c9a9c",
+      "hash": "sha256:bf3e17d27fb47e5a5965e2bb546fa071e81c0f336d5d651331c49865d6f731d5",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/xmr.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "46a47d5e4b999f9eee41cff673de3c70ab8f7d43",
+      "hash": "sha256:c7cde5523b22d13431bcefdcf5c1324b053d96393b1fbcfc263758a0d5052386",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/compare.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "183267022f5410f5db854a3045c193b45f245f03",
+      "hash": "sha256:203c99aa43a746f357c334cde189a405cb33cde632f5d33c34a03f44ea501ac3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "85a752286fe0bc45936cb937eff0f910cc1ff2e0",
+      "hash": "sha256:a44ce7208e8375a4c8fbf8b5d4c300ce17f033c607ef669ec7ecf1b8e8bb9f46",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "264d547923961737a274fffb925fe110adb6999f",
+      "hash": "sha256:ad68ce9ec4d1650df5ead08402c1bb68ad313ddb480105bf62eb09529d072a35",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797360211041,
+  "expires": null,
+  "frame": [
+    {
+      "address": "0cb67e7e5ad3c99c731f86562aa2d063fa1f4f22",
+      "hash": "sha256:cd49d44e32bfcd0de41000d18b7a5ad081f5180ce9d7630f44e8bfbe6c19a69f",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "11"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26d7f-3dca-7668-810f-5265be403960"
+    }
+  ],
+  "id": "01a27b04-5591-72fd-8e7c-1ccf1c6dbb1e",
+  "kind": "decision",
+  "reason": "The files of the order of a breakdown changed for fix/period-rows-order (`period.rs`, `group.rs`, the docs of `breakdown.rs`, `report.rs` and `lib.rs`, one more test in `tests/cli.rs`), and DEC-12, DEC-28, REQ-26 and V-26 gained pointers to the new documents (V-26 also the new name of one test); the tests the verifications describe pass on that tree.",
+  "revision": "e825fc1a1c058e214301450cc06b067bc5331361",
+  "seen": "sha256:f3b6b58e97cd52c8ec71aa4652f706833ce59dabb18dd84d7b54f9178cb1e3f8",
+  "seen_address": "5fafd780d2e6f572353ea228ee07e19c5cdd76a4",
+  "subject": "01a26d7f-3dca-7668-810f-5266581fedf9",
+  "v": 1,
+  "verb": "approve"
+}

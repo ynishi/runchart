@@ -1,0 +1,59 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "083c33d186aa8e07499037a61da1ce2aeccd5cd0",
+      "hash": "sha256:f92f4b2cfab4733d84fe4a1904b4fc08cbc10b13bc37e1360ba6bbdada37bb44",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/group.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "a25379397198dc72088cf879cb51ec09d906a70c",
+      "hash": "sha256:8613b19d9767101fe5f559318714cb3fb6f2779914dc8176e933c8a812f079a1",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/period.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "264d547923961737a274fffb925fe110adb6999f",
+      "hash": "sha256:ad68ce9ec4d1650df5ead08402c1bb68ad313ddb480105bf62eb09529d072a35",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797360207938,
+  "expires": null,
+  "frame": [
+    {
+      "address": "2c4949b930e69db401a1afa2d91a91659853e928",
+      "hash": "sha256:ec27db686644c699a732e491f1314afbd1a4ba1a8204e3446569aba9a35f7856",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "37"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27b00-b1ba-7484-8ff0-c2659775f787"
+    }
+  ],
+  "id": "01a27b04-4914-724e-86db-8f9a19c24ad3",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/period-rows-order: the documents state the place in time `DerivedKey::turn` gives a period and the order of the rows of a breakdown by a derived key as they are implemented, and `just check` passes on that tree.",
+  "revision": "e825fc1a1c058e214301450cc06b067bc5331361",
+  "seen": "sha256:5626b74776d5cef941267d5b56e271ebde86965dd2e997fd9a223ab97788abc1",
+  "seen_address": "0a66b04601d09c76fa9b5e912cb5220904bf30a8",
+  "subject": "01a27b00-b1ba-7484-8ff0-c266d50fdb65",
+  "v": 1,
+  "verb": "approve"
+}

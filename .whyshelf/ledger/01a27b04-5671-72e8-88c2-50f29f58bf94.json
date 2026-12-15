@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797360211041,
+  "expires": null,
+  "frame": [],
+  "id": "01a27b04-5671-72e8-88c2-50f29f58bf94",
+  "kind": "decision",
+  "reason": "The files of the order of a breakdown changed for fix/period-rows-order (`period.rs`, `group.rs`, the docs of `breakdown.rs`, `report.rs` and `lib.rs`, one more test in `tests/cli.rs`), and DEC-12, DEC-28, REQ-26 and V-26 gained pointers to the new documents (V-26 also the new name of one test); the tests the verifications describe pass on that tree.",
+  "revision": "e825fc1a1c058e214301450cc06b067bc5331361",
+  "seen": "sha256:c3cbb4285c996bd02c44b4d47337d525f750a2474ce58a8e14828351d2cc345e",
+  "seen_address": "64677c331e96b7209ac4cbc7bf2ed83cc61e248e",
+  "subject": "01a274e7-b275-7147-8eee-3083aabb8bad",
+  "v": 1,
+  "verb": "approve"
+}
