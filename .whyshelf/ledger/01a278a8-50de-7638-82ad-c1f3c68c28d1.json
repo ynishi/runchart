@@ -1,0 +1,59 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "2710680d8d816ed51c128e863ecd20787127a31e",
+      "hash": "sha256:55dd67b7997167fb49099cd9a1bab8c9cbc0a3aeb9897918dbd5feb91449ecc2",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/cusum.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "421fd75616b6fca5bc6bb7f4ad969527536c9a9c",
+      "hash": "sha256:bf3e17d27fb47e5a5965e2bb546fa071e81c0f336d5d651331c49865d6f731d5",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/xmr.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "657ace1223d81d41bef020c7ef103ec8eff4328c",
+      "hash": "sha256:8d752eb6864c7a2d5ad581ba3612f65296e73dcf4021be7cc7264b891643115c",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797320626184,
+  "expires": null,
+  "frame": [
+    {
+      "address": "167d3febbdf79942ca308cca3d9617ba2f485e7d",
+      "hash": "sha256:3d525ae11db4b8dd0c6422ae52df683a255d3c1e33e7fde0066bc531460e4673",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "4"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26c13-bb29-75c0-85fe-05b987e22838"
+    }
+  ],
+  "id": "01a278a8-50de-7638-82ad-c1f3c68c28d1",
+  "kind": "decision",
+  "reason": "The files these documents name changed for fix/logit-separation, and DEC-9 gained one sentence that points to DEC-33; the tests they describe pass on that tree (the separated set of V-9 is now reported as a separation by its variable).",
+  "revision": "3b1a9af8759e1442481db455590d4148ae4dbb5c",
+  "seen": "sha256:0a7546d445ed39ba6166654afc995169126db8af6b12d4f0c6038be157aaaf6b",
+  "seen_address": "d89aa0327f5eb87efe20e029f38865ea17a4eaf9",
+  "subject": "01a26c13-bb29-75c0-85fe-05baa07db621",
+  "v": 1,
+  "verb": "approve"
+}

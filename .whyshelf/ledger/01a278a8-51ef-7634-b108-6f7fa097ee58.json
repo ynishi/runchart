@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "2b062b5346e2ead6ecd6b322338754444fc8b9db",
+      "hash": "sha256:b2d2c9174730cab948b50a8b342c01e9a33453318413ddf3f4b5e6aa4c91551a",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/usage_prices.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "15f03592c48529906228862d927b5368e71b9a70",
+      "hash": "sha256:031a8e56c0764322960abc4513bfb220f3e54625c287254a22b3386e40ede81a",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "c08b60e164a078ff6800e31f0fe8074a232f8858",
+      "hash": "sha256:ca2e73bc875e466303c404f945b22f7a8698cc71b72ac38bd74d3509e7a953cf",
+      "link": "tests",
+      "name": "crates/runchart/src/lib.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "657ace1223d81d41bef020c7ef103ec8eff4328c",
+      "hash": "sha256:8d752eb6864c7a2d5ad581ba3612f65296e73dcf4021be7cc7264b891643115c",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797320626184,
+  "expires": null,
+  "frame": [
+    {
+      "address": "77fc0c20a814c2518456ceb5bf0f141ad2fe3af8",
+      "hash": "sha256:62129f688ac305de49086df3559f285b21b6e7c111fb417dea186d8686ce6c8d",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "26"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a273e9-9fa5-7549-8da1-4b813a28ecd7"
+    }
+  ],
+  "id": "01a278a8-51ef-7634-b108-6f7fa097ee58",
+  "kind": "decision",
+  "reason": "The files these documents name changed for fix/logit-separation, and DEC-9 gained one sentence that points to DEC-33; the tests they describe pass on that tree (the separated set of V-9 is now reported as a separation by its variable).",
+  "revision": "3b1a9af8759e1442481db455590d4148ae4dbb5c",
+  "seen": "sha256:a51b1f92b5fbc12ed1a0f31fd3aa5cfe3865312e3e2d5c66b26587497904202a",
+  "seen_address": "3b58980a7155e2f51b8d4531e37603b27b39b89f",
+  "subject": "01a273e9-9fa5-7549-8da1-4b8250d1bcfa",
+  "v": 1,
+  "verb": "approve"
+}

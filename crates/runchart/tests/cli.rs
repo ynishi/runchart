@@ -860,6 +860,54 @@ fn a_small_value_in_a_finding_is_printed_as_report_prints_it() {
 }
 
 #[test]
+fn logit_names_the_level_that_separates_the_units_and_fits_when_none_does() {
+    let dir = workdir("logit-separation");
+    let logit = |file: &Path| {
+        stdout(&runchart(
+            &[
+                "analyse",
+                "--method",
+                "logit",
+                "--metric",
+                "review",
+                "--param",
+                r#"variables=[{name="treatment",condition="group",equals="treatment"}]"#,
+            ],
+            &[file],
+        ))
+    };
+    // Every unit of the treatment group (the odd ones) is good; half of the
+    // control group is.
+    let separated = write(
+        &dir,
+        "separated.jsonl",
+        &records(40, two_groups, |unit| unit % 2 == 1 || unit % 4 == 0),
+    );
+    let text = logit(&separated);
+    assert!(
+        text.contains(
+            "separation by treatment: all 20 units with group = treatment are good (30 good and 10 bad units fitted)"
+        ),
+        "{text}"
+    );
+    assert!(!text.contains("odds ratio"), "{text}");
+    // One bad unit in the treatment group: a fit, with its odds ratio.
+    let fitted = write(
+        &dir,
+        "fitted.jsonl",
+        &records(40, two_groups, |unit| {
+            unit != 1 && (unit % 2 == 1 || unit % 4 == 0)
+        }),
+    );
+    let text = logit(&fitted);
+    assert!(
+        text.contains("    treatment:\n        odds ratio: "),
+        "{text}"
+    );
+    assert!(!text.contains("separation"), "{text}");
+}
+
+#[test]
 fn a_named_value_is_a_value_metric_and_its_absence_is_counted() {
     let dir = workdir("named-values");
     let text = [
