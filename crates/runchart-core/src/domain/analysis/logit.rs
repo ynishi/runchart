@@ -3,7 +3,8 @@
 //!
 //! ```text
 //! units ──► a row of each variable (a value as it is, or its logarithm);
-//!             │  a unit missing one is left out, counted
+//!             │  a unit missing one is left out, counted (an indicator of a
+//!             │  condition is by default 0 for a unit that does not record it)
 //!             ▼  a variable with one value over the rows is left out, named
 //!   does one variable separate the good units from the bad?
 //!       yes ──► no fit: the variable, the side and the counts
@@ -109,7 +110,13 @@
 //!   condition turned into a number; a text not in the map leaves the unit
 //!   out;
 //! - `condition = "<key>"` with `equals = "<text>"`: 1 when the condition
-//!   has this text, 0 otherwise.
+//!   has this text, 0 otherwise. A unit that does not record the condition
+//!   is not of this text and counts as 0 too, and a note says how many such
+//!   units there are; with `absent = "left out"` such a unit is left out
+//!   instead and counted with the units missing a variable (`absent =
+//!   "other"` is the default written out). Leave them out when a unit
+//!   without the condition is one whose kind is not known, not one of
+//!   another kind.
 //!
 //! The key of a condition may be one derived from the time (`@day`, `@week`,
 //! `@month`, `@hour`, `@weekday`); any other key starting with `@` is
@@ -243,7 +250,31 @@ enum Source {
     Equals {
         condition: ConditionKey,
         equals: String,
+        absent: Absent,
     },
+}
+
+/// What an indicator is for a unit that does not record its condition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Absent {
+    /// 0: the unit is not of the text, as a unit of another text is not.
+    Other,
+    /// Nothing: the unit is left out as one missing the variable.
+    LeftOut,
+}
+
+impl Absent {
+    /// The texts the parameters take, as an error names them.
+    const EXPECTED: &'static str = "\"other\" or \"left out\"";
+
+    /// The choice of the text the parameters give it.
+    fn named(name: &str) -> Option<Self> {
+        match name {
+            "other" => Some(Self::Other),
+            "left out" => Some(Self::LeftOut),
+            _ => None,
+        }
+    }
 }
 
 /// A declared variable.
@@ -265,12 +296,40 @@ impl Variable {
                 .get(condition)
                 .and_then(|text| map.get(text))
                 .copied(),
-            Source::Equals { condition, equals } => unit
-                .conditions
-                .get(condition)
-                .map(|text| if text == equals { 1.0 } else { 0.0 }),
+            Source::Equals {
+                condition,
+                equals,
+                absent,
+            } => match (unit.conditions.get(condition), absent) {
+                (Some(text), _) => Some(if text == equals { 1.0 } else { 0.0 }),
+                (None, Absent::Other) => Some(0.0),
+                (None, Absent::LeftOut) => None,
+            },
         };
         number.filter(|number| number.is_finite())
+    }
+
+    /// The note on the units that count as 0 for this indicator because they
+    /// do not record its condition; `None` when the variable is no such
+    /// indicator or every unit of `units` records the condition.
+    fn absent_note<'a>(&self, units: impl Iterator<Item = &'a FactorUnit>) -> Option<String> {
+        let Source::Equals {
+            condition,
+            equals,
+            absent: Absent::Other,
+        } = &self.source
+        else {
+            return None;
+        };
+        let count = units
+            .filter(|unit| !unit.conditions.contains_key(condition))
+            .count();
+        (count > 0).then(|| {
+            format!(
+                "{}: {count} of the units fitted do not record {condition} and count as other than {equals}; absent = \"left out\" in the variable leaves them out",
+                self.name
+            )
+        })
     }
 
     /// The name the output gives the variable: its name, and for a
@@ -296,10 +355,14 @@ impl Variable {
     /// condition it gives this number, for a value the name and the value.
     fn level(&self, number: f64) -> String {
         match &self.source {
-            Source::Equals { condition, equals } if number == 1.0 => {
+            Source::Equals {
+                condition, equals, ..
+            } if number == 1.0 => {
                 format!("{condition} = {equals}")
             }
-            Source::Equals { condition, equals } => format!("{condition} other than {equals}"),
+            Source::Equals {
+                condition, equals, ..
+            } => format!("{condition} other than {equals}"),
             Source::Map { condition, map } => {
                 let texts: Vec<&str> = map
                     .iter()
@@ -414,6 +477,14 @@ fn variable(mut table: Params) -> Result<Variable, ParamError> {
                 .ok_or(refused)?;
             let map = table.take("map");
             let equals = table.text("equals")?;
+            let absent = match table.text("absent")? {
+                None => Absent::Other,
+                Some(_) if equals.is_none() => {
+                    return Err(table.invalid("absent", "absent only with equals"));
+                }
+                Some(named) => Absent::named(&named)
+                    .ok_or_else(|| table.invalid("absent", Absent::EXPECTED))?,
+            };
             match (map, equals) {
                 (Some(Param::Table(entries)), None) => {
                     let mut map = BTreeMap::new();
@@ -430,7 +501,11 @@ fn variable(mut table: Params) -> Result<Variable, ParamError> {
                     }
                     Source::Map { condition, map }
                 }
-                (None, Some(equals)) => Source::Equals { condition, equals },
+                (None, Some(equals)) => Source::Equals {
+                    condition,
+                    equals,
+                    absent,
+                },
                 _ => {
                     let expected = "with it either map (a table of numbers) or equals (text)";
                     return Err(table.invalid("condition", expected));
@@ -894,6 +969,28 @@ fn variable_part(name: &str, slope: Slope, z: f64) -> (Part, bool) {
 
 impl FactorAnalysis for Logit {
     fn analyse(&self, input: &FactorInput<'_>) -> Finding {
+        // The note on the units an indicator counts as 0 goes with every
+        // finding, also one with a reason and no figures: the reason of a
+        // separation counts those units among `other than`, and a condition
+        // no unit records leaves a variable of one value.
+        let mut finding = self.finding(input);
+        let fitted = || {
+            let has_all = |unit: &&FactorUnit| self.variables.iter().all(|v| v.of(unit).is_some());
+            input.units.iter().filter(has_all)
+        };
+        for variable in &self.variables {
+            if let Some(note) = variable.absent_note(fitted()) {
+                finding = finding.note(note);
+            }
+        }
+        finding
+    }
+}
+
+impl Logit {
+    /// The finding without the notes on the units that do not record the
+    /// condition of an indicator.
+    fn finding(&self, input: &FactorInput<'_>) -> Finding {
         let mut rows = Vec::new();
         let mut outcomes = Vec::new();
         let mut left_out = 0_u64;
@@ -1119,6 +1216,15 @@ mod tests {
             ("name", text("integration")),
             ("condition", text("workflow")),
             ("equals", text("integration")),
+        ])
+    }
+
+    fn indicator_leaving_out() -> Param {
+        table(&[
+            ("name", text("integration")),
+            ("condition", text("workflow")),
+            ("equals", text("integration")),
+            ("absent", text("left out")),
         ])
     }
 
@@ -1748,7 +1854,7 @@ mod tests {
             units.push(unit(100 + index, index < 3, None, &[("cost", 1.0)]));
         }
         let cost = table(&[("name", text("cost")), ("value", text("cost"))]);
-        let finding = run(&analysis(vec![indicator(), cost], &[]), &units);
+        let finding = run(&analysis(vec![indicator_leaving_out(), cost], &[]), &units);
         assert_eq!(top(&finding, "units"), Quantity::Count(90));
         assert_eq!(top(&finding, "units fitted"), Quantity::Count(85));
         let missing = top(&finding, "units left out missing a variable");
@@ -1757,6 +1863,78 @@ mod tests {
         assert_eq!(constant, Quantity::Text("cost".to_owned()));
         let headings: Vec<&str> = finding.parts().iter().map(|p| p.heading.as_str()).collect();
         assert_eq!(headings, ["integration"]);
+    }
+
+    #[test]
+    fn an_indicator_is_0_for_a_unit_that_does_not_record_its_condition() {
+        // 30 good and 10 bad with the text, 12 good and 15 bad with another
+        // text, 4 good and 14 bad that record no workflow.
+        let mut units = table_units(30, 10, 12, 15);
+        for index in 0..18 {
+            units.push(unit(100 + index, index < 4, None, &[]));
+        }
+        // By default the units without the condition are with those of
+        // another text: the table is 30, 10 against 16, 29.
+        let finding = run(&analysis(vec![indicator()], &[]), &units);
+        assert_eq!(top(&finding, "units fitted"), Quantity::Count(85));
+        let missing = top(&finding, "units left out missing a variable");
+        assert_eq!(missing, Quantity::Count(0));
+        let odds = scalar_of(figure(&finding, "integration", "odds ratio"));
+        assert!(close(odds, 30.0 * 29.0 / (10.0 * 16.0)), "{odds}");
+        let note = "integration: 18 of the units fitted do not record workflow and count as other than integration; absent = \"left out\" in the variable leaves them out";
+        assert!(finding.notes().iter().any(|n| n == note), "{finding:?}");
+        // `absent = "other"` is the default written out.
+        let other = table(&[
+            ("name", text("integration")),
+            ("condition", text("workflow")),
+            ("equals", text("integration")),
+            ("absent", text("other")),
+        ]);
+        assert_eq!(run(&analysis(vec![other], &[]), &units), finding);
+        // Left out, they are counted as missing the variable and the table
+        // is 30, 10 against 12, 15, with no note on them.
+        let finding = run(&analysis(vec![indicator_leaving_out()], &[]), &units);
+        assert_eq!(top(&finding, "units fitted"), Quantity::Count(67));
+        let missing = top(&finding, "units left out missing a variable");
+        assert_eq!(missing, Quantity::Count(18));
+        let odds = scalar_of(figure(&finding, "integration", "odds ratio"));
+        assert!(close(odds, 30.0 * 15.0 / (10.0 * 12.0)), "{odds}");
+        assert_eq!(finding.notes().len(), 1, "{finding:?}");
+        // Every unit records the condition: no note on it.
+        let finding = run(
+            &analysis(vec![indicator()], &[]),
+            &table_units(30, 10, 20, 25),
+        );
+        assert_eq!(finding.notes().len(), 1, "{finding:?}");
+        // A finding with a reason and no figures carries the note too: here
+        // the units without the condition are all the units that are not of
+        // the text, and all of them are bad.
+        let mut separated = table_units(30, 10, 0, 0);
+        for index in 0..18 {
+            separated.push(unit(100 + index, false, None, &[]));
+        }
+        let finding = run(&analysis(vec![indicator()], &[]), &separated);
+        let reason =
+            "separation by integration: all 18 units with workflow other than integration are bad";
+        assert!(
+            matches!(finding.evidence(), Evidence::Unavailable(why) if why.starts_with(reason)),
+            "{finding:?}"
+        );
+        assert_eq!(finding.notes(), [note.to_owned()], "{finding:?}");
+        // A condition no unit records: the variable has one value, and the
+        // note says why.
+        let misspelt = table(&[
+            ("name", text("integration")),
+            ("condition", text("workflw")),
+            ("equals", text("integration")),
+        ]);
+        let finding = run(&analysis(vec![misspelt], &[]), &table_units(30, 10, 20, 25));
+        assert!(
+            matches!(finding.evidence(), Evidence::Unavailable(why) if why.starts_with("no usable variable")),
+            "{finding:?}"
+        );
+        let all = "integration: 85 of the units fitted do not record workflw and count as other than integration; absent = \"left out\" in the variable leaves them out";
+        assert_eq!(finding.notes(), [all.to_owned()], "{finding:?}");
     }
 
     #[test]
@@ -1807,6 +1985,33 @@ mod tests {
         };
         assert!(build_method(NAME, given(vec![week("@week")])).is_ok());
         assert!(build_method(NAME, given(vec![week("@weeek")])).is_err());
+        // `absent` is one of its two texts, and only of an indicator.
+        let absent = |with: &[(&str, Param)], absent: &str| {
+            let mut entries = vec![("name", text("x")), ("condition", text("workflow"))];
+            entries.extend(with.iter().cloned());
+            entries.push(("absent", text(absent)));
+            build_method(NAME, given(vec![table(&entries)]))
+        };
+        let equals = [("equals", text("unit"))];
+        assert!(absent(&equals, "left out").is_ok());
+        assert!(matches!(
+            absent(&equals, "zero"),
+            Err(ParamError::Invalid { ref key, .. }) if key == "absent"
+        ));
+        let map = [("map", table(&[("unit", Param::Number(1.0))]))];
+        assert!(matches!(
+            absent(&map, "left out"),
+            Err(ParamError::Invalid { ref key, .. }) if key == "absent"
+        ));
+        let of_a_value = table(&[
+            ("name", text("x")),
+            ("value", text("cost")),
+            ("absent", text("left out")),
+        ]);
+        assert!(matches!(
+            build_method(NAME, given(vec![of_a_value])),
+            Err(ParamError::UnknownKey { ref key, .. }) if key == "absent"
+        ));
         let typo = table(&[
             ("name", text("x")),
             ("value", text("cost")),
