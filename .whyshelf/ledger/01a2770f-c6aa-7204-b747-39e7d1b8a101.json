@@ -1,0 +1,91 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "8c31836b894ff4294e4947c4d08bc8ba8d2942a9",
+      "hash": "sha256:acc588079661757e4694669f97d08bacaa75a917c6f41a21c838d3734035ab90",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/bayes.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "e39df8cc98a317bf4fca5e4ab9bcc7b66724e633",
+      "hash": "sha256:d8bb2d3a51612fc36013396cb3d02270b18df1aebbb3401750f2f446338d3a0d",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/decision.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "108899a236409571a597079aafbd36e3508ad95d",
+      "hash": "sha256:036b1d8dc6da002d37f2f58401ce139fb41d8f876c3fdd70e9b83aaced9f4e4d",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/logit.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "536f80bb504e55642be98930c1443385ef867f69",
+      "hash": "sha256:a58be980bb5e5370be42a5d0bd4269fa29eef6d8c0aa8c5ac0c3b297c048514b",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/random.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "b6fcb14b6deacac74d0970cee50efc90ffce34bd",
+      "hash": "sha256:bced3cdad11d68236f45e48a4826e931cddecea39c48b5757b5e36dda35e1148",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/resample.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "130f997f5f0952a84cdbee0b2773631a76fe86c4",
+      "hash": "sha256:ad7d6de181feca612561a4edd071d8eff82963589d6a5fd60edfc9f96a29f2bc",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/special.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "a0f392e65fa50783041d68233b9c7184f332c276",
+      "hash": "sha256:0d5506566e5d34f2b2bca8ae3db5453feb4b57876b584e816ad035644a046de6",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797293852094,
+  "expires": null,
+  "frame": [
+    {
+      "address": "4e48fc5b317ce94448fdbf670b8e352351e22098",
+      "hash": "sha256:7925929de5f4f1db6fa7f53e8f910071945f99e8f1f37eada040fec1c999a095",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "9"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26cfe-7c80-73ff-9d32-6579bc507727"
+    }
+  ],
+  "id": "01a2770f-c6aa-7204-b747-39e7d1b8a101",
+  "kind": "decision",
+  "reason": "The files these documents name changed for feat/date-split, and DEC-8 and DEC-12 each gained one sentence that points to DEC-30; the tests they describe pass on that tree.",
+  "revision": "f3d89709c2044c3b7786d7b1e7e451e91b304f28",
+  "seen": "sha256:e5df3cdbdb193343a6676bd147e8dd7c2c86f57887422440e9d2a369ae41e831",
+  "seen_address": "fbdcfd2093e3923a111f8d445819dffb7d68cb79",
+  "subject": "01a26cfe-7c80-73ff-9d32-657a6fcf1907",
+  "v": 1,
+  "verb": "approve"
+}

@@ -1,0 +1,195 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "b8b6cb4ec3c8ee56fbdaa204ff8c19d27a6f7a55",
+      "hash": "sha256:833da0bab8a3fc6b0feac850d7048de200d3a5696e112491c754f2b5052e9ea3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "f17c5a964e870f08cd41eed44a8953caa8cf6120",
+      "hash": "sha256:5b78b364aabda5d8075719dddb885034202131ccc7b9196f140f93b48728ad3d",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/breakdown.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "9866832e4374de89494c8dde80540ead7557121c",
+      "hash": "sha256:9dc0075a52f00c9b1146934e89c76598cc1e7072fb1e3235e7f2c55445bc4e4f",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/classic.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "108899a236409571a597079aafbd36e3508ad95d",
+      "hash": "sha256:036b1d8dc6da002d37f2f58401ce139fb41d8f876c3fdd70e9b83aaced9f4e4d",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/logit.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2710680d8d816ed51c128e863ecd20787127a31e",
+      "hash": "sha256:55dd67b7997167fb49099cd9a1bab8c9cbc0a3aeb9897918dbd5feb91449ecc2",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/cusum.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "cfabe680228f94ad9c9e90a91bd248d887f0c184",
+      "hash": "sha256:035f42c639be51699703ab69f651fa57e7e7cdd0f84a56df252e9278823688ac",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/signals.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "421fd75616b6fca5bc6bb7f4ad969527536c9a9c",
+      "hash": "sha256:bf3e17d27fb47e5a5965e2bb546fa071e81c0f336d5d651331c49865d6f731d5",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/xmr.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "46a47d5e4b999f9eee41cff673de3c70ab8f7d43",
+      "hash": "sha256:c7cde5523b22d13431bcefdcf5c1324b053d96393b1fbcfc263758a0d5052386",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/compare.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "4eb0d350cafdca33b60ea972dee133ac8acd34de",
+      "hash": "sha256:bdc7e8bb0953d0709d43d15bdad26b086f5158caca4ac283f8e6e0b19a8c6dd7",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/estimate.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "3f4052863eb04ce975ffaa319fa408728a761397",
+      "hash": "sha256:114ad9384a005421c1167c4c432419f7b252bb5a9bf22e7b540d93b61eaad1af",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/fact.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "0863ab103798460db170eacb60d7778a65c53565",
+      "hash": "sha256:cca4af5bd2228b8a4d17a9dc6e21103e09b0c29455bbbbc9cc0cde5dfc83bd5f",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/group.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "8f3b9ad9c0c990bcbdc873a76f46d673f1b3ce49",
+      "hash": "sha256:c01e6a3f157afbb3a01c5bb38479961e378defcd5d081e552f341e508e0dc988",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/metric.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "8aa7fbf5d0129083e5ea3724b8b13fde663902f3",
+      "hash": "sha256:43ed550e282b7753909703955106efdbb0d9ef95ef0200432838a941f8d489d6",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/period.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "02e2b2930025c2c3c88fddfd899f23e4c0563688",
+      "hash": "sha256:cedbab04edc97c33be95a1b15216416db550dcc573aaf7258924141c98ecaac4",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/slice.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2fc1e7487f70eb7823930c5669f9cdc49b7c928e",
+      "hash": "sha256:b53dc19a23e5b11906d5d9d1ef5a03ac1da219cf97fd436a95b88ccd9602dac6",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "777231641b915524ad662cc86c5f515edd48265f",
+      "hash": "sha256:14c03121917f024f2c63289fe2b56b311628fcba078f5096b9094f5dca6fd3b1",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/facts_jsonl.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "ee7a575b4a8f9c990450d0f8a0171e4c2382949d",
+      "hash": "sha256:44b07638e9d37aded285bc6555f171a56f78988ee55edcb986519a344236ec54",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/time.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "f2e29af940ed129163515c2a3691e5489aeb9385",
+      "hash": "sha256:d5d8a11a8fa17d7e1179fe419be740edaddbd76720da321c142ceeecf40f01a4",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "aab86c14cbf9ca81382be0d72bef85ad8fc91fed",
+      "hash": "sha256:7200764535c1355672274831f0fcbb951f071e4dea25af520c55d76047292a1a",
+      "link": "tests",
+      "name": "crates/runchart/src/main.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "a0f392e65fa50783041d68233b9c7184f332c276",
+      "hash": "sha256:0d5506566e5d34f2b2bca8ae3db5453feb4b57876b584e816ad035644a046de6",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797293852094,
+  "expires": null,
+  "frame": [
+    {
+      "address": "8f06b93beb5a1fe7e5ca4b25743cd0a9ff1050a2",
+      "hash": "sha256:0cc6bd8fd46e9aec485789b33d0d900a85b7bb762c29c0c49353cf8a99a39e80",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "12"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26dd1-2906-734a-bb8a-f5a404212b0c"
+    }
+  ],
+  "id": "01a2770f-c6d3-7759-ab92-f69823be83cc",
+  "kind": "decision",
+  "reason": "The files these documents name changed for feat/date-split, and DEC-8 and DEC-12 each gained one sentence that points to DEC-30; the tests they describe pass on that tree.",
+  "revision": "f3d89709c2044c3b7786d7b1e7e451e91b304f28",
+  "seen": "sha256:46506aca4528d62b0f2a26ea89c3174bd5736f99d94cdcd798cea4d6c53afa3c",
+  "seen_address": "de7d674a784031dafd163eeba0d6948f49f17712",
+  "subject": "01a26dd1-2906-734a-bb8a-f5a5c2af915e",
+  "v": 1,
+  "verb": "approve"
+}

@@ -83,8 +83,13 @@
 //! a parameter of the method: the methods and their keys are in
 //! [`analysis::METHODS`](crate::domain::analysis::METHODS) and in the doc of
 //! each method's module (`runchart methods` lists them). A number, text,
-//! `true`/`false`, a list and a table are parameters; a date or a time is
-//! refused (write a moment as text). One example of each shape:
+//! `true`/`false`, a list and a table are parameters, and so is a moment
+//! written without quotes: a date (`split = 2026-12-01`, the start of that
+//! day at the offset the records are read at) or a date and time with an
+//! offset (`split = 2026-12-01T09:00:00+09:00`). A time alone, and a date
+//! and time with no offset, are refused. (The `until` of a chart's
+//! `reference` is another form: RFC 3339 text in quotes.) One example of
+//! each shape:
 //!
 //! ```toml
 //! [[analysis]]                 # a rate: a series of verdicts
@@ -172,7 +177,7 @@ use serde::Deserialize;
 
 use super::time;
 use crate::app::ports::{DefinitionSource, SourceError};
-use crate::domain::analysis::{Param, Params};
+use crate::domain::analysis::{Moment, Param, Params};
 use crate::domain::chart::{ChartOrigin, ReferencePeriod};
 use crate::domain::compare::{Experiment, ExperimentName};
 use crate::domain::definitions::{
@@ -327,8 +332,9 @@ fn take_text(table: &mut toml::Table, key: &str) -> Result<Option<String>, Strin
 ///
 /// # Errors
 ///
-/// The value parses as TOML and is not a parameter: a date or a time, or a
-/// whole number too large to be held exactly. The error names the key.
+/// The value parses as TOML and is not a parameter: a time alone or a date
+/// and time with no offset, or a whole number too large to be held exactly.
+/// The error names the key.
 pub fn command_line_param(key: &str, text: &str) -> Result<Param, String> {
     match text.parse::<toml::Value>() {
         Ok(value) => param(key, value),
@@ -337,6 +343,19 @@ pub fn command_line_param(key: &str, text: &str) -> Result<Param, String> {
             _ => Param::Text(text.to_owned()),
         }),
     }
+}
+
+/// A TOML date or time as a moment: a date alone is the start of that day
+/// (at the offset the records are read at, which the method applies), a
+/// date and time with an offset is that instant, cut to the millisecond.
+/// A time alone, and a date and time with no offset, name no instant and
+/// are refused.
+fn moment(key: &str, datetime: &toml::value::Datetime) -> Result<Moment, String> {
+    time::from_toml(datetime).ok_or_else(|| {
+        format!(
+            "{key:?} holds {datetime}, which is not a parameter: a moment is a date (2026-12-01) or a date and time with an offset (2026-12-01T09:00:00+09:00)"
+        )
+    })
 }
 
 /// A TOML value as a parameter of a method: the one conversion, for the
@@ -357,11 +376,7 @@ fn param(key: &str, value: toml::Value) -> Result<Param, String> {
         }
         toml::Value::Float(number) => Param::Number(number),
         toml::Value::Boolean(flag) => Param::Flag(flag),
-        toml::Value::Datetime(_) => {
-            return Err(format!(
-                "{key:?} holds a date or a time, which is not a parameter; write a moment as text"
-            ));
-        }
+        toml::Value::Datetime(datetime) => Param::Moment(moment(key, &datetime)?),
         toml::Value::Array(items) => Param::List(
             items
                 .into_iter()
@@ -557,7 +572,7 @@ mod tests {
     use super::*;
     use crate::domain::chart::{LimitsChoice, Scale, Sides};
     use crate::domain::definitions::ChartMethod;
-    use crate::domain::fact::ValueName;
+    use crate::domain::fact::{Timestamp, ValueName};
 
     const FULL: &str = r#"
 v = 1
@@ -921,7 +936,23 @@ reference = { first = 20 }
             ),
             (
                 "[[analysis]]\nmetric = \"pass\"\nmethod = \"window-rule\"\nn = 1979-05-27",
-                "date or a time",
+                "the method window-rule takes a number under \"n\"",
+            ),
+            (
+                "[[analysis]]\nmetric = \"pass\"\nmethod = \"window-compare\"\nsplit = 07:32:00",
+                "\"split\" holds 07:32:00, which is not a parameter",
+            ),
+            (
+                "[[analysis]]\nmetric = \"pass\"\nmethod = \"window-compare\"\nsplit = 1979-05-27T07:32:00",
+                "\"split\" holds 1979-05-27T07:32:00, which is not a parameter",
+            ),
+            (
+                "[[analysis]]\nmetric = \"pass\"\nmethod = \"window-compare\"\nsplit = \"1979-05-27\"",
+                "the method window-compare takes a date (2026-12-01) or a moment with an offset",
+            ),
+            (
+                "[[analysis]]\nmetric = \"pass\"\nmethod = \"window-compare\"\nsplit = 1979-05-27\nn = 5",
+                "a moment with no \"n\" beside it",
             ),
             (
                 "[[analysis]]\nmetric = \"pass\"\nmethod = \"window-rule\"\nn = 9007199254740993",
@@ -965,10 +996,21 @@ reference = { first = 20 }
         );
         // Not TOML: the text it was.
         assert_eq!(read("{first="), Param::Text("{first=".to_owned()));
+        // A date is the start of its day; a moment with an offset is that
+        // instant, cut to the millisecond.
+        assert_eq!(read("1970-01-02"), Param::Moment(Moment::StartOf(1)));
+        assert_eq!(
+            read("1970-01-01T09:00:01.2345+09:00"),
+            Param::Moment(Moment::At(Timestamp::from_millis(1234)))
+        );
+        assert_eq!(
+            read("1970-01-02T00:00:00Z"),
+            Param::Moment(Moment::At(Timestamp::from_millis(86_400_000)))
+        );
         assert!(
-            command_line_param("k", "1979-05-27")
+            command_line_param("k", "07:32:00")
                 .unwrap_err()
-                .contains("date or a time")
+                .contains("\"k\" holds 07:32:00, which is not a parameter")
         );
     }
 

@@ -302,6 +302,21 @@ and this project adheres to
   `input:`, `units with no value cost to compare, left out by value
   cost>=10: 3`; the JSON gains `input.units_without_value` (`value`,
   `comparison`, `units`), left out when there is none.
+- `window-compare` and `value-window-compare` take `split` in place of `n`:
+  the units from a moment on against the units before it, for a
+  before/after question that has a date and not a count. `split` is a date
+  (`split = 2026-12-01`, the start of that day at `--utc-offset`) or a date
+  and time with an offset, written without quotes; on the command line,
+  `--param split=2026-12-01`. The parts are headed `from` and `before` with
+  the moment in UTC, the two sides need not be as large as each other, and a
+  split with no unit on one side gives no figure of the difference and says
+  which side is empty. A point at the moment is on the side from it on. A
+  unit is placed by the moment of its point, the one the windows are
+  ordered by: for a rate that is the standing judgement, not the trial
+  `--since` and `--until` select by. `n` beside `split` is refused.
+- A parameter of a method may be a moment: a TOML date, or a date and time
+  with an offset. Before, every date or time was refused as a parameter; a
+  time alone and a date and time with no offset still are.
 - `analyse` on a rate and `agree` name the units of a cell the lens never
   judges. When the units of the slice lie in several cells and the lens
   judges no unit of some of them, a line under the counts says how many of

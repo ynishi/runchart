@@ -1,0 +1,59 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "e66f3ad5dc6536b4989e6ce60f4e5bbc01d777b9",
+      "hash": "sha256:c85700c2e9d9161f4287c79e1e8813116b994b395b81ea0cc7858bff6d92c1b4",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/window.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2fc1e7487f70eb7823930c5669f9cdc49b7c928e",
+      "hash": "sha256:b53dc19a23e5b11906d5d9d1ef5a03ac1da219cf97fd436a95b88ccd9602dac6",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "a0f392e65fa50783041d68233b9c7184f332c276",
+      "hash": "sha256:0d5506566e5d34f2b2bca8ae3db5453feb4b57876b584e816ad035644a046de6",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797293851889,
+  "expires": null,
+  "frame": [
+    {
+      "address": "d3269335a860423171a2848698ae182ffb8666c6",
+      "hash": "sha256:af7709b31b2e58bdbc639bda7be2cb98857f3dd10d4b93d459d041a674712085",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "30"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a276fa-1473-75de-8fdf-7cb3026705c2"
+    }
+  ],
+  "id": "01a2770f-c59d-7377-a97c-5ec784723161",
+  "kind": "decision",
+  "reason": "Read against the code of feat/date-split: the documents state the split of a window comparison at a moment, the moment as a typed parameter and its reading from a TOML date as they are implemented, and `just check` passes on that tree.",
+  "revision": "f3d89709c2044c3b7786d7b1e7e451e91b304f28",
+  "seen": "sha256:d5844e390bfbe69eed1ae7cb44511e1a67f69c5fc910bf2459a570ea01fb629f",
+  "seen_address": "ece330c37845084aaf185fced426d865493e0bc1",
+  "subject": "01a276fa-1473-75de-8fdf-7cb4ddbb4652",
+  "v": 1,
+  "verb": "approve"
+}

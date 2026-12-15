@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797293851889,
+  "expires": null,
+  "frame": [],
+  "id": "01a2770f-c588-74a0-af62-c43d1d20656b",
+  "kind": "decision",
+  "reason": "Read against the code of feat/date-split: the documents state the split of a window comparison at a moment, the moment as a typed parameter and its reading from a TOML date as they are implemented, and `just check` passes on that tree.",
+  "revision": "f3d89709c2044c3b7786d7b1e7e451e91b304f28",
+  "seen": "sha256:395ce573d5397ecb3f1d44ed2f560bd3d12ef87482f81623ba1a38d92699b8e0",
+  "seen_address": "b4a4d28d8fef60b9682f6072c7e5814ac59552fd",
+  "subject": "01a276fa-1473-75de-8fdf-7cb2a148e2ca",
+  "v": 1,
+  "verb": "approve"
+}

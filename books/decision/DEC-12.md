@@ -15,6 +15,6 @@ title: "The slice selects units once at their latest trial; one grouping, one pe
 
 A chart keeps the list of its signals; `episodes` gathers signals with fewer than a gap of points between them (20 unless given). `chart --signals` and the parameter `list` of `cusum` and `xmr` print them; a value chart lists points to look at, never signals.
 
-`infra::view` has a compact text of a finding, one line a part. `--param` reads its value as a TOML value, then as a number, then as text, through the conversion the definitions file uses; a date is refused.
+`infra::view` has a compact text of a finding, one line a part. `--param` reads its value as a TOML value, then as a number, then as text, through the conversion the definitions file uses; a date, or a date and time with an offset, is a moment (DEC-30), and a time alone or a date and time with no offset is refused.
 
 `Comparison::with_costs` takes the rate series and the cost series of both groups and reads the cost over the units with both, by the matching `utility` uses, and reports the counts.

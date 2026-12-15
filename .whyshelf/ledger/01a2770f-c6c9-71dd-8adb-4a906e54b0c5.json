@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797293852094,
+  "expires": null,
+  "frame": [
+    {
+      "address": "098694533685efb1b7bda06be6213ec708d24894",
+      "hash": "sha256:6c245684f17fd5cd97135147bebb87f94b6a80835521f11a125e01391e93cc80",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "12"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a26dd1-2906-734a-bb8a-f5a3174f9dec"
+    }
+  ],
+  "id": "01a2770f-c6c9-71dd-8adb-4a906e54b0c5",
+  "kind": "decision",
+  "reason": "The files these documents name changed for feat/date-split, and DEC-8 and DEC-12 each gained one sentence that points to DEC-30; the tests they describe pass on that tree.",
+  "revision": "f3d89709c2044c3b7786d7b1e7e451e91b304f28",
+  "seen": "sha256:0cc6bd8fd46e9aec485789b33d0d900a85b7bb762c29c0c49353cf8a99a39e80",
+  "seen_address": "8f06b93beb5a1fe7e5ca4b25743cd0a9ff1050a2",
+  "subject": "01a26dd1-2906-734a-bb8a-f5a404212b0c",
+  "v": 1,
+  "verb": "approve"
+}

@@ -310,8 +310,10 @@ struct AnalyseArgs {
     /// read as a TOML value when it parses as one (a number, true or false,
     /// "text", a list `["a","b"]`, a table `{first=100}`), and as text
     /// otherwise. A quoted value loses its quotes ("x" is the text x); a
-    /// date (1979-05-27) is refused, and nan or inf read as numbers that
-    /// are not finite, which a method refuses as a number.
+    /// date (2026-12-01) or a date and time with an offset
+    /// (2026-12-01T09:00:00+09:00) is a moment, as `split` of the window
+    /// methods takes; nan or inf read as numbers that are not finite, which
+    /// a method refuses as a number.
     #[arg(long = "param", value_name = "KEY=VALUE", requires = "method")]
     params: Vec<String>,
     /// Print each finding and each of its parts on one line.

@@ -355,8 +355,14 @@
 //!   shape). With `--method` and `--metric` it runs one method ad hoc instead;
 //!   `--param` gives its parameters, each value read as a TOML value when it
 //!   parses as one (`n=10`, `rule=none-bad`, `'keys=["model","@week"]'`,
-//!   `'reference={first=100}'`) and as text otherwise, by the same
-//!   conversion as the definitions file; a method that compares two groups
+//!   `'reference={first=100}'`, the date `split=2026-12-01`) and as text
+//!   otherwise, by the same conversion as the definitions file. The window
+//!   methods that compare (`window-compare`, `value-window-compare`) take
+//!   `split` in place of `n`: the units from that moment on against the
+//!   units before it, the date read at `--utc-offset`. A unit is placed by
+//!   the moment of its point, which for a rate is the standing judgement
+//!   and not the trial `--since` and `--until` select by
+//!   ([`domain::analysis::window`]). A method that compares two groups
 //!   takes them with `--by`, `--reference` and `--other`: such groups are
 //!   split after the fact, and the finding says that they say nothing about
 //!   cause. Each analysis prints its method, its figures, and a conclusion

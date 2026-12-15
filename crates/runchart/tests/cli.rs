@@ -1365,6 +1365,104 @@ fn compare_by_month_compares_two_periods_as_two_groups() {
 }
 
 #[test]
+fn a_window_split_at_a_date_compares_the_units_before_with_those_from_it_on() {
+    let dir = workdir("window-split");
+    let file = write(&dir, "records.jsonl", &two_months());
+    let split = |extra: &[&str]| {
+        let mut args = vec![
+            "analyse",
+            "--method",
+            "window-compare",
+            "--metric",
+            "review",
+        ];
+        args.extend(extra);
+        runchart(&args, &[&file])
+    };
+    let output = split(&["--param", "split=2026-12-01"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(
+        text.contains("    from 2026-12-01T00:00:00Z:\n        good: 4/4\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("    before 2026-12-01T00:00:00Z:\n        good: 2/3\n"),
+        "{text}"
+    );
+    let difference = |text: &str| -> Option<String> {
+        text.lines()
+            .find(|line| line.contains("latest minus before"))
+            .map(str::to_owned)
+    };
+    assert!(difference(&text).is_some(), "{text}");
+    // At +09:00 the date starts in the afternoon of 11-30 in UTC: every
+    // unit is from it on, and nothing is compared.
+    let shifted = stdout(&split(&[
+        "--param",
+        "split=2026-12-01",
+        "--utc-offset",
+        "+09:00",
+    ]));
+    assert!(shifted.contains("too few: 0 of the 1 needed"), "{shifted}");
+    assert!(
+        shifted.contains("no unit before 2026-11-30T15:00:00Z"),
+        "{shifted}"
+    );
+    assert_eq!(difference(&shifted), None, "{shifted}");
+    // The same points in each window give the same figure, whether they are
+    // parted by a moment or by a count worked out by hand with --until: the
+    // first four units, two on each side.
+    let until = ["--until", "2026-12-02T20:00:04Z"];
+    let mut by_moment = until.to_vec();
+    by_moment.extend(["--param", "split=2026-11-30T20:00:02Z"]);
+    let mut by_count = until.to_vec();
+    by_count.extend(["--param", "n=2"]);
+    let (by_moment, by_count) = (stdout(&split(&by_moment)), stdout(&split(&by_count)));
+    assert!(by_moment.contains("good: 1/2"), "{by_moment}");
+    assert!(difference(&by_moment).is_some(), "{by_moment}");
+    assert_eq!(difference(&by_moment), difference(&by_count));
+    // A unit is placed by the moment of its point: one tried before the
+    // date and judged after it is on the side from the date on.
+    let mut late = two_months();
+    late.push_str(concat!(
+        r#"{"v":1,"kind":"trial","id":"t7","unit":"u7","cell":"implement","at":"2026-11-30T21:00:00Z"}"#,
+        "\n",
+        r#"{"v":1,"kind":"judgement","lens":"review","unit":"u7","verdict":"good","at":"2026-12-03T00:00:00Z"}"#,
+        "\n",
+    ));
+    let late_file = write(&dir, "late.jsonl", &late);
+    let judged_late = stdout(&runchart(
+        &[
+            "analyse",
+            "--method",
+            "window-compare",
+            "--metric",
+            "review",
+            "--param",
+            "split=2026-12-01",
+        ],
+        &[&late_file],
+    ));
+    assert!(
+        judged_late.contains("    from 2026-12-01T00:00:00Z:\n        good: 5/5\n"),
+        "{judged_late}"
+    );
+    assert!(
+        judged_late.contains("    before 2026-12-01T00:00:00Z:\n        good: 2/3\n"),
+        "{judged_late}"
+    );
+    // A count beside the moment is refused.
+    let both = split(&["--param", "split=2026-12-01", "--param", "n=3"]);
+    assert_eq!(both.status.code(), Some(1), "{}", stderr(&both));
+    assert!(
+        stderr(&both).contains("a moment with no \"n\" beside it"),
+        "{}",
+        stderr(&both)
+    );
+}
+
+#[test]
 fn analyse_compact_prints_a_finding_and_each_part_on_one_line() {
     let dir = workdir("analyse-compact");
     let file = write(
