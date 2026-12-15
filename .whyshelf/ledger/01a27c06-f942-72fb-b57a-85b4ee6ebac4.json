@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797377161343,
+  "expires": null,
+  "frame": [
+    {
+      "address": "ee893ae23cd28e3d83fc4f54a781af68557d1d93",
+      "hash": "sha256:edd16241a86568999c2464e6f0c9c242d645fa03d409106939b1cc7a0bd63557",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "37"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a27bfc-786c-77bb-be2d-5132182397ce"
+    }
+  ],
+  "id": "01a27c06-f942-72fb-b57a-85b4ee6ebac4",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/p-value-small: the documents state how a probability its decimals would print as 0 or 1 is printed, as it is implemented, and `just check` passes on that tree.",
+  "revision": "f961ae555cefae10a7c3e798cfc78891052e1f6a",
+  "seen": "sha256:eacdcebe705e6cc36b3c78491fa5442a4d4f85f09563a423b945f88530309cbb",
+  "seen_address": "6cb757654627feca600d3bb00ee88a147d0e6a9a",
+  "subject": "01a27bfc-786c-77bb-be2d-5133f47d0c44",
+  "v": 1,
+  "verb": "approve"
+}

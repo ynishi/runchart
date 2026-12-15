@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "8f3b9ad9c0c990bcbdc873a76f46d673f1b3ce49",
+      "hash": "sha256:c01e6a3f157afbb3a01c5bb38479961e378defcd5d081e552f341e508e0dc988",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/metric.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "cdee98f1a69fc7f16c517425200312879c36f0b6",
+      "hash": "sha256:921a567597300046d62c1374a9f6ff8b9938bd48c6cbd5f6025c168fd4468373",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "bfaae7db2423d28ee6698969cba7ca0c383201e2",
+      "hash": "sha256:cd8b323c8ac4ee88ba867479528b1cd423f8e7cf83e4cab5750f6905d6a86b04",
+      "link": "tests",
+      "name": "crates/runchart/src/main.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "9df6bda93d2f6bfd0615856cf41559753ac07ade",
+      "hash": "sha256:05bd3bbb5c5a7bcabdb734629f448fb3e4180815ffb95da5b274170b4e7b319b",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797377161578,
+  "expires": null,
+  "frame": [
+    {
+      "address": "0bd6cc5c401060d548a3da7a6186e5bd9af71b67",
+      "hash": "sha256:4fea38b48778f13af0a035b9dfea26dc49479a1fb62ba70cc1fbc6fc30e4da0f",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "24"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a2705c-37ad-79cf-a981-8e95cb6f3a23"
+    }
+  ],
+  "id": "01a27c06-fac9-756c-84cf-2359cf2857d1",
+  "kind": "decision",
+  "reason": "The files that print a probability changed for fix/p-value-small (`analysis/mod.rs` gained the rule and its test, `decision.rs` names its probability by it, the view calls it and its doc says so, `view/tests.rs` gained one test); the tests the verifications describe pass on that tree.",
+  "revision": "f961ae555cefae10a7c3e798cfc78891052e1f6a",
+  "seen": "sha256:a82bf87610bcfd8aeacf34d59e030ba122af3b8166599263592e41be84d33d3c",
+  "seen_address": "6d48c283545cff04115480ab7a82ab237f572bd7",
+  "subject": "01a2705c-37b0-739c-ade7-b236b7eb780e",
+  "v": 1,
+  "verb": "approve"
+}
