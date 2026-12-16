@@ -1,0 +1,91 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "b46c6dba6ed6be669465015d1da63b3d2e935b36",
+      "hash": "sha256:ea58ee7930a84b71bb5dc9ceda47d9c84925d8bc9c417ed7e2b759bb811839ea",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "78b80bd6f09642249bfdba025dd7a4f89cfd422d",
+      "hash": "sha256:218d87d007a13237613992022ea570a498e19594c439e1b4dba74fc49bb0c956",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/classic.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "050b1cb94122921ffcfffbccc650e3515830adc7",
+      "hash": "sha256:768d587e2850e2b081495c799bca31b9fb30eb5442445587bbe46345a2fc659a",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/mod.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "e337f52957b0e915b0a26ef9f3a409621d5825fa",
+      "hash": "sha256:3cf4dd9af4fbf9a5e659588687a5c1ce1e4fc2165bc752f11a46a55b7f1f5ae6",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "183267022f5410f5db854a3045c193b45f245f03",
+      "hash": "sha256:203c99aa43a746f357c334cde189a405cb33cde632f5d33c34a03f44ea501ac3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "40b8ecc349fbef7e513a31a220682156b69ee0a3",
+      "hash": "sha256:af1ddd384f725ee9751050da7fa5b7bb9f4700067060aa1896a189f60e645016",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2b679696def63222ceb0fbe3d9c5e31995ee5f0c",
+      "hash": "sha256:bcb0cf0a7c7a23f4d803aa3de75debc4007241398897e80babc2055436ee7569",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797379917562,
+  "expires": null,
+  "frame": [
+    {
+      "address": "050b07555749f36abea93bedac7535f616b84fdd",
+      "hash": "sha256:99f37d9d2ab2e9b5db8d6353824cb7bde81d8fd3f7560d583b031515a8f9eb3f",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "21"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a2705c-37aa-7223-8644-877f800f9751"
+    }
+  ],
+  "id": "01a27c31-0865-71d6-8b6b-1b6d68d4ef4a",
+  "kind": "decision",
+  "reason": "The files of the value chart changed for fix/value-chart-scale-note (`xmr.rs` holds the reading, `chart/mod.rs` names the setting and describes it, `classic.rs` and the views print it, the doc of `lib.rs` says so, and each gained a test); the tests the verifications describe pass on that tree.",
+  "revision": "4fb269ca6ba523c22c7e7d54ad6b847784cf4ecc",
+  "seen": "sha256:457d908e148532e9631e5d94e7bb93c7498c4cff1fa3ddb05cb663a46f576477",
+  "seen_address": "300d66e673ef8ff508ec2df7f01c8bf902b0a657",
+  "subject": "01a2705c-37ae-7f28-ad3a-d3a615f55ce4",
+  "v": 1,
+  "verb": "approve"
+}

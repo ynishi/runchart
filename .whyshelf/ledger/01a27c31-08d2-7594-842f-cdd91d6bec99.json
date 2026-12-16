@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "1a57f7e7b0756c44fea6b0883f2d9328f79ae3e1",
+      "hash": "sha256:12737e92db317bc901dcea316db877df43712c05bad28a1371682865bf40a138",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/mod.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "ae1f04279b6739c076f92fb4f3d4e93abd12fafb",
+      "hash": "sha256:3589b807370a52923527925c2fd33043636e9052401c116650689f2ffba70c75",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/window.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "40b8ecc349fbef7e513a31a220682156b69ee0a3",
+      "hash": "sha256:af1ddd384f725ee9751050da7fa5b7bb9f4700067060aa1896a189f60e645016",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2b679696def63222ceb0fbe3d9c5e31995ee5f0c",
+      "hash": "sha256:bcb0cf0a7c7a23f4d803aa3de75debc4007241398897e80babc2055436ee7569",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797379917562,
+  "expires": null,
+  "frame": [
+    {
+      "address": "65a2b079b82f2c07a36ce3d233e6bfbc4146b50f",
+      "hash": "sha256:bdd19de37d829d5ee95a9dc93437c8f15ff749dff328f016e3d5399ba9dad52d",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "32"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27831-729b-7080-b48b-05f487fd5e0d"
+    }
+  ],
+  "id": "01a27c31-08d2-7594-842f-cdd91d6bec99",
+  "kind": "decision",
+  "reason": "The files of the value chart changed for fix/value-chart-scale-note (`xmr.rs` holds the reading, `chart/mod.rs` names the setting and describes it, `classic.rs` and the views print it, the doc of `lib.rs` says so, and each gained a test); the tests the verifications describe pass on that tree.",
+  "revision": "4fb269ca6ba523c22c7e7d54ad6b847784cf4ecc",
+  "seen": "sha256:9d44b1958888de7eeb99fac4e71a605367ba8240029542c81ada2284928e8056",
+  "seen_address": "b40e1de6db336e4a1341c0de3c41dc40d3402f95",
+  "subject": "01a27831-729b-7080-b48b-05f5bddaf2be",
+  "v": 1,
+  "verb": "approve"
+}

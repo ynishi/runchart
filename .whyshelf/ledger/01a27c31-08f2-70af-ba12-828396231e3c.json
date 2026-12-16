@@ -1,0 +1,59 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "f3b7986689a54793ddb1fe06e39826d364949ba5",
+      "hash": "sha256:39dada795c9fbe92fc016b33dfac50c692babd718832c5da829baccdca20e8f6",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/decision.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "1a57f7e7b0756c44fea6b0883f2d9328f79ae3e1",
+      "hash": "sha256:12737e92db317bc901dcea316db877df43712c05bad28a1371682865bf40a138",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/mod.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "40b8ecc349fbef7e513a31a220682156b69ee0a3",
+      "hash": "sha256:af1ddd384f725ee9751050da7fa5b7bb9f4700067060aa1896a189f60e645016",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797379917562,
+  "expires": null,
+  "frame": [
+    {
+      "address": "6cb757654627feca600d3bb00ee88a147d0e6a9a",
+      "hash": "sha256:eacdcebe705e6cc36b3c78491fa5442a4d4f85f09563a423b945f88530309cbb",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "39"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27bfc-786c-77bb-be2d-5133f47d0c44"
+    }
+  ],
+  "id": "01a27c31-08f2-70af-ba12-828396231e3c",
+  "kind": "decision",
+  "reason": "The files of the value chart changed for fix/value-chart-scale-note (`xmr.rs` holds the reading, `chart/mod.rs` names the setting and describes it, `classic.rs` and the views print it, the doc of `lib.rs` says so, and each gained a test); the tests the verifications describe pass on that tree.",
+  "revision": "4fb269ca6ba523c22c7e7d54ad6b847784cf4ecc",
+  "seen": "sha256:07d592cc9fdc0cbb5ec5774cbbe845bbe5d69ea96c4dd676963900c093462f95",
+  "seen_address": "617329e37dcd4d0c275e17d2a73b63135fcbac3e",
+  "subject": "01a27bfc-786c-77bb-be2d-5134b8398d17",
+  "v": 1,
+  "verb": "approve"
+}

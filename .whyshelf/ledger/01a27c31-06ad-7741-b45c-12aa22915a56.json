@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797379917295,
+  "expires": null,
+  "frame": [],
+  "id": "01a27c31-06ad-7741-b45c-12aa22915a56",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/value-chart-scale-note: the documents state the reading of a linear XmR chart against the log scale and the note it gives as they are implemented, and `just check` passes on that tree.",
+  "revision": "4fb269ca6ba523c22c7e7d54ad6b847784cf4ecc",
+  "seen": "sha256:b39034c5e39c8477bab4c222c8f084db4654dcc23fdc8163efb9f404d26f8e27",
+  "seen_address": "0a2e3ccd0ec2ed69a7b27e5194fb354bbcc7325e",
+  "subject": "01a27c2a-5149-7715-b264-f3d05f68a9be",
+  "v": 1,
+  "verb": "approve"
+}
