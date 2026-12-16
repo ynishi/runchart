@@ -281,7 +281,11 @@
 //!   `a point to look at …`). The lower limit of
 //!   an XmR chart is never below 0 (it says when it was held there), and a
 //!   chart with `scale = "log"` is drawn on the logarithm of the values,
-//!   with the values of 0 left out and counted. With `--signals` each chart
+//!   with the values of 0 left out and counted. A chart on the linear scale
+//!   with more points to look at than chance gives, whose series has no
+//!   more than that on the log scale, says so in a note and names the log
+//!   scale (`--param scale=log`, or `scale = "log"` in the definitions
+//!   file); its limits stay as they are. With `--signals` each chart
 //!   also lists every signal with its point, unit, time and rule (a value
 //!   chart: every point to look at), and the episodes: signals with fewer
 //!   than `--episode-gap` points (20 by default) between them are one
@@ -460,7 +464,13 @@
 //! - The XmR chart of a cost or a time raises more false signals on skewed
 //!   values than its limits suggest, so its signal is a point to look at
 //!   ([`domain::chart`]). The log scale makes a skewed value fit better; it
-//!   leaves the values of 0 out.
+//!   leaves the values of 0 out. The note that names the log scale is made
+//!   only when the linear chart has more points to look at than chance
+//!   gives and the log scale has not: a long-tailed value on a short series
+//!   or a short baseline can go without it, a series whose level moved or
+//!   whose value fell to 0 has none, and now and then values that vary
+//!   evenly get it by chance. It is a pointer to the other scale, not a
+//!   finding about the value.
 //! - The limit of the Bernoulli CUSUM rarely meets its target exactly,
 //!   because the statistic is discrete; the value reached is printed.
 //! - After a signal a chart goes on with the same limits; the count of

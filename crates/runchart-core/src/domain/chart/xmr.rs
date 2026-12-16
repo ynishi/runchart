@@ -12,6 +12,7 @@ use crate::domain::fact::Amount;
 use crate::domain::metric::{Point, Series};
 use crate::domain::period::TimeRange;
 
+use super::cusum::{ChanceReading, FalseSignals};
 use super::signals::{AtEnd, Raised, SignalPoint, Signals, Tally, ValueRule};
 use super::{DefaultBaseline, MIN_REFERENCE_VALUE, RUN_LENGTH, ReferencePeriod};
 
@@ -224,6 +225,117 @@ pub struct ValueChart {
     /// How a default baseline was fitted to the series; `None` for a
     /// declared one.
     pub default_baseline: Option<DefaultBaseline>,
+    /// What the same series shows on the log scale, when this chart is on
+    /// the linear scale and has more points to look at than chance gives
+    /// while the log scale has not ([`LogScaleReading`]); `None` otherwise.
+    pub log_scale: Option<LogScaleReading>,
+}
+
+/// The points to look at that the three rules of XmR raise by chance, a
+/// point looked at, on independent values of a normal distribution with the
+/// limits known: a point beyond the limits (three standard deviations
+/// either way, 0.0027), a range above its limit (3.267 mean ranges, 0.0092)
+/// and a run that reaches [`RUN_LENGTH`] on one side (`2^-8`, 0.0039); their
+/// sum is 0.0158. Limits worked out from a short baseline raise more than
+/// this, which is why the count of a chart is never read against it alone
+/// ([`LogScaleReading`]).
+pub const XMR_CHANCE_RATE: f64 = 0.016;
+
+/// A chart on the linear scale with more points to look at than chance
+/// gives, whose series has no more than chance gives on the log scale: the
+/// mark of a value with a long tail, which the limits of the linear scale
+/// do not fit. Made only by a chart on the linear scale, so it is always
+/// that pair of readings.
+///
+/// Both counts are read as a rate chart reads its signals
+/// ([`FalseSignals`]): against the 99% quantile of the count
+/// [`XMR_CHANCE_RATE`] gives over the points looked at. The count of the
+/// linear scale above it says little on its own: a baseline of few points,
+/// or a level that moved, gives the same. Those show on the log scale too,
+/// and a long tail does not; so the reading is made only when the log
+/// scale is within what chance gives. It is a pointer to the other scale
+/// and changes no limit.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LogScaleReading {
+    /// The count of this chart, on the linear scale: above what chance
+    /// gives.
+    pub linear: FalseSignals,
+    /// The count of the same series and baseline on the log scale, over the
+    /// points looked at there: within what chance gives.
+    pub log: FalseSignals,
+    /// Values of 0 the log scale leaves out, of the reference period and
+    /// of the points looked at.
+    pub left_out_at_zero: usize,
+}
+
+impl LogScaleReading {
+    /// The reading in words: the two counts, each against what chance
+    /// gives, and what they say together. The one place they are written;
+    /// a view adds how to ask for the log scale.
+    #[must_use]
+    pub fn words(&self) -> String {
+        let zeros = if self.left_out_at_zero == 0 {
+            String::new()
+        } else {
+            format!(" ({} values of 0 left out there)", self.left_out_at_zero)
+        };
+        format!(
+            "{} of the {} points looked at are points to look at, more than chance gives on values of a normal distribution (about {:.1}, at most {} at 99%); on the log scale the same series has {} of {}, within what chance gives{zeros}: as a value with a long tail reads, which the limits of the linear scale do not fit",
+            self.linear.count(),
+            self.linear.points(),
+            self.linear.expected(),
+            self.linear.at_most(),
+            self.log.count(),
+            self.log.points(),
+        )
+    }
+
+    /// The reading of a chart on the linear scale with `count` points to
+    /// look at (`signals`) among the points `after` the reference; `None`
+    /// when the count is within what chance gives, when the series cannot
+    /// be charted on the log scale, or when the log scale has more than
+    /// chance gives as well.
+    ///
+    /// The log scale leaves the values of 0 out, so the two scales are also
+    /// compared on the points both look at: the points to look at of the
+    /// linear chart among the values above 0 have to be more than chance
+    /// gives too. Otherwise values of 0 are what the linear chart found (a
+    /// value that fell to 0), and the log scale would only hide them.
+    fn of(
+        series: &Series<Amount>,
+        reference: &ReferencePeriod,
+        after: &[Point<Amount>],
+        signals: &Signals<ValueRule>,
+    ) -> Option<Self> {
+        let arl = 1.0 / XMR_CHANCE_RATE;
+        let linear = FalseSignals::of(after.len(), arl, signals.count);
+        if linear.reading() != ChanceReading::Above {
+            return None;
+        }
+        // The points the log scale looks at: a value of 0 has no logarithm.
+        let on_both = |number: usize| {
+            number
+                .checked_sub(1)
+                .and_then(|index| after.get(index))
+                .is_some_and(|point| Scale::Log.of(point.value.get()).is_some())
+        };
+        let looked = (1..=after.len()).filter(|number| on_both(*number)).count();
+        let among_them = signals
+            .list
+            .iter()
+            .filter(|raised| on_both(raised.point.number))
+            .count();
+        if FalseSignals::of(looked, arl, among_them).reading() != ChanceReading::Above {
+            return None;
+        }
+        let on_log = ValueChart::of(series, reference, Scale::Log);
+        let log = FalseSignals::of(looked, arl, on_log.signals.as_ref()?.count);
+        (log.reading() == ChanceReading::Within).then_some(Self {
+            linear,
+            log,
+            left_out_at_zero: on_log.left_out_at_zero,
+        })
+    }
 }
 
 impl ValueChart {
@@ -242,6 +354,7 @@ impl ValueChart {
             left_out_at_zero: 0,
             signals: None,
             default_baseline: fitted,
+            log_scale: None,
         };
         let (before, after) = match parts {
             Ok(parts) => parts,
@@ -296,6 +409,9 @@ impl ValueChart {
             Some(Raised { point, rule }) => ValueState::LookAt { point, rule },
             None => ValueState::InControl,
         };
+        let log_scale = (scale == Scale::Linear)
+            .then(|| LogScaleReading::of(series, reference, after, &signals))
+            .flatten();
         Self {
             limits: Some(limits),
             reference_points: before.len(),
@@ -306,6 +422,7 @@ impl ValueChart {
             left_out_at_zero: left_out,
             signals: Some(signals),
             default_baseline: fitted,
+            log_scale,
         }
     }
 }
@@ -676,5 +793,127 @@ mod tests {
             read(square),
             Err(ParamError::Invalid { ref key, .. }) if key == "scale"
         ));
+    }
+
+    /// `count` values, each made from one standard normal draw of a seeded
+    /// generator: the same series every run.
+    fn drawn(seed: u64, count: usize, value: impl Fn(usize, f64) -> f64) -> Vec<f64> {
+        let mut generator = crate::domain::analysis::random::Generator::new(seed);
+        (0..count)
+            .map(|index| value(index, generator.normal()))
+            .collect()
+    }
+
+    fn count_of(chart: &ValueChart) -> usize {
+        chart.signals.as_ref().map_or(0, |signals| signals.count)
+    }
+
+    #[test]
+    fn a_long_tailed_value_on_the_linear_scale_is_read_against_the_log_scale() {
+        // A baseline of 100 points and 500 looked at: chance gives about
+        // 500 x 0.016 = 8 points to look at, and at most 15 at 99%.
+        let reference = ReferencePeriod::First(100);
+        let at_most = 15;
+
+        // Values of a log-normal distribution (the exponential of a
+        // standard normal draw): a long right tail.
+        let long_tailed = cost_series(&drawn(7, 600, |_, z| z.exp()));
+        let linear = ValueChart::of(&long_tailed, &reference, Scale::Linear);
+        let log = ValueChart::of(&long_tailed, &reference, Scale::Log);
+        let reading = linear.log_scale.expect("the linear chart has the reading");
+        assert_eq!(reading.linear.points(), 500);
+        assert!((reading.linear.expected() - 8.0).abs() < 1e-9);
+        assert_eq!(reading.linear.at_most(), at_most);
+        assert_eq!(reading.linear.count(), count_of(&linear));
+        assert_eq!(reading.linear.reading(), ChanceReading::Above);
+        assert!(count_of(&linear) as u64 > at_most);
+        // The count on the log scale is that of the chart drawn there.
+        assert_eq!(reading.log.points(), 500);
+        assert_eq!(reading.log.count(), count_of(&log));
+        assert_eq!(reading.log.reading(), ChanceReading::Within);
+        assert!(count_of(&log) as u64 <= at_most);
+        assert_eq!(reading.left_out_at_zero, 0);
+        let words = reading.words();
+        assert!(
+            words.starts_with(&format!(
+                "{} of the 500 points looked at are points to look at, more than chance gives",
+                count_of(&linear)
+            )),
+            "{words}"
+        );
+        assert!(
+            words.contains(&format!(
+                "(about 8.0, at most 15 at 99%); on the log scale the same series has {} of 500, within what chance gives:",
+                count_of(&log)
+            )),
+            "{words}"
+        );
+        // The limits of the linear chart are as they were worked out.
+        assert!(linear.limits.is_some());
+        // The chart on the log scale carries no reading: it is that scale.
+        assert_eq!(log.log_scale, None);
+
+        // The same draws as values of a normal distribution far from 0:
+        // within what chance gives, and no reading.
+        let even = cost_series(&drawn(7, 600, |_, z| 100.0 + 10.0 * z));
+        let chart = ValueChart::of(&even, &reference, Scale::Linear);
+        assert!(count_of(&chart) as u64 <= at_most, "{}", count_of(&chart));
+        assert_eq!(chart.log_scale, None);
+
+        // A level that moved up half way: more points to look at than
+        // chance gives on the linear scale and on the log scale too, so
+        // the log scale is not what is the matter, and there is no reading.
+        let moved = drawn(7, 600, |index, z| {
+            100.0 + 10.0 * z + if index >= 350 { 30.0 } else { 0.0 }
+        });
+        let moved = cost_series(&moved);
+        let on_linear = ValueChart::of(&moved, &reference, Scale::Linear);
+        let on_log = ValueChart::of(&moved, &reference, Scale::Log);
+        assert!(count_of(&on_linear) as u64 > at_most);
+        assert!(count_of(&on_log) as u64 > at_most);
+        assert_eq!(on_linear.log_scale, None);
+
+        // Values of 0 among the points looked at: the log scale leaves
+        // them out, and its count is read over the points it looks at.
+        let with_zeros = drawn(7, 600, |index, z| {
+            if index >= 125 && (index - 125) % 50 == 0 {
+                0.0
+            } else {
+                z.exp()
+            }
+        });
+        let chart = ValueChart::of(&cost_series(&with_zeros), &reference, Scale::Linear);
+        let reading = chart.log_scale.expect("a reading with values of 0");
+        assert_eq!(reading.left_out_at_zero, 10);
+        assert_eq!(reading.log.points(), 490);
+        assert!(
+            reading.words().contains("(10 values of 0 left out there)"),
+            "{}",
+            reading.words()
+        );
+
+        // A value that fell to 0: the linear chart looks at the values of
+        // 0, which the log scale leaves out. Among the values above 0 the
+        // linear chart has no more than chance gives, so there is no
+        // reading: the log scale would only hide what was found.
+        let fell = drawn(7, 600, |index, z| {
+            if (100..400).contains(&index) {
+                0.0
+            } else {
+                10.0 + z
+            }
+        });
+        let chart = ValueChart::of(&cost_series(&fell), &reference, Scale::Linear);
+        assert!(count_of(&chart) as u64 > at_most, "{}", count_of(&chart));
+        assert_eq!(chart.log_scale, None);
+        // Every point looked at 0: nothing is left to compare.
+        let all_zero = drawn(7, 600, |index, z| if index < 100 { 10.0 + z } else { 0.0 });
+        let chart = ValueChart::of(&cost_series(&all_zero), &reference, Scale::Linear);
+        assert!(count_of(&chart) as u64 > at_most);
+        assert_eq!(chart.log_scale, None);
+
+        // A series too short to chart has no reading.
+        let short = ValueChart::of(&cost_series(&[1.0; 5]), &reference, Scale::Linear);
+        assert_eq!(short.log_scale, None);
     }
 }

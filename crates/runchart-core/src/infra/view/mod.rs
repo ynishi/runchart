@@ -149,6 +149,13 @@
 //! - a finding whose units leave out units in a way that can change the
 //!   answer has the evidence `not representative: <reason>; no conclusion`
 //!   (JSON `unrepresentative`, with `reason`);
+//! - a value chart on the linear scale whose series reads within chance on
+//!   the log scale has, after its points to look at, `note: <n> of the <m> points looked at are
+//!   points to look at, more than chance gives … to chart it on the log
+//!   scale, give <setting>`, and its JSON row gains `log_scale` (`linear`
+//!   and `log`, each `points`, `expected`, `at_most`, `count`, `reading`,
+//!   and `left_out_at_zero`), left out when there is no such reading; the
+//!   finding of `xmr` has the same words as a note;
 //! - `report` and `report --by` print `units of the slice: <n>` before the
 //!   figures and their JSON gains `units` beside `slice` (the documents of
 //!   the other commands do not have the key); the closing line of the
@@ -330,10 +337,10 @@ use crate::domain::analysis::{
 };
 use crate::domain::chart::{
     AtEnd, Chart, ChartOrigin, Chosen, CusumDesign, DefaultBaseline, Episode, FalseSignals,
-    LANEY_AUTO_PERIODS, LimitsChoice, LimitsUsed, PChart, PERIOD_REFERENCE_SETTINGS, PeriodRow,
-    PeriodStanding, REFERENCE_SETTINGS, Raised, RateChart, RateRule, RateState, Scale, Setting,
-    Side, SideChart, SignalPoint, Signals, Spread, ValueChart, ValueRule, ValueState, Watch,
-    XmrLimits,
+    LANEY_AUTO_PERIODS, LimitsChoice, LimitsUsed, LogScaleReading, PChart,
+    PERIOD_REFERENCE_SETTINGS, PeriodRow, PeriodStanding, REFERENCE_SETTINGS, Raised, RateChart,
+    RateRule, RateState, Scale, Setting, Side, SideChart, SignalPoint, Signals, Spread, ValueChart,
+    ValueRule, ValueState, Watch, XmrLimits,
 };
 use crate::domain::compare::{
     APART_IN_TIME, Comparison, CostUnits, Difference, ExperimentState, LeftOutProblem, Outcome,
