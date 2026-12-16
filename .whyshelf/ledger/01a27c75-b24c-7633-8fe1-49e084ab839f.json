@@ -1,0 +1,43 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "e81d24038231640722d59980b08c8ba224557d69",
+      "hash": "sha256:de9e35e232bda1e6d95a65b2104fdfac8b40bb13855c6942e3c39e65758104f2",
+      "link": "tests",
+      "name": "crates/runchart/tests/hook_example.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797384417610,
+  "expires": null,
+  "frame": [
+    {
+      "address": "d6b1e2a52d9d19fa057e088068c59c56183d62dd",
+      "hash": "sha256:9797a1bf96fcfa2522f4bca2c10175c258cfb4a7c06d116203caaa44a8a72888",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "14"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26e10-2670-734b-9b04-ece615f15b84"
+    }
+  ],
+  "id": "01a27c75-b24c-7633-8fe1-49e084ab839f",
+  "kind": "decision",
+  "reason": "The example hook and its test changed for fix/hook-subagent-duration, and DEC-14 gained one clause that points to DEC-45; the tests the verifications describe pass on that tree.",
+  "revision": "ef4472c329f2e04903ecf577965fc7b3dc7423da",
+  "seen": "sha256:4fd16abd25ea45f11208273c4040dc206225ef91023f74c3cf1c715c85ea06ef",
+  "seen_address": "22ee3080bc99b4c40e7234681fb42791a664e02d",
+  "subject": "01a26e10-2670-734b-9b04-ece7162ab845",
+  "v": 1,
+  "verb": "approve"
+}
