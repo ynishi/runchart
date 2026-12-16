@@ -683,3 +683,16 @@ and this project adheres to
   option says what a bound is (`NAME>=N`, `NAME>N`, `NAME<=N` or
   `NAME<N`) and that it goes in quotes for the shell (`'cost>=10'`). The
   option reads what it read.
+- The trial `examples/hooks/record.py` writes for a sub-agent carried no
+  duration, and a judgement only when the agent's last message holds a
+  line of one fixed form, so the cell of the sub-agents held trials that no metric
+  counted. The hook now takes the event `SubagentStart` as well: it writes
+  no record for it and notes the time of the start beside the records, in
+  `<records file>.starts` (the agent's id and a time). The trial of the
+  stop that follows carries the seconds since that start as its duration,
+  or `duration_ms` of the stop when the runtime gives one. A stop that
+  follows a stop with no start between them has no duration. The doc of
+  the hook says what a stop tells of the outcome, which is nothing, and
+  what the one verdict it writes for a sub-agent means; no new verdict is
+  made from the stop. Register `SubagentStart` to get the durations;
+  records written without it are read as before.
