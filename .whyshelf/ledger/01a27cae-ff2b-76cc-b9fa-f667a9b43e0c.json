@@ -1,0 +1,43 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "cbdfc8bc641420dea84ca5e7a820cec30beb0680",
+      "hash": "sha256:7b529613e2bd5bb6db63bc94f16b1d0d5a2e33520d93ec8f3d79849165e7bf75",
+      "link": "tests",
+      "name": "crates/runchart/tests/hook_example.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797388172844,
+  "expires": null,
+  "frame": [
+    {
+      "address": "3cc2e3ccf7850026cd26dadb5255c3b4e7f8f573",
+      "hash": "sha256:15ae417df46fc2b87c41ba6ed151991e1fb67bd4b50f1e69d38d4984d8172180",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "45"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27c6b-1cb4-736c-a44f-302d065df8e7"
+    }
+  ],
+  "id": "01a27cae-ff2b-76cc-b9fa-f667a9b43e0c",
+  "kind": "decision",
+  "reason": "The example hook and its test changed for fix/hook-reason-kinds, and DEC-14 gained one sentence that points to DEC-46; the tests the verifications describe pass on that tree.",
+  "revision": "2e191114e451277d87b0b1e587e298459c1054dd",
+  "seen": "sha256:3c85ebbdb8fe821f4fc51db1c6ca85cf8ec97ae80f6699ee1ed8be1f5de048c0",
+  "seen_address": "2d2b4306413b0b2db3a48f5707e6007ed534ff46",
+  "subject": "01a27c6b-1cb4-736c-a44f-302e8a354743",
+  "v": 1,
+  "verb": "approve"
+}

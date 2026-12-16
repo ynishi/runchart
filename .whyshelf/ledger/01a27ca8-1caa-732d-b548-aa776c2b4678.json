@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797387721674,
+  "expires": null,
+  "frame": [
+    {
+      "address": "4525e069ca2ec9a2ecbc4d377b5c9857b64117dc",
+      "hash": "sha256:cf08789e29bd7388ace4c4a7ef81a9e7a13c7281f540dc3e12e897483f045cc7",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "14"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a26e10-2670-734b-9b04-ece5a575b81c"
+    }
+  ],
+  "id": "01a27ca8-1caa-732d-b548-aa776c2b4678",
+  "kind": "decision",
+  "reason": "The example hook and its test changed for fix/hook-reason-kinds, and DEC-14 gained one sentence that points to DEC-46; the tests the verifications describe pass on that tree.",
+  "revision": "2e191114e451277d87b0b1e587e298459c1054dd",
+  "seen": "sha256:056603d3178d5dcbaed1a67e94ed28d48090d47d6070074140d3b380658f05ef",
+  "seen_address": "377c0cc3e0d7d057aaa1577fe43300f2afb8517e",
+  "subject": "01a26e10-2670-734b-9b04-ece615f15b84",
+  "v": 1,
+  "verb": "approve"
+}
