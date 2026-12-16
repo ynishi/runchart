@@ -660,6 +660,55 @@ fn the_limit_of_the_range_is_a_factor_on_the_log_scale() {
     assert!(log.contains(", limit of the range ×"), "{log}");
 }
 
+#[test]
+fn a_value_chart_that_reads_within_chance_on_the_log_scale_says_so() {
+    // 600 values of a log-normal distribution, the first 100 the baseline.
+    let mut generator = crate::domain::analysis::random::Generator::new(7);
+    let values: Vec<f64> = (0..600).map(|_| generator.normal().exp()).collect();
+    let series = crate::domain::metric::tests::cost_series(&values);
+    let reference = crate::domain::chart::ReferencePeriod::First(100);
+    let linear = ValueChart::of(&series, &reference, Scale::Linear);
+    let words = linear.log_scale.expect("the reading").words();
+    // The note closes the chart, with how to ask where the chart came from.
+    let text = value_chart_text(&linear, ChartOrigin::CommandLine, UtcOffset::UTC);
+    assert!(
+        text.ends_with(&format!(
+            "\n    note: {words}; to chart it on the log scale, give --param scale=log"
+        )),
+        "{text}"
+    );
+    let text = value_chart_text(&linear, ChartOrigin::DefinitionsFile, UtcOffset::UTC);
+    assert!(
+        text.ends_with("; to chart it on the log scale, give scale = \"log\""),
+        "{text}"
+    );
+    let json = serde_json::to_value(value_chart_dto(&linear, UtcOffset::UTC)).unwrap();
+    let reading = &json["log_scale"];
+    assert_eq!(reading["linear"]["reading"], "above", "{json}");
+    assert_eq!(reading["linear"]["points"], 500, "{json}");
+    assert_eq!(reading["linear"]["at_most"], 15, "{json}");
+    assert_eq!(
+        reading["linear"]["count"], json["signals"]["count"],
+        "{json}"
+    );
+    assert_eq!(reading["log"]["reading"], "within", "{json}");
+    assert_eq!(reading["left_out_at_zero"], 0, "{json}");
+    // The chart on the log scale has no note and no key.
+    let log = ValueChart::of(&series, &reference, Scale::Log);
+    let text = value_chart_text(&log, ChartOrigin::CommandLine, UtcOffset::UTC);
+    assert!(!text.contains("note:"), "{text}");
+    let json = serde_json::to_value(value_chart_dto(&log, UtcOffset::UTC)).unwrap();
+    assert!(json.get("log_scale").is_none(), "{json}");
+    assert_eq!(reading["log"]["count"], json["signals"]["count"], "{json}");
+    // A chart within what chance gives has none either.
+    let text = value_chart_text(
+        &xmr(&[11.0], Scale::Linear),
+        ChartOrigin::CommandLine,
+        UtcOffset::UTC,
+    );
+    assert!(!text.contains("note:"), "{text}");
+}
+
 /// Twelve units in two groups, `a` (8, 6 good) and `b` (4, 1 good),
 /// costing 1 to 12.
 fn grouped_input() -> Input {

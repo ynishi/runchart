@@ -638,6 +638,12 @@ fn value_chart_finding(chart: &ValueChart, listing: Option<usize>) -> Finding {
             finding = finding.note(LOWER_HELD);
         }
     }
+    if let Some(reading) = &chart.log_scale {
+        finding = finding.note(format!(
+            "{}; to chart it on the log scale, give scale = \"log\"",
+            reading.words()
+        ));
+    }
     if let Some(signals) = &chart.signals {
         finding = signal_figures(finding, signals, ValueRule::words, "a point to look at");
         if let Some(gap) = listing {
@@ -970,6 +976,54 @@ mod tests {
             series: &series,
             conditions: &BTreeMap::new(),
         })
+    }
+
+    #[test]
+    fn xmr_on_a_long_tailed_value_names_the_log_scale_in_a_note() {
+        // 600 values of a log-normal distribution, the first 100 the
+        // reference: more points to look at than chance gives on the
+        // linear scale, and no more than that on the log scale.
+        let mut generator = crate::domain::analysis::random::Generator::new(7);
+        let values: Vec<f64> = (0..600).map(|_| generator.normal().exp()).collect();
+        let series = cost_series(&values);
+        let finding_on = |scale: Option<&str>| {
+            let mut given = BTreeMap::from([(
+                "reference".to_owned(),
+                Param::Table(BTreeMap::from([("first".to_owned(), Param::Number(100.0))])),
+            )]);
+            if let Some(scale) = scale {
+                given.insert("scale".to_owned(), Param::Text(scale.to_owned()));
+            }
+            let Analysis::Value(analysis) = build("xmr", given).unwrap() else {
+                panic!("a value analysis");
+            };
+            analysis.analyse(&ValueInput {
+                series: &series,
+                conditions: &BTreeMap::new(),
+            })
+        };
+        let pointer = "to chart it on the log scale, give scale = \"log\"";
+        let linear = finding_on(None);
+        let notes: Vec<&String> = linear
+            .notes()
+            .iter()
+            .filter(|note| note.ends_with(pointer))
+            .collect();
+        assert_eq!(notes.len(), 1, "{:?}", linear.notes());
+        assert!(
+            notes[0].contains("of the 500 points looked at are points to look at"),
+            "{}",
+            notes[0]
+        );
+        // The figures of the chart are as they are without the note.
+        assert!(matches!(figure(&linear, "signals"), Quantity::Count(count) if *count > 15));
+        // On the log scale there is nothing to point at.
+        let log = finding_on(Some("log"));
+        assert!(
+            !log.notes().iter().any(|note| note.ends_with(pointer)),
+            "{:?}",
+            log.notes()
+        );
     }
 
     #[test]

@@ -73,6 +73,20 @@ pub(super) fn scale_text(chart: &ValueChart) -> String {
     }
 }
 
+/// The note of a chart on the linear scale whose series reads within chance
+/// on the log scale ([`LogScaleReading`]): the reading in the domain's
+/// words, and how to ask for the log scale where the chart came from.
+/// Nothing for a chart without the reading.
+pub(super) fn log_scale_text(reading: Option<&LogScaleReading>, origin: ChartOrigin) -> String {
+    reading.map_or_else(String::new, |reading| {
+        format!(
+            "\n    note: {}; to chart it on the log scale, give {}",
+            reading.words(),
+            origin.name(Setting::LogScale)
+        )
+    })
+}
+
 /// How a rate chart names its end state in a signal.
 pub(super) const RATE_AT_END: &str = "in a signal";
 
@@ -511,7 +525,7 @@ pub(super) fn value_chart_text(
     };
     match &chart.signals {
         Some(signals) => format!(
-            "{text}{}",
+            "{text}{}{}",
             signals_text(
                 signals,
                 ValueRule::words,
@@ -519,7 +533,8 @@ pub(super) fn value_chart_text(
                 None,
                 point_text,
                 offset
-            )
+            ),
+            log_scale_text(chart.log_scale.as_ref(), origin)
         ),
         None => text,
     }
@@ -1114,6 +1129,11 @@ pub(super) struct ValueChartDto {
     pub(super) scale: ScaleDto,
     pub(super) left_out_at_zero: usize,
     pub(super) signals: Option<SignalsDto<ValueRuleDto, ValueAtEndDto>>,
+    /// The counts of the chart and of the same series on the log scale,
+    /// each read against chance, when the first is above and the second
+    /// within; added to version 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) log_scale: Option<LogScaleDto>,
     /// Every point to look at, with `--signals` only; added to version 1.
     /// A value chart never says signal.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1121,6 +1141,17 @@ pub(super) struct ValueChartDto {
     /// The episodes of the points to look at, with `--signals` only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) episodes: Option<EpisodesDto<ValueRuleDto>>,
+}
+
+/// The reading of a chart on the linear scale against the log scale
+/// ([`LogScaleReading`]).
+#[derive(Serialize)]
+pub(super) struct LogScaleDto {
+    /// The points to look at of the chart, read against chance.
+    pub(super) linear: FalseSignalsDto,
+    /// Those of the same series on the log scale.
+    pub(super) log: FalseSignalsDto,
+    pub(super) left_out_at_zero: usize,
 }
 
 #[derive(Serialize)]
@@ -1535,6 +1566,11 @@ pub(super) fn value_chart_dto(chart: &ValueChart, offset: UtcOffset) -> ValueCha
             .signals
             .as_ref()
             .map(|signals| signals_dto(signals, value_rule_dto, value_at_end_dto, None, offset)),
+        log_scale: chart.log_scale.as_ref().map(|reading| LogScaleDto {
+            linear: false_signals_dto(&reading.linear),
+            log: false_signals_dto(&reading.log),
+            left_out_at_zero: reading.left_out_at_zero,
+        }),
         points_to_look_at: None,
         episodes: None,
     }

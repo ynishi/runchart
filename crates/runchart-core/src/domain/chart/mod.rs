@@ -311,6 +311,32 @@
 //!          x = 0 ──► left out, counted
 //! ```
 //!
+//! A chart on the linear scale does not move to the log scale by itself. It
+//! reads its count of points to look at against what chance gives
+//! ([`XMR_CHANCE_RATE`] a point, at the 99% quantile of the count, as a
+//! rate chart reads its signals), and when the count is above that it draws
+//! the same series and baseline on the log scale and reads that count the
+//! same way. More than chance gives on the linear scale and no more than
+//! chance gives on the log scale is how a long tail reads
+//! ([`LogScaleReading`]): the chart then carries the two readings, and a
+//! view names the log scale. A count above chance on both scales is a
+//! baseline of few points or a level that moved, and carries nothing. The
+//! log scale leaves the values of 0 out, so the linear chart also has to
+//! be above chance among the values above 0: a value that fell to 0 is
+//! what the linear chart found, and carries nothing either. The reading is
+//! a pointer: it misses a long tail on a short series, and values that
+//! vary evenly get it now and then by chance.
+//!
+//! ```text
+//! linear chart ──► count > chance? ──no──► nothing
+//!                        │ yes
+//!                        ▼
+//!                  the series on the log scale ──► count > chance? ──yes──► nothing
+//!                                                        │ no
+//!                                                        ▼
+//!                                                  LogScaleReading (a note; no limit changes)
+//! ```
+//!
 //! # Reading the keys of a chart
 //!
 //! The keys of each method are read by the method's own inputs, the one
@@ -342,7 +368,7 @@ pub use signals::{
     AtEnd, DEFAULT_EPISODE_GAP, Episode, Raised, RateRule, SignalPoint, Signals, ValueRule,
     episodes,
 };
-pub use xmr::{Scale, ValueChart, ValueState, XmrLimits};
+pub use xmr::{LogScaleReading, Scale, ValueChart, ValueState, XMR_CHANCE_RATE, XmrLimits};
 
 /// The reference points a rate chart needs when it takes `p0` from them;
 /// the reference units a p chart needs for its centre.
@@ -912,6 +938,8 @@ pub enum Setting {
     MinUnits,
     /// The limits of a p chart: `limits`.
     Limits,
+    /// The log scale of an XmR chart: `scale` with `log`.
+    LogScale,
 }
 
 /// The settings that lengthen the baseline of a CUSUM or of XmR: the fix of
@@ -931,6 +959,8 @@ impl ChartOrigin {
             (Self::CommandLine, Setting::Period) => "--param period=",
             (Self::CommandLine, Setting::MinUnits) => "--param min_units=",
             (Self::CommandLine, Setting::Limits) => "--param limits=",
+            (Self::CommandLine, Setting::LogScale) => "--param scale=log",
+            (Self::DefinitionsFile, Setting::LogScale) => "scale = \"log\"",
             (Self::DefinitionsFile, Setting::Baseline) => "\"reference\"",
             (Self::DefinitionsFile, Setting::Period) => "\"period\"",
             (Self::DefinitionsFile, Setting::MinUnits) => "\"min_units\"",

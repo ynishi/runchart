@@ -1,0 +1,59 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "78b80bd6f09642249bfdba025dd7a4f89cfd422d",
+      "hash": "sha256:218d87d007a13237613992022ea570a498e19594c439e1b4dba74fc49bb0c956",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/classic.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "bfaae700b94ad747412832f8886cdf920b4a1750",
+      "hash": "sha256:81ffba1da5a6ac3db181373b7ab24a2a05a6c03840fda44c373ddfb63d029e63",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/xmr.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "40b8ecc349fbef7e513a31a220682156b69ee0a3",
+      "hash": "sha256:af1ddd384f725ee9751050da7fa5b7bb9f4700067060aa1896a189f60e645016",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797379917295,
+  "expires": null,
+  "frame": [
+    {
+      "address": "ac1a6b83b1eb1382b4211a4a784e4651249b95f0",
+      "hash": "sha256:7ce08f3f5c9291e07c9c6e45ccc9d19de8145f4b6c1738bbf6855d73ab987958",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "41"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27c2a-5149-7715-b264-f3d2f793d473"
+    }
+  ],
+  "id": "01a27c31-06dd-71d1-8d82-3754b870e932",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/value-chart-scale-note: the documents state the reading of a linear XmR chart against the log scale and the note it gives as they are implemented, and `just check` passes on that tree.",
+  "revision": "4fb269ca6ba523c22c7e7d54ad6b847784cf4ecc",
+  "seen": "sha256:7b88b0db629e1b24188d0310dbdb4d52834ca072e43f9592430a509595ac3e83",
+  "seen_address": "80ea0ec76327e158d4d8c97681ba56c15fe49d20",
+  "subject": "01a27c2a-5149-7715-b264-f3d363ecdbf1",
+  "v": 1,
+  "verb": "approve"
+}
