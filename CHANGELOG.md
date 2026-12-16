@@ -630,3 +630,23 @@ and this project adheres to
   gains `units` beside `slice`. `report --by` on a slice that holds no
   unit no longer says `no metric is defined`. `Report` and `ByReport`
   gained `units`, and `Slice::unit_count` counts them.
+- A value chart on the linear scale, the default, found points to look at
+  all along ordinary records of a value with a long right tail (a
+  duration, a cost), and did not name the log scale, which is made for
+  that shape: the limits of the linear scale sit close to the centre
+  against the tail. A chart on the linear scale now reads its count of
+  points to look at against what chance gives (0.016 a point, the three
+  rules on independent normal values, at the 99% quantile of the count);
+  when it is above, it draws the same series and baseline on the log scale
+  and reads that count the same way. Above on the linear scale and within
+  on the log scale, the chart has a note of the two counts after its
+  points to look at, which names the log scale (`--param scale=log`, or
+  `scale = "log"` in the definitions file); the finding of `xmr` has the
+  same note, and the JSON row of the chart gains `log_scale`. The limits
+  and the points to look at are not changed. A count above chance on both
+  scales (a short baseline, a level that moved) has no note, and neither
+  has a chart whose points to look at are values of 0, which the log scale
+  leaves out. The note is a pointer: a long-tailed value on a short series
+  can go without it, and now and then values that vary evenly get it by
+  chance. `ValueChart` gained `log_scale` (`LogScaleReading`), and
+  `XMR_CHANCE_RATE` is the rate.
