@@ -1,0 +1,59 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "083c33d186aa8e07499037a61da1ce2aeccd5cd0",
+      "hash": "sha256:f92f4b2cfab4733d84fe4a1904b4fc08cbc10b13bc37e1360ba6bbdada37bb44",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/group.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "a25379397198dc72088cf879cb51ec09d906a70c",
+      "hash": "sha256:8613b19d9767101fe5f559318714cb3fb6f2779914dc8176e933c8a812f079a1",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/period.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2c057128ed064843aee3e7c82f8b03245f34705b",
+      "hash": "sha256:06358951848d110ab099f45c95fde60fc573a513edee43473adf5a14d0a741e0",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797381006967,
+  "expires": null,
+  "frame": [
+    {
+      "address": "2c4949b930e69db401a1afa2d91a91659853e928",
+      "hash": "sha256:ec27db686644c699a732e491f1314afbd1a4ba1a8204e3446569aba9a35f7856",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "37"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27b00-b1ba-7484-8ff0-c2659775f787"
+    }
+  ],
+  "id": "01a27c41-a909-715a-a617-a703c2ad05f3",
+  "kind": "decision",
+  "reason": "The files of the `xmr` analysis changed for fix/xmr-default-reference (`classic.rs` takes the default baseline and notes it, `chart/mod.rs` writes how its count was chosen and the view calls that, `tests/cli.rs` gained assertions); the tests the verifications describe pass on that tree.",
+  "revision": "f3714c40bfefc764b8276357ffef8d7e3955a794",
+  "seen": "sha256:5626b74776d5cef941267d5b56e271ebde86965dd2e997fd9a223ab97788abc1",
+  "seen_address": "0a66b04601d09c76fa9b5e912cb5220904bf30a8",
+  "subject": "01a27b00-b1ba-7484-8ff0-c266d50fdb65",
+  "v": 1,
+  "verb": "approve"
+}

@@ -1,0 +1,75 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "ae1f04279b6739c076f92fb4f3d4e93abd12fafb",
+      "hash": "sha256:3589b807370a52923527925c2fd33043636e9052401c116650689f2ffba70c75",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/window.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "f9b37d64f689ee353ccb057f725abb425cee1473",
+      "hash": "sha256:3b1ee65070ef21c2f58631de482ec12dbf21776145853094a09e4425184b7e1f",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/fact.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "9e731fe8cd3a11eaea316f512264f12c7f57077b",
+      "hash": "sha256:b812d3654c263f0b80c35046672a07c1e58cf2a6665ef9bbb17ead96e704bfc7",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/slice.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "d8861619e48750f3b2b22cefe1fd9bbcb9f90d14",
+      "hash": "sha256:61afa9e2c83653e148b1d23a6e5fb7085d9358ea2f2baab945ee8c844c0695a2",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/time.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2c057128ed064843aee3e7c82f8b03245f34705b",
+      "hash": "sha256:06358951848d110ab099f45c95fde60fc573a513edee43473adf5a14d0a741e0",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797381006967,
+  "expires": null,
+  "frame": [
+    {
+      "address": "b8cfd5effb5947862124ac299b5b5619e49b33b2",
+      "hash": "sha256:e7d21c31c7f11f6ffc402ffa1339d5d5444a336b306d25e201eed9299b740ddc",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "38"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27b14-9ada-7725-af5c-cfc241914e13"
+    }
+  ],
+  "id": "01a27c41-a919-7490-a4b5-414df6a20518",
+  "kind": "decision",
+  "reason": "The files of the `xmr` analysis changed for fix/xmr-default-reference (`classic.rs` takes the default baseline and notes it, `chart/mod.rs` writes how its count was chosen and the view calls that, `tests/cli.rs` gained assertions); the tests the verifications describe pass on that tree.",
+  "revision": "f3714c40bfefc764b8276357ffef8d7e3955a794",
+  "seen": "sha256:25f8f9d2577f8911574c5d8ba1613ae1b2bc4f0c9613e7e82a419b9f2d1a7a49",
+  "seen_address": "31fe68d6b2e513f836ae2afcf0aa03f7ffb09f87",
+  "subject": "01a27b14-9ada-7725-af5c-cfc3934cfacf",
+  "v": 1,
+  "verb": "approve"
+}

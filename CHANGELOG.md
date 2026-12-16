@@ -650,3 +650,18 @@ and this project adheres to
   can go without it, and now and then values that vary evenly get it by
   chance. `ValueChart` gained `log_scale` (`LogScaleReading`), and
   `XMR_CHANCE_RATE` is the rate.
+- `analyse --method xmr` stopped with `the method xmr needs the key
+  "reference"` where `chart --metric` drew the same chart with a default
+  baseline, and the message did not say what a value of the key looks
+  like. `xmr` now takes the default baseline of a chart of a value when
+  `reference` is left out (the first tenth of the series, at least 20 and
+  at most 100 points, or half a series shorter than twice that), and its
+  finding says so in a note with the count it took and the key that fixes
+  it (`reference = { first = N }`). `runchart methods` names the key and
+  the default in the line of `xmr`. A `reference` that is given is read as
+  before. `cusum` still asks for `p1` and for a `reference` or `p0`.
+  `DefaultBaseline::chosen_words` writes how the count of a default
+  baseline was chosen, for the line of a chart and the note. The three
+  default counts (`DEFAULT_BASELINE_RATE`, `DEFAULT_BASELINE_VALUE`,
+  `DEFAULT_BASELINE_PERIODS`) moved to `domain::chart`;
+  `domain::definitions` still gives them under the same names.

@@ -1,0 +1,51 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "1497ab4f055cbc1b6eb00fb469624b82de9dd77f",
+      "hash": "sha256:18377e2c7259bf29a3072b0346fcbd549476a5935712d25efbb3d5afeae6ba07",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/classic.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2c057128ed064843aee3e7c82f8b03245f34705b",
+      "hash": "sha256:06358951848d110ab099f45c95fde60fc573a513edee43473adf5a14d0a741e0",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797381006689,
+  "expires": null,
+  "frame": [
+    {
+      "address": "012b731d6b9cdd7aad10774091baf9c516f7b775",
+      "hash": "sha256:b36c4e08c130322ea8f86175e1f83a4d8d56012bbcb6977ffc5a5f35b197468a",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "42"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27c3b-76ce-71fc-baee-117ef53a5541"
+    }
+  ],
+  "id": "01a27c41-a64f-7384-ac06-465de8323782",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/xmr-default-reference: the documents state the default baseline `xmr` takes without `reference` and the note of its finding as they are implemented, and `just check` passes on that tree.",
+  "revision": "f3714c40bfefc764b8276357ffef8d7e3955a794",
+  "seen": "sha256:51dd00ade5dd930ea0ef08647292996a0ee1c68ad04a244c3dbedc611d41e4f2",
+  "seen_address": "d1e52806084bcaf5f727d32749c9f9c6f0878bfb",
+  "subject": "01a27c3b-76ce-71fc-baee-117f35d557ef",
+  "v": 1,
+  "verb": "approve"
+}
