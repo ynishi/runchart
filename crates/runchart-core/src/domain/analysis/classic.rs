@@ -21,7 +21,7 @@
 //! | `wilson` | none |
 //! | `summary` | none |
 //! | `cusum` | `side` (default `"upper"`): `"upper"` watches a rise of the rate of failure, `"lower"` a fall, `"both"` both, each side with its own statistic, signals and restart; `p1`: the rate of failure to detect above `p0`, required without `side`, and with `side` the odds of failure doubled when left out; `p1_lower`: the rate below `p0` the lower side detects, the odds halved when left out; `p0`: the reference rate of failure, taken from the reference period when left out; `arl0` (default 370): the average number of observations to a false signal, of each side; `reference = { first = N }`: the reference period, required when `p0` is left out (then at least 20 points), `{ first = 0 }` otherwise; `list` (default false): list every signal and the episodes; `episode_gap` (only with `list`, default 20): two signals are in one episode when fewer points than this lie between them |
-//! | `xmr` | `reference = { first = N }` (required, at least 8 points); `scale` (default `"linear"`): `"log"` draws the chart on the natural logarithm of the values, leaves values of 0 out and counts them, and gives the limits back on the values' own scale; `list` and `episode_gap` as for `cusum` |
+//! | `xmr` | `reference = { first = N }` (at least 8 points; left out, the default baseline of a chart of a value: the first tenth of the series, at least 20 and at most 100 points, or half a series shorter than twice that); `scale` (default `"linear"`): `"log"` draws the chart on the natural logarithm of the values, leaves values of 0 out and counts them, and gives the limits back on the values' own scale; `list` and `episode_gap` as for `cusum` |
 //! | `newcombe` | none |
 //!
 //! A reference period up to a moment (`until`) is a form of the charts of the
@@ -69,7 +69,11 @@
 //!   `signals`, `latest signal` and `at the end` (`in control` or `a point to
 //!   look at: <rule>`, never a signal); `look at` with a point to look at,
 //!   the first one. A lower limit held at 0 carries a note that says so, and
-//!   so does the log scale. Conclusion `look_at` or `in_control`. A point to
+//!   so does the log scale. A chart given no `reference` carries a note of
+//!   the baseline it took (`no reference was given: the baseline is the
+//!   first <n> points (<how it was chosen>); give reference = { first = N }
+//!   to fix it`), with what was shortened or what the series needs when it
+//!   is short. Conclusion `look_at` or `in_control`. A point to
 //!   look at is a code of its own, not `signal`: a signal on a value is
 //!   weaker than one on a rate ([`chart`](crate::domain::chart)).
 //!
@@ -88,10 +92,10 @@ use super::{
     ValueInput, labelled,
 };
 use crate::domain::chart::{
-    AtEnd, ChanceReading, CusumDesign, CusumSpec, DEFAULT_EPISODE_GAP, FalseSignals,
-    MIN_REFERENCE_RATE, MIN_REFERENCE_VALUE, NoSideNamed, RateChart, RateRule, RateState,
-    ReferencePeriod, Scale, SideChart, Sides, SignalPoint, Signals, ValueChart, ValueRule,
-    ValueState, Watch, episodes,
+    AtEnd, ChanceReading, CusumDesign, CusumSpec, DEFAULT_BASELINE_VALUE, DEFAULT_EPISODE_GAP,
+    DefaultBaseline, FalseSignals, MIN_REFERENCE_RATE, MIN_REFERENCE_VALUE, NoSideNamed, RateChart,
+    RateRule, RateState, ReferencePeriod, Scale, SideChart, Sides, SignalPoint, Signals,
+    ValueChart, ValueRule, ValueState, Watch, episodes,
 };
 use crate::domain::compare::Comparison;
 use crate::domain::estimate::{MIN_FOR_TENTH, RateEstimate, Standing, ValueSummary};
@@ -123,7 +127,7 @@ pub const CUSUM: Method = Method::new(
 /// The XmR chart of a value.
 pub const XMR: Method = Method::new(
     "xmr",
-    "the XmR chart of a value: in control, or a point to look at",
+    "the XmR chart of a value: in control, or a point to look at (reference = { first = N } sets the baseline; without it, the first tenth of the series, at least 20 and at most 100 points, or half a shorter series)",
     Shape::Value,
     build_xmr,
 );
@@ -259,6 +263,36 @@ fn listed<R: Copy>(
 /// the reader gives to the analysis, so that it holds whether the
 /// parameters come from the definitions file or from `--param`.
 const REFERENCE_TOO_SHORT: &str = "the reference period holds too few points, and more points will not change that: give a longer reference (reference = { first = N })";
+
+/// The note of a chart that was given no reference and took the default
+/// baseline: the count it took and how that was chosen, that the count was
+/// shortened to half a short series or that half the series is under what
+/// the method needs, and what to give to fix the baseline. A baseline that
+/// is the first stretch of the series moves as records are added, so the
+/// reader is told that it was not chosen by them.
+fn default_baseline_note(fitted: &DefaultBaseline) -> String {
+    let fix = "give reference = { first = N } to fix it";
+    let how = fitted.chosen_words();
+    if fitted.refused() {
+        format!(
+            "no reference was given: the default baseline is half the series and needs at least {} points, so the series needs {}; {fix}",
+            fitted.floor(),
+            fitted.need()
+        )
+    } else if fitted.shortened() {
+        format!(
+            "no reference was given: the baseline is the first {} points, shortened from {} ({how}) to half the series of {} points; {fix}",
+            fitted.used(),
+            fitted.count(),
+            fitted.series()
+        )
+    } else {
+        format!(
+            "no reference was given: the baseline is the first {} points ({how}); {fix}",
+            fitted.used()
+        )
+    }
+}
 
 /// Takes `reference = { first = N }`.
 fn reference(params: &mut Params) -> Result<Option<ReferencePeriod>, ParamError> {
@@ -565,7 +599,9 @@ struct Xmr {
 }
 
 fn build_xmr(params: &mut Params) -> Result<Analysis, ParamError> {
-    let reference = reference(params)?.ok_or_else(|| params.missing("reference"))?;
+    // Without a reference the chart takes the default baseline of XmR, the
+    // one `chart --metric` takes: the method asks the same of both doors.
+    let reference = reference(params)?.unwrap_or(ReferencePeriod::Default(DEFAULT_BASELINE_VALUE));
     if !reference.can_hold(MIN_REFERENCE_VALUE) {
         return Err(params.invalid(
             "reference",
@@ -637,6 +673,9 @@ fn value_chart_finding(chart: &ValueChart, listing: Option<usize>) -> Finding {
         if limits.lower_held_at_zero {
             finding = finding.note(LOWER_HELD);
         }
+    }
+    if let Some(fitted) = &chart.default_baseline {
+        finding = finding.note(default_baseline_note(fitted));
     }
     if let Some(reading) = &chart.log_scale {
         finding = finding.note(format!(
@@ -1023,6 +1062,91 @@ mod tests {
             !log.notes().iter().any(|note| note.ends_with(pointer)),
             "{:?}",
             log.notes()
+        );
+    }
+
+    #[test]
+    fn xmr_without_a_reference_takes_the_default_baseline_and_says_so() {
+        let on = |given: BTreeMap<String, Param>, values: &[f64]| {
+            let Analysis::Value(analysis) = build("xmr", given).unwrap() else {
+                panic!("a value analysis");
+            };
+            let series = cost_series(values);
+            analysis.analyse(&ValueInput {
+                series: &series,
+                conditions: &BTreeMap::new(),
+            })
+        };
+        let first = |count: f64| {
+            BTreeMap::from([(
+                "reference".to_owned(),
+                Param::Table(BTreeMap::from([("first".to_owned(), Param::Number(count))])),
+            )])
+        };
+        let values = |count: usize| -> Vec<f64> {
+            (0..count)
+                .map(|index| if index % 2 == 0 { 10.0 } else { 12.0 })
+                .collect()
+        };
+        let fix = "give reference = { first = N } to fix it";
+        let about_the_default = |finding: &Finding| -> Vec<String> {
+            finding
+                .notes()
+                .iter()
+                .filter(|note| note.starts_with("no reference was given"))
+                .cloned()
+                .collect()
+        };
+
+        // 300 points: a tenth is 30, between 20 and 100. The figures are
+        // those of the chart with that reference declared, and one note
+        // says where the baseline came from.
+        let default = on(BTreeMap::new(), &values(300));
+        let declared = on(first(30.0), &values(300));
+        assert_eq!(default.evidence(), &Evidence::Enough);
+        assert_eq!(figure(&default, "reference points"), &Quantity::Count(30));
+        assert_eq!(default.figures(), declared.figures());
+        assert_eq!(default.conclusion(), declared.conclusion());
+        assert_eq!(
+            about_the_default(&default),
+            [format!(
+                "no reference was given: the baseline is the first 30 points (a tenth of the series); {fix}"
+            )]
+        );
+        // A reference that was given is not spoken of.
+        assert!(about_the_default(&declared).is_empty());
+
+        // 30 points: a tenth is under the least count of 20, and half the
+        // series is 15.
+        let short = on(BTreeMap::new(), &values(30));
+        assert_eq!(figure(&short, "reference points"), &Quantity::Count(15));
+        assert_eq!(
+            about_the_default(&short),
+            [format!(
+                "no reference was given: the baseline is the first 15 points, shortened from 20 (a tenth of the series, at least 20) to half the series of 30 points; {fix}"
+            )]
+        );
+
+        // 10 points: half the series is under the 8 points XmR needs.
+        let too_short = on(BTreeMap::new(), &values(10));
+        assert_eq!(
+            too_short.evidence(),
+            &Evidence::TooFew { have: 10, need: 16 }
+        );
+        assert_eq!(
+            about_the_default(&too_short),
+            [format!(
+                "no reference was given: the default baseline is half the series and needs at least 8 points, so the series needs 16; {fix}"
+            )]
+        );
+
+        // The list of the methods names the key and what stands in for it.
+        assert!(
+            XMR.summary.contains(
+                "reference = { first = N } sets the baseline; without it, the first tenth of the series, at least 20 and at most 100 points, or half a shorter series"
+            ),
+            "{}",
+            XMR.summary
         );
     }
 

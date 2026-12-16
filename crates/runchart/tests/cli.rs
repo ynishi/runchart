@@ -915,6 +915,16 @@ fn methods_lists_every_method_with_its_shape() {
         );
     }
     assert!(text.contains("a rate metric"), "{text}");
+    // The line of `xmr` names its key for the baseline and what stands in
+    // for it when the key is left out.
+    let xmr = text
+        .lines()
+        .find(|line| line.starts_with("xmr "))
+        .unwrap_or_else(|| panic!("{text}"));
+    assert!(
+        xmr.contains("reference = { first = N } sets the baseline; without it, the first tenth of the series, at least 20 and at most 100 points, or half a shorter series"),
+        "{xmr}"
+    );
 }
 
 #[test]
@@ -1936,6 +1946,27 @@ fn a_table_is_a_parameter_on_the_command_line() {
     );
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert!(stdout(&output).contains("    reference points: 10\n"));
+    // With no reference the method takes the default baseline, the one
+    // `chart --metric` takes: of 40 points the 20 a tenth is held at, which
+    // is half the series. The finding says where the baseline came from.
+    let output = runchart(
+        &["analyse", "--method", "xmr", "--metric", "cost"],
+        &[&file],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(text.contains("    reference points: 20\n"), "{text}");
+    assert!(
+        text.contains(
+            "    note: no reference was given: the baseline is the first 20 points (a tenth of the series, at least 20); give reference = { first = N } to fix it\n"
+        ),
+        "{text}"
+    );
+    let chart = stdout(&runchart(&["chart", "--metric", "cost"], &[&file]));
+    assert!(
+        chart.contains("\n    baseline: 20 points (a tenth of the series, at least 20), "),
+        "{chart}"
+    );
 }
 
 /// The output without its line `input:`, which counts the lines read.

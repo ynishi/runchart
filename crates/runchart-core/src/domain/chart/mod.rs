@@ -69,6 +69,10 @@
 //! `2 × count` points); the chart says how its count was chosen
 //! ([`Chosen`]) and when it was shortened ([`DefaultBaseline`]), and a
 //! declared baseline does not move and is never changed by these rules.
+//! The analysis `xmr` given no `reference` takes the same default as a
+//! chart of a value ([`DEFAULT_BASELINE_VALUE`]), and its finding says in a
+//! note how the count was chosen
+//! ([`DefaultBaseline::chosen_words`]).
 //!
 //! ```text
 //! Default(rule), n points, floor f:
@@ -369,6 +373,23 @@ pub use signals::{
     episodes,
 };
 pub use xmr::{LogScaleReading, Scale, ValueChart, ValueState, XMR_CHANCE_RATE, XmrLimits};
+
+/// The baseline of a chart named on the command line without a declared
+/// window, for a CUSUM of a rate: its first points, a tenth of the series
+/// held between 100 and 1000, or half a series shorter than twice as many
+/// ([`ReferencePeriod::Default`]). On a long series a tenth is its first
+/// stretch of some length, not of a few minutes; a baseline that must not
+/// move is given with `--baseline-first` or `--baseline-until`.
+pub const DEFAULT_BASELINE_RATE: DefaultCount = DefaultCount::Tenth(Bounds::new(100, 1000));
+/// The baseline of a chart named on the command line without a declared
+/// window, for XmR: a tenth of the series held between 20 and 100, as
+/// [`DEFAULT_BASELINE_RATE`] is for a CUSUM. The analysis `xmr` takes the
+/// same one when its `reference` is left out, from `analyse` and from the
+/// definitions file alike.
+pub const DEFAULT_BASELINE_VALUE: DefaultCount = DefaultCount::Tenth(Bounds::new(20, 100));
+/// The baseline of a chart named on the command line without a declared
+/// window, for a p chart: its first 12 periods, or half fewer than 24.
+pub const DEFAULT_BASELINE_PERIODS: DefaultCount = DefaultCount::Fixed(12);
 
 /// The reference points a rate chart needs when it takes `p0` from them;
 /// the reference units a p chart needs for its centre.
@@ -683,6 +704,20 @@ impl DefaultBaseline {
     #[must_use]
     pub fn chosen(&self) -> Chosen {
         self.chosen
+    }
+
+    /// How the count asked for was chosen, in words: `a tenth of the
+    /// series`, with `at least <n>` or `at most <n>` when a bound of the
+    /// rule held it, or `the default` for a fixed count. The one place they
+    /// are written, for the line of a chart and the note of a finding.
+    #[must_use]
+    pub fn chosen_words(&self) -> String {
+        match self.chosen {
+            Chosen::Tenth => "a tenth of the series".to_owned(),
+            Chosen::Least => format!("a tenth of the series, at least {}", self.count),
+            Chosen::Most => format!("a tenth of the series, at most {}", self.count),
+            Chosen::Fixed => "the default".to_owned(),
+        }
     }
 
     /// The centre far from the rest of the series; `None` when it is not

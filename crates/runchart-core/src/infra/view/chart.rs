@@ -143,13 +143,7 @@ pub(super) fn shortened(fitted: Option<DefaultBaseline>) -> Option<DefaultBaseli
 /// count: ` (a tenth of the series)`; nothing for a baseline the user gave.
 pub(super) fn chosen_text(fitted: Option<DefaultBaseline>) -> String {
     fitted.map_or_else(String::new, |fitted| {
-        let how = match fitted.chosen() {
-            Chosen::Tenth => "a tenth of the series".to_owned(),
-            Chosen::Least => format!("a tenth of the series, at least {}", fitted.count()),
-            Chosen::Most => format!("a tenth of the series, at most {}", fitted.count()),
-            Chosen::Fixed => "the default".to_owned(),
-        };
-        format!(" ({how})")
+        format!(" ({})", fitted.chosen_words())
     })
 }
 

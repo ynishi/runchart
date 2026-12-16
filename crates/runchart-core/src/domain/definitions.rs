@@ -62,7 +62,9 @@
 //! of a p chart: 12 periods) as [`ReferencePeriod::Default`]: half a series
 //! shorter than twice that, never under what the method needs, and the
 //! chart says how the count was chosen and when it was shortened ([The
-//! default baseline](crate::domain::chart#the-default-baseline)). A chart of
+//! default baseline](crate::domain::chart#the-default-baseline)). The
+//! analysis `xmr` given no `reference` takes the default of XmR too, from
+//! the command line and from this file. A chart of
 //! the definitions file always declares its baseline, and a baseline
 //! declared there or given by an option does not move.
 //!
@@ -76,9 +78,9 @@ use std::fmt;
 
 use super::analysis::{self, Analysis, Param, ParamError, Params, Shape};
 use super::chart::{
-    Bounds, Chart, ChartError, ChartOrigin, CusumSpec, DefaultCount, MIN_REFERENCE_PERIODS,
-    MIN_REFERENCE_VALUE, NoSideNamed, PChart, PeriodSpec, REFERENCE_SETTINGS, RateChart,
-    ReferencePeriod, Scale, ValueChart,
+    Chart, ChartError, ChartOrigin, CusumSpec, MIN_REFERENCE_PERIODS, MIN_REFERENCE_VALUE,
+    NoSideNamed, PChart, PeriodSpec, REFERENCE_SETTINGS, RateChart, ReferencePeriod, Scale,
+    ValueChart,
 };
 use super::compare::{Experiment, ExperimentName};
 use super::estimate::Baseline;
@@ -244,20 +246,7 @@ pub enum ChartMethod {
     Xmr(Scale),
 }
 
-/// The baseline of a chart named on the command line without a declared
-/// window, for a CUSUM of a rate: its first points, a tenth of the series
-/// held between 100 and 1000, or half a series shorter than twice as many
-/// ([`ReferencePeriod::Default`]). On a long series a tenth is its first
-/// stretch of some length, not of a few minutes; a baseline that must not
-/// move is given with `--baseline-first` or `--baseline-until`.
-pub const DEFAULT_BASELINE_RATE: DefaultCount = DefaultCount::Tenth(Bounds::new(100, 1000));
-/// The baseline of a chart named on the command line without a declared
-/// window, for XmR: a tenth of the series held between 20 and 100, as
-/// [`DEFAULT_BASELINE_RATE`] is for a CUSUM.
-pub const DEFAULT_BASELINE_VALUE: DefaultCount = DefaultCount::Tenth(Bounds::new(20, 100));
-/// The baseline of a chart named on the command line without a declared
-/// window, for a p chart: its first 12 periods, or half fewer than 24.
-pub const DEFAULT_BASELINE_PERIODS: DefaultCount = DefaultCount::Fixed(12);
+pub use super::chart::{DEFAULT_BASELINE_PERIODS, DEFAULT_BASELINE_RATE, DEFAULT_BASELINE_VALUE};
 
 /// The keys of a chart do not make one method. Each names the rule it
 /// breaks, in the one wording both sources of a chart print; fix the keys.
@@ -877,7 +866,7 @@ impl Definitions {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::domain::chart::ReferenceRate;
+    use crate::domain::chart::{DefaultCount, ReferenceRate};
     use crate::domain::fact::Rate;
     use crate::domain::metric::tests::{cost_metric, rate_metric, records_of};
 
