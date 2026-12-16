@@ -1,0 +1,43 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "6f5312238e6e2510564cc2b4cdfd00586c11af33",
+      "hash": "sha256:6a31d0b61d038e21e5c9425ef792b8b3e92cf1a8d157e6555febb7c6d25db5f3",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797382997742,
+  "expires": null,
+  "frame": [
+    {
+      "address": "b3327db9877d643b67782a9df944527f886b8f23",
+      "hash": "sha256:8a35075037f97a0f2c4bcb4add8793e45efa972d2137121b7ea17942ed4fbb9a",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "44"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27c5d-24f0-7687-acb7-a04bf0986b04"
+    }
+  ],
+  "id": "01a27c60-0807-719f-b8e7-3239b8d9f35b",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/where-value-help: the documents state the name and the text the help shows for `--where-value` as they are written, and `just check` passes on that tree.",
+  "revision": "0ff725dfdaa44226bfa93a981c7195161a5c6f70",
+  "seen": "sha256:6ada61a6aacc9f57c33cdf2a2c0e38d28c9f58bb45d5e3efbeb756356dc812e4",
+  "seen_address": "a12c45e8620c85c012c800224d6bff997790fac8",
+  "subject": "01a27c5d-24f0-7687-acb7-a04cb6340245",
+  "v": 1,
+  "verb": "approve"
+}

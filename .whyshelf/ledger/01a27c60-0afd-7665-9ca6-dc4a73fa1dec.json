@@ -1,0 +1,59 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "35bfccb62fc89caba70996ec5de9cfef5b34da87",
+      "hash": "sha256:2ce6fd836aba63799e326f445816c7b3a08e0f1e9a108c1f8215e77ac999dcd9",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/breakdown.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "183267022f5410f5db854a3045c193b45f245f03",
+      "hash": "sha256:203c99aa43a746f357c334cde189a405cb33cde632f5d33c34a03f44ea501ac3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "6f5312238e6e2510564cc2b4cdfd00586c11af33",
+      "hash": "sha256:6a31d0b61d038e21e5c9425ef792b8b3e92cf1a8d157e6555febb7c6d25db5f3",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797382998056,
+  "expires": null,
+  "frame": [
+    {
+      "address": "af5f088f99984afdc49a4f0ddec68d66dcfc6afa",
+      "hash": "sha256:f7f53c367e9771f7212c1ea74f001ccbc8b7855d3f6f4a7821145fce9b88943e",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "31"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27808-2845-70e9-8f17-297175c334f3"
+    }
+  ],
+  "id": "01a27c60-0afd-7665-9ca6-dc4a73fa1dec",
+  "kind": "decision",
+  "reason": "The command line changed for fix/where-value-help (`main.rs` names the value of `--where-value` `BOUND` and says what a bound is, the usage in `lib.rs` matches, `tests/cli.rs` gained a test of the help); the tests the verifications describe pass on that tree.",
+  "revision": "0ff725dfdaa44226bfa93a981c7195161a5c6f70",
+  "seen": "sha256:f760c5b1279ce6729dbf150204ff51de8dd6bc34e9d962196f9e39f8e9c06155",
+  "seen_address": "ba50b73dbe9ab2ca9596a45caeec12f215dc5240",
+  "subject": "01a27808-2845-70e9-8f17-2972e76e4bef",
+  "v": 1,
+  "verb": "approve"
+}
