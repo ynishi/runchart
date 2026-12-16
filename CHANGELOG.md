@@ -665,3 +665,14 @@ and this project adheres to
   default counts (`DEFAULT_BASELINE_RATE`, `DEFAULT_BASELINE_VALUE`,
   `DEFAULT_BASELINE_PERIODS`) moved to `domain::chart`;
   `domain::definitions` still gives them under the same names.
+- `compare` printed the difference of two rates as a proportion with no
+  unit (`+0.333`), where the methods of `analyse` print the same
+  difference in percentage points (`+33.3pt`): side by side the two
+  figures read a hundred times apart. `compare`, with `--by`, `--around`
+  and `--split-at` too, now prints the difference and the ends of its
+  interval in points with the unit (`difference (b - a): +2.5pt  95%
+  [-1.0pt, +6.0pt]`). The rates stay proportions. In the JSON the
+  `difference` of a row keeps its `value` and `interval` as proportions
+  and gains `unit` (`proportion`), so both documents name the unit of the
+  figure they give. A reader of the text that took the difference as a
+  proportion has to take it in points.

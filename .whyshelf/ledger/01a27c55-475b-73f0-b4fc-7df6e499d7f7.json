@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "b46c6dba6ed6be669465015d1da63b3d2e935b36",
+      "hash": "sha256:ea58ee7930a84b71bb5dc9ceda47d9c84925d8bc9c417ed7e2b759bb811839ea",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "fdd8ecf4078c1c12228b1372075652d91ef9841b",
+      "hash": "sha256:5f8dbe5b64cc3d5f6f5148db3ba86b8ef97d682f96083b8e9ce9510b5f8ffe60",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/tokenprobe_export.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "40b8ecc349fbef7e513a31a220682156b69ee0a3",
+      "hash": "sha256:af1ddd384f725ee9751050da7fa5b7bb9f4700067060aa1896a189f60e645016",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "29b3338d182aeeff883935dd76799393a3c0de11",
+      "hash": "sha256:2d149b7cfb2c18e17a41587997100dc0fd951d92abff9cd297393d9160ddb964",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797382293065,
+  "expires": null,
+  "frame": [
+    {
+      "address": "c3ededc01261e37928d5c2b648ac218f71c10d38",
+      "hash": "sha256:ebe4267014e164a28cd29aeb74ff39c57863ee88357a9fd13b9dfee26211fb6b",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "6"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26c13-bb29-75c0-85fe-05c12f6e508a"
+    }
+  ],
+  "id": "01a27c55-475b-73f0-b4fc-7df6e499d7f7",
+  "kind": "decision",
+  "reason": "The files of `compare` changed for fix/rate-difference-unit (the view prints the difference in points and its JSON names the unit, the docs of `mod.rs` and `lib.rs` say so, `tests/cli.rs` reads it); the tests the verifications describe pass on that tree, one of them reading the difference in points.",
+  "revision": "77903f48a397c511821cdf9e6135dacdf5a64131",
+  "seen": "sha256:521599683e0d3987dc5ea8931ac7d0c47e3a4990c56e9241856b31642595ffa9",
+  "seen_address": "72644178b578aea693fd66932e6ecb1c3845af0a",
+  "subject": "01a26c13-bb29-75c0-85fe-05c2209bfd7d",
+  "v": 1,
+  "verb": "approve"
+}

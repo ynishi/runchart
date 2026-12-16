@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797382292790,
+  "expires": null,
+  "frame": [
+    {
+      "address": "af38d6e6607044ed5fb8ff76d6fa4396262feda5",
+      "hash": "sha256:f0ef0bfb8615224a4abf50535ece4c764649678458a6f1364d90a5116886e286",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "41"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a27c4b-bc24-7571-92bd-1e94fb9f0d6a"
+    }
+  ],
+  "id": "01a27c55-461b-7190-b296-b00a67342523",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/rate-difference-unit: the documents state the unit `compare` prints a difference of two rates in and what its JSON names, as they are implemented, and `just check` passes on that tree.",
+  "revision": "77903f48a397c511821cdf9e6135dacdf5a64131",
+  "seen": "sha256:35ecbe7e701fbe383372bfe1b75bd186d2b4254264e4d4d5cdab33130c19bee6",
+  "seen_address": "d6e41acba2016c459f7511412b19dbb9dcc66c42",
+  "subject": "01a27c4b-bc24-7571-92bd-1e9574f611e7",
+  "v": 1,
+  "verb": "approve"
+}

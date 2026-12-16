@@ -1,0 +1,83 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "b46c6dba6ed6be669465015d1da63b3d2e935b36",
+      "hash": "sha256:ea58ee7930a84b71bb5dc9ceda47d9c84925d8bc9c417ed7e2b759bb811839ea",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "cb44472b2d94d8ae22da8bfb44c3e4b8c1bbdba3",
+      "hash": "sha256:4fb9eb712d3808d50f6cca9da793345412376dbc059ea07d44ecd65a1efaffe2",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/event.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "9e731fe8cd3a11eaea316f512264f12c7f57077b",
+      "hash": "sha256:b812d3654c263f0b80c35046672a07c1e58cf2a6665ef9bbb17ead96e704bfc7",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/slice.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "0bedc8adfb209c67fd89a4c5963ec6e2127c242e",
+      "hash": "sha256:6cf4c1e7ae8a5bc92bd1d6d37a40caa33f2c2ba54875b4f6df1ead637a472ad4",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/events.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "d8861619e48750f3b2b22cefe1fd9bbcb9f90d14",
+      "hash": "sha256:61afa9e2c83653e148b1d23a6e5fb7085d9358ea2f2baab945ee8c844c0695a2",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/time.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "29b3338d182aeeff883935dd76799393a3c0de11",
+      "hash": "sha256:2d149b7cfb2c18e17a41587997100dc0fd951d92abff9cd297393d9160ddb964",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797382293065,
+  "expires": null,
+  "frame": [
+    {
+      "address": "4121f9299621e4d8078455812ee614165c500f19",
+      "hash": "sha256:0264e19686a050fc2cbe8ab49a5e362f500d69751a00ece26730c82c75cc0164",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "20"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a26f10-f757-7176-b714-cc15ba91c6d0"
+    }
+  ],
+  "id": "01a27c55-4812-710e-bb6a-4de2dc2dd8d8",
+  "kind": "decision",
+  "reason": "The files of `compare` changed for fix/rate-difference-unit (the view prints the difference in points and its JSON names the unit, the docs of `mod.rs` and `lib.rs` say so, `tests/cli.rs` reads it); the tests the verifications describe pass on that tree, one of them reading the difference in points.",
+  "revision": "77903f48a397c511821cdf9e6135dacdf5a64131",
+  "seen": "sha256:de9b2269399ca72be169273f722f8e3aea705df380064f01729aaffec5db6bb1",
+  "seen_address": "f63b3d16c55681c00a7ceb7a917ebd4925958aca",
+  "subject": "01a26f10-f757-7176-b714-cc1607b312d0",
+  "v": 1,
+  "verb": "approve"
+}

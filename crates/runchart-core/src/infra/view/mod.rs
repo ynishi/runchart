@@ -159,7 +159,22 @@
 //! - `report` and `report --by` print `units of the slice: <n>` before the
 //!   figures and their JSON gains `units` beside `slice` (the documents of
 //!   the other commands do not have the key); the closing line of the
-//!   metrics left out gives the counts of a metric that reads some units.
+//!   metrics left out gives the counts of a metric that reads some units;
+//! - the `difference` of a row of `compare` gains `unit`, `proportion`: its
+//!   `value` and `interval` are proportions, as the rates of the groups.
+//!
+//! `compare` prints the difference of the two rates in percentage points,
+//! with the unit (`difference (b - a): +2.5pt  95% [-1.0pt, +6.0pt]`), as
+//! every finding prints a difference of rates (`latest minus before`,
+//! `other minus reference`): the same two rates give the same figure in the
+//! same unit from either command, where both read the same units (a split
+//! of `window-compare` places a unit by the moment of its judgement, and
+//! `compare --split-at` by its latest trial, so a unit judged after the
+//! moment can be on different sides). The rates themselves are proportions.
+//! The margin of the rule of the units left out is a parameter given as a
+//! proportion, and is printed as it was given. The
+//! JSON of `compare` keeps the difference as a proportion and names the
+//! unit; the JSON of a finding gives it in points and names that.
 //!
 //! `compare --around` and `compare --split-at` print a before/after reading
 //! a moment, in the envelope of `compare` with rows of their own form: the

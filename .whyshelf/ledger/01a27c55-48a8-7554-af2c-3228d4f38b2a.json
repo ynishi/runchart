@@ -1,0 +1,51 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "9e731fe8cd3a11eaea316f512264f12c7f57077b",
+      "hash": "sha256:b812d3654c263f0b80c35046672a07c1e58cf2a6665ef9bbb17ead96e704bfc7",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/slice.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "29b3338d182aeeff883935dd76799393a3c0de11",
+      "hash": "sha256:2d149b7cfb2c18e17a41587997100dc0fd951d92abff9cd297393d9160ddb964",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797382293065,
+  "expires": null,
+  "frame": [
+    {
+      "address": "00c8c7cd712828d2c647c0208cbb8b4493c5d6c7",
+      "hash": "sha256:10cb4e6797c0cd13716a40df061e1ab89f0af10faad815d8bce5e7a563682c04",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "29"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a2750a-bf50-70fd-b892-3d02abc458b4"
+    }
+  ],
+  "id": "01a27c55-48a8-7554-af2c-3228d4f38b2a",
+  "kind": "decision",
+  "reason": "The files of `compare` changed for fix/rate-difference-unit (the view prints the difference in points and its JSON names the unit, the docs of `mod.rs` and `lib.rs` say so, `tests/cli.rs` reads it); the tests the verifications describe pass on that tree, one of them reading the difference in points.",
+  "revision": "77903f48a397c511821cdf9e6135dacdf5a64131",
+  "seen": "sha256:b67bb47eca7c8841a9a79e2cca4bb567102319b644b8c66d7c52faf84e369bde",
+  "seen_address": "c1dc81f482699a52440b90cc3de2099345a4481b",
+  "subject": "01a2750a-bf50-70fd-b892-3d032726289c",
+  "v": 1,
+  "verb": "approve"
+}
