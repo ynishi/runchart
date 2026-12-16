@@ -676,3 +676,10 @@ and this project adheres to
   and gains `unit` (`proportion`), so both documents name the unit of the
   figure they give. A reader of the text that took the difference as a
   proportion has to take it in points.
+- The help showed the value of `--where-value` as `<NAME>=N>`: the name of
+  the value was `NAME>=N`, and the help puts a name between angle
+  brackets, so it read as `<NAME>` followed by `=N>`, a form the option
+  does not take. The value is now named `BOUND`, and the text of the
+  option says what a bound is (`NAME>=N`, `NAME>N`, `NAME<=N` or
+  `NAME<N`) and that it goes in quotes for the shell (`'cost>=10'`). The
+  option reads what it read.
