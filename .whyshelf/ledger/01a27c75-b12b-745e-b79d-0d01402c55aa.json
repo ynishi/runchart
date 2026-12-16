@@ -1,0 +1,43 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "e81d24038231640722d59980b08c8ba224557d69",
+      "hash": "sha256:de9e35e232bda1e6d95a65b2104fdfac8b40bb13855c6942e3c39e65758104f2",
+      "link": "tests",
+      "name": "crates/runchart/tests/hook_example.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797384417310,
+  "expires": null,
+  "frame": [
+    {
+      "address": "3cc2e3ccf7850026cd26dadb5255c3b4e7f8f573",
+      "hash": "sha256:15ae417df46fc2b87c41ba6ed151991e1fb67bd4b50f1e69d38d4984d8172180",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "45"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27c6b-1cb4-736c-a44f-302d065df8e7"
+    }
+  ],
+  "id": "01a27c75-b12b-745e-b79d-0d01402c55aa",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/hook-subagent-duration: the documents state the start the example hook notes for a sub-agent and the duration it gives the stop that follows, as they are written, and `just check` passes on that tree.",
+  "revision": "ef4472c329f2e04903ecf577965fc7b3dc7423da",
+  "seen": "sha256:3c85ebbdb8fe821f4fc51db1c6ca85cf8ec97ae80f6699ee1ed8be1f5de048c0",
+  "seen_address": "2d2b4306413b0b2db3a48f5707e6007ed534ff46",
+  "subject": "01a27c6b-1cb4-736c-a44f-302e8a354743",
+  "v": 1,
+  "verb": "approve"
+}

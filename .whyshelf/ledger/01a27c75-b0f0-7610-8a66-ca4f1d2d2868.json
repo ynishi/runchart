@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797384417310,
+  "expires": null,
+  "frame": [],
+  "id": "01a27c75-b0f0-7610-8a66-ca4f1d2d2868",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/hook-subagent-duration: the documents state the start the example hook notes for a sub-agent and the duration it gives the stop that follows, as they are written, and `just check` passes on that tree.",
+  "revision": "ef4472c329f2e04903ecf577965fc7b3dc7423da",
+  "seen": "sha256:8cc11aeb54b8b0917527be7e147af05c077e2b46113e07aa3242486610260ba8",
+  "seen_address": "bee0e2d1c2039394574846b9d277642be76913c5",
+  "subject": "01a27c6b-1cb4-736c-a44f-302bddd92189",
+  "v": 1,
+  "verb": "approve"
+}
