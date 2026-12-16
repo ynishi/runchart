@@ -28,7 +28,8 @@ writes nothing:
     PostToolUse         trial, cell "tool"          id, unit <- tool_use_id; duration <- duration_ms / 1000
                         judgement "tool-ok" good    unit <- tool_use_id
     PostToolUseFailure  the same trial              as above
-                        judgement "tool-ok" bad     reason <- "interrupted" if is_interrupt, else a label of error
+                        judgement "tool-ok" bad     reason <- "interrupted" if is_interrupt, else the kind
+                                                    of the failure (the list below)
     SubagentStart       no record                   the time of the start is noted for agent_id in
                                                     `<records file>.starts`
     SubagentStop        trial, cell <- agent_type   unit <- agent_id (a fresh UUID when missing);
@@ -39,8 +40,7 @@ writes nothing:
                         judgement "review"          of that trial, when last_assistant_message holds a line
                                                     "verdict: pass" (good) or "verdict: reject" (bad, reason "reject")
     UserPromptSubmit    trial, cell "prompt"        id, unit <- prompt_id
-    Interrupt           judgement "uninterrupted"   unit <- prompt_id, bad, reason <- a label of reason
-                                                    ("interrupted" when missing)
+    Interrupt           judgement "uninterrupted"   unit <- prompt_id, bad, reason "interrupted"
 
 Every trial: run <- session_id; at <- now (UTC); conditions tool <- tool_name
 (an MCP tool `mcp__server__tool` as `mcp:server`), session <- session_id,
@@ -51,10 +51,40 @@ characters and white space at the ends and cut to 120 characters. A judgement
 counts only for a unit that has a trial: the interrupted prompt is counted
 through its `prompt` trial, so register UserPromptSubmit too.
 
+The reason of a bad judgement is one of a fixed list, never a part of a text
+of the runtime. For a tool call that failed (`tool-ok`) it is `interrupted`,
+or the kind of the failure, the first of these whose words the first line of
+the error holds, in this order:
+
+    timeout        timed out, time out, timeout, deadline
+    rate-limit     rate limit, too many requests, quota
+    network        connection, socket, network, dns, unreachable, too many redirects, and the
+                   codes ECONN…, ENOTFOUND, ETIMEDOUT
+    denied         denied, not permitted, not allowed, forbidden, unauthorized, blocked,
+                   rejected, not owned
+    too-large      too large, too long, exceeds, exceeded, maximum
+    not-found      not found, no such, does not exist, not installed, cannot find
+    invalid-input  invalid, validation, deserialize, malformed, missing, unexpected, expected
+    exit-code      exit code, exit status, exited with code, non-zero
+    error          none of the above
+
+Each is a whole word of the line, in any case (`rate limit` also as `rate
+limited`, and the codes of `network` also inside a longer word); `KINDS` in
+the code is the list itself.
+
+For a sub-agent (`review`) it is `reject`, and for a prompt (`uninterrupted`)
+`interrupted`. The error text decides the kind and is not written: it often
+begins with a path or a name of the machine it ran on, and a label made of
+its words would carry that wherever a report of the records goes. Two errors
+of one kind are one row of `by-reason`; the tool is a condition of the trial,
+so `--param 'keys=["tool"]'` tells them apart by tool. The words of the list
+are a start: change `KINDS` to the failures your tools have, and keep each
+reason a word you chose.
+
 What it does not record: the content of prompts, of tool input and of tool
-output; the stage of a workflow; the attempt number; the cost. The cost is
-joined later from a usage export by the run key (`--usage` with `--prices`, or
-`--costs`).
+output, and the text of the error of a tool call; the stage of a workflow;
+the attempt number; the cost. The cost is joined later from a usage export
+by the run key (`--usage` with `--prices`, or `--costs`).
 
 The ids follow the rules of the records form (the module doc of the records
 reader states them): a trial id is unique over all the files given to one
@@ -156,11 +186,47 @@ def clean(value, limit=120):
     return text[:limit].strip()
 
 
-def label(text, default):
-    """A short reason: the first words of a text, in [a-z0-9-], at most 40 characters."""
-    head = re.split(r"[:\n]", text[:400].lower(), maxsplit=1)[0] if isinstance(text, str) else ""
-    words = re.findall(r"[a-z0-9]+", head)[:4]
-    return "-".join(words)[:40].strip("-") or default
+# The kinds of a failed tool call, in the order they are tried: the reason of
+# a bad judgement of `tool-ok` is the first whose words the first line of the
+# error holds, or OTHER. A kind is a fixed word: nothing of the error text is
+# written, so no path, host or name of the machine reaches the records.
+KINDS = (
+    ("timeout", r"\btimed?[ -]?out\b|\bdeadline\b"),
+    ("rate-limit", r"\brate[ -]?limit|\btoo many requests\b|\bquota\b"),
+    (
+        "network",
+        r"econn|enotfound|etimedout|\bsocket\b|\bconnection\b|\bnetwork\b|\bdns\b|\btoo many redirects\b|\bunreachable\b",
+    ),
+    (
+        "denied",
+        r"\bdenied\b|\bnot permitted\b|\bnot allowed\b|\bforbidden\b|\bunauthori[sz]ed\b|\bblocked\b|\brejected\b|\bnot owned\b",
+    ),
+    ("too-large", r"\btoo large\b|\btoo long\b|\bexceed(?:s|ed)\b|\bmaximum\b"),
+    ("not-found", r"\bnot found\b|\bno such\b|\bdoes not exist\b|\bnot installed\b|\bcannot find\b"),
+    (
+        "invalid-input",
+        r"\binvalid\b|\bvalidation\b|\bdeserialize\b|\bmalformed\b|\bmissing\b|\bunexpected\b|\bexpected\b",
+    ),
+    ("exit-code", r"\bexit(?:ed)?(?: with)? (?:code|status)\b|\bnon-zero\b"),
+)
+KINDS = tuple((kind, re.compile(words)) for kind, words in KINDS)
+OTHER = "error"
+
+
+def kind_of(text):
+    """The kind of a failure, one of KINDS or OTHER, from the first line of its error text.
+
+    Only the first line is read: the rest of an error is often the output of
+    the tool, which holds words of any kind. The text decides the kind and no
+    part of it is returned.
+    """
+    if not isinstance(text, str):
+        return OTHER
+    head = text.strip().split("\n", 1)[0][:400].lower()
+    for kind, words in KINDS:
+        if words.search(head):
+            return kind
+    return OTHER
 
 
 def tool_label(name):
@@ -266,7 +332,7 @@ def records_of(hook, path):
         elif hook.get("is_interrupt") is True:
             reason = "interrupted"
         else:
-            reason = label(hook.get("error"), "error")
+            reason = kind_of(hook.get("error"))
         return [trial(hook, ident, "tool"), judgement("tool-ok", "unit", ident, reason)]
     if event == "SubagentStop":
         # A sub-agent stops again after each further message to it, and the
@@ -298,8 +364,8 @@ def records_of(hook, path):
         return [trial(hook, ident, "prompt")] if ident else []
     if event == "Interrupt":
         ident = clean(hook.get("prompt_id"))
-        reason = label(hook.get("reason"), "interrupted")
-        return [judgement("uninterrupted", "unit", ident, reason)] if ident else []
+        # The reason the runtime gives is a text of its own; none of it is kept.
+        return [judgement("uninterrupted", "unit", ident, "interrupted")] if ident else []
     return []
 
 

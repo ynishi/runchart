@@ -225,6 +225,132 @@ fn a_sub_agent_whose_start_was_noted_has_a_duration_on_the_stop_that_follows_it(
 }
 
 #[test]
+fn the_reason_of_a_failed_tool_call_is_a_kind_of_a_fixed_list_and_no_part_of_the_error() {
+    if !python_is_there() {
+        eprintln!("python3 is not on the PATH; the example hook is not run");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("runchart-hook-kinds-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let records = dir.join("records.jsonl");
+    let errors = dir.join("records.jsonl.errors");
+    let _ = std::fs::remove_file(&records);
+    let _ = std::fs::remove_file(&errors);
+
+    // Errors that begin with a path, a host or an address of the machine
+    // they ran on, and the kind each is to get. Only the first line is
+    // read: the second line of the third holds words of another kind.
+    let cases = [
+        (
+            "/work/someone/project/secret-name.txt: Permission denied",
+            "denied",
+        ),
+        ("/var/data/private-dir/report.csv not found", "not-found"),
+        (
+            "Exit code 2\n/opt/tools/bin/build: permission denied, not found",
+            "exit-code",
+        ),
+        ("connect ECONNREFUSED 192.0.2.7:8443", "network"),
+        ("Request to host.internal.example timed out", "timeout"),
+        ("D:\\Shared\\someone\\big.bin is too large", "too-large"),
+        ("Rate limited by the service at 192.0.2.7", "rate-limit"),
+        ("Invalid value for /etc/private-dir/thing", "invalid-input"),
+        ("something odd happened in /srv/app/private-dir", "error"),
+    ];
+    for (index, (error, _)) in cases.iter().enumerate() {
+        let input = serde_json::json!({
+            "hook_event_name": "PostToolUseFailure",
+            "session_id": "session-0001",
+            "tool_name": "Bash",
+            "tool_use_id": format!("call-{index}"),
+            "error": error,
+            "is_interrupt": false,
+        });
+        assert_quiet_success(&hook(&dir, &records, input.to_string().as_bytes()), error);
+    }
+    // An interrupted call, and a failure with no error text.
+    for (ident, interrupted) in [("call-interrupted", true), ("call-silent", false)] {
+        let input = serde_json::json!({
+            "hook_event_name": "PostToolUseFailure",
+            "tool_name": "Bash",
+            "tool_use_id": ident,
+            "is_interrupt": interrupted,
+        });
+        assert_quiet_success(&hook(&dir, &records, input.to_string().as_bytes()), ident);
+    }
+    // An interrupt of a prompt, whose reason is a text of the runtime.
+    let input = std::fs::read(root().join("examples/hooks/samples/interrupt.json")).unwrap();
+    assert_quiet_success(&hook(&dir, &records, &input), "interrupt");
+    assert!(!errors.exists(), "{:?}", std::fs::read_to_string(&errors));
+
+    let written = std::fs::read_to_string(&records).unwrap();
+    let reason_of = |unit: &str| -> String {
+        written
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+            .find(|record| record["kind"] == "judgement" && record["unit"] == unit)
+            .unwrap_or_else(|| panic!("{unit}: {written}"))["reason"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    for (index, (error, kind)) in cases.iter().enumerate() {
+        assert_eq!(reason_of(&format!("call-{index}")), *kind, "{error}");
+    }
+    assert_eq!(reason_of("call-interrupted"), "interrupted");
+    assert_eq!(reason_of("call-silent"), "error");
+    assert_eq!(reason_of("prompt-0002"), "interrupted");
+    // Every reason is a word of the list the doc of the hook gives.
+    let listed = [
+        "interrupted",
+        "timeout",
+        "rate-limit",
+        "network",
+        "denied",
+        "too-large",
+        "not-found",
+        "invalid-input",
+        "exit-code",
+        "error",
+    ];
+    for line in written.lines() {
+        let record: serde_json::Value = serde_json::from_str(line).unwrap();
+        if let Some(reason) = record.get("reason").and_then(|reason| reason.as_str()) {
+            assert!(listed.contains(&reason), "{line}");
+        }
+    }
+    // Nothing of the texts is in the records: no path, host, address or
+    // word of the runtime's reason.
+    for part in [
+        "someone",
+        "secret-name",
+        "private-dir",
+        "192.0.2",
+        "internal.example",
+        "/work",
+        "/var",
+        "/opt",
+        "/srv",
+        "Shared",
+        "cancelled",
+    ] {
+        assert!(!written.contains(part), "{part}: {written}");
+    }
+
+    // The records are read, and `by-reason` lists the kinds.
+    let listing = Command::new(env!("CARGO_BIN_EXE_runchart"))
+        .args(["analyse", "--method", "by-reason", "--metric", "tool-ok"])
+        .arg(&records)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(listing.stdout.clone()).unwrap();
+    assert_eq!(listing.status.code(), Some(0), "{listing:?}");
+    for kind in ["invalid-input", "rate-limit", "not-found", "exit-code"] {
+        assert!(text.contains(kind), "{kind}: {text}");
+    }
+}
+
+#[test]
 fn the_example_hook_writes_records_that_are_all_read() {
     if !python_is_there() {
         eprintln!("python3 is not on the PATH; the example hook is not run");

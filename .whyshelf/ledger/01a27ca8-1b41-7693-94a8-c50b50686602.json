@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797387721317,
+  "expires": null,
+  "frame": [],
+  "id": "01a27ca8-1b41-7693-94a8-c50b50686602",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/hook-reason-kinds: the documents state the kinds the example hook gives a failed tool call and that no part of a text is written, as they are implemented, and `just check` passes on that tree.",
+  "revision": "2e191114e451277d87b0b1e587e298459c1054dd",
+  "seen": "sha256:ab1876eab138c2e602637fc8234e75303e961c2bc10a35981a1238f4ac35e921",
+  "seen_address": "05894869ba19e32dcd8d3a802d7baf866020ac57",
+  "subject": "01a27c9d-bdaa-711b-8307-58fe00318123",
+  "v": 1,
+  "verb": "approve"
+}
