@@ -696,3 +696,20 @@ and this project adheres to
   what the one verdict it writes for a sub-agent means; no new verdict is
   made from the stop. Register `SubagentStart` to get the durations;
   records written without it are read as before.
+- `examples/hooks/record.py` made the reason of a bad judgement from the
+  first words of a text of the runtime: of the error of a tool call, and
+  of the reason of an interrupt. Texts that begin alike got one label
+  whatever they meant, a text that begins with a word of no meaning got
+  that word, and an error that begins with a path, a host or an address
+  of the machine it ran on put that into the records, to go wherever a
+  report of them goes. The reason is now a word of a fixed list: for a
+  tool call that failed, `interrupted` or the kind of the failure
+  (`timeout`, `rate-limit`, `network`, `denied`, `too-large`,
+  `not-found`, `invalid-input`, `exit-code`, or `error` for none of
+  these), decided from the first line of the error and holding no part of
+  it; for an interrupted prompt, `interrupted`. The doc of the hook lists
+  the kinds and the words that decide each. Records written before keep
+  the labels they have. Their bad judgements of `tool-ok` and
+  `uninterrupted` may hold a part of an error or of a reason, a path
+  among them: put `error` in place of their `reason`, or leave those lines
+  out, before a report of them is shared.
