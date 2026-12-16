@@ -133,12 +133,16 @@ struct Common {
     /// is bad with this reason; may be given several times.
     #[arg(long, value_name = "LENS=REASON")]
     reason: Vec<String>,
-    /// Only units whose value is on this side of a bound: NAME>=N, NAME>N,
-    /// NAME<=N or NAME<N, with cost, duration, @trials or the name of a
-    /// value, summed over the unit's trials as a metric of it reads it
-    /// (@trials is their count); may be given several times. A unit without
-    /// the value is left out, and the output says how many.
-    #[arg(long = "where-value", value_name = "NAME>=N")]
+    /// Only units whose value is on this side of a bound. BOUND is a name,
+    /// a comparison and a number: NAME>=N, NAME>N, NAME<=N or NAME<N, in
+    /// quotes for the shell ('cost>=10'). NAME is cost, duration, @trials
+    /// or the name of a value, summed over the unit's trials as a metric
+    /// of it reads it (@trials is their count); may be given several
+    /// times. A unit without the value is left out, and the output says
+    /// how many.
+    // The value name holds no `<` or `>`: the help puts it between angle
+    // brackets, and `<NAME>=N>` read as a form the option does not take.
+    #[arg(long = "where-value", value_name = "BOUND")]
     values: Vec<String>,
     /// Only units whose latest trial is at or after this moment (RFC 3339)
     /// or the start of this date (YYYY-MM-DD, at --utc-offset).
