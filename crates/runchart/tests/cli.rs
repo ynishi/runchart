@@ -645,7 +645,7 @@ fn compare_by_a_condition_gives_figures_and_no_verdict() {
     let text = stdout(&output);
     assert!(text.contains("groups split after the fact"), "{text}");
     assert!(
-        text.contains("difference (treatment - control): +1.000"),
+        text.contains("difference (treatment - control): +100.0pt  95% ["),
         "{text}"
     );
     assert!(
@@ -1662,6 +1662,63 @@ fn a_window_split_at_a_date_compares_the_units_before_with_those_from_it_on() {
             .map(str::to_owned)
     };
     assert!(difference(&text).is_some(), "{text}");
+    // `compare --split-at` of the same moment reads the same two rates, 4/4
+    // against 2/3, and prints their difference as the same figure in the
+    // same unit: a third, in points.
+    let compared = runchart(
+        &["compare", "--split-at", "2026-12-01", "--metric", "review"],
+        &[&file],
+    );
+    assert_eq!(compared.status.code(), Some(0), "{}", stderr(&compared));
+    let compared = stdout(&compared);
+    let of_compare = compared
+        .lines()
+        .find_map(|line| line.strip_prefix("    difference (from it on - before): "))
+        .and_then(|rest| rest.split_once("  95% ["))
+        .map(|(figure, _)| figure.to_owned());
+    let of_window = difference(&text)
+        .and_then(|line| line.split_once(": ").map(|(_, figure)| figure.to_owned()));
+    assert_eq!(of_compare.as_deref(), Some("+33.3pt"), "{compared}");
+    assert_eq!(of_compare, of_window, "{compared}\n{text}");
+    // The ends of the interval are in points too.
+    assert!(
+        compared.lines().any(|line| {
+            line.starts_with("    difference (from it on - before): +33.3pt  95% [")
+                && line.matches("pt").count() == 3
+                && line.ends_with("pt]")
+        }),
+        "{compared}"
+    );
+    // Each JSON names the unit of its figure: `compare` gives the
+    // difference as a proportion, as it gives the rates, and the finding
+    // gives it in points.
+    let json: serde_json::Value = serde_json::from_str(&stdout(&runchart(
+        &[
+            "compare",
+            "--json",
+            "--split-at",
+            "2026-12-01",
+            "--metric",
+            "review",
+        ],
+        &[&file],
+    )))
+    .unwrap();
+    let of_compare = &json["rows"][0]["difference"];
+    assert_eq!(of_compare["unit"], "proportion", "{json}");
+    let proportion = of_compare["value"].as_f64().unwrap();
+    assert!((proportion - 1.0 / 3.0).abs() < 1e-9, "{json}");
+    let json: serde_json::Value =
+        serde_json::from_str(&stdout(&split(&["--param", "split=2026-12-01", "--json"]))).unwrap();
+    let of_window = json["rows"][0]["figures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|figure| figure["label"] == "latest minus before")
+        .unwrap_or_else(|| panic!("{json}"));
+    assert_eq!(of_window["unit"], "points", "{json}");
+    let points = of_window["value"].as_f64().unwrap();
+    assert!((points - proportion * 100.0).abs() < 1e-9, "{json}");
     // At +09:00 the date starts in the afternoon of 11-30 in UTC: every
     // unit is from it on, and nothing is compared.
     let shifted = stdout(&split(&[

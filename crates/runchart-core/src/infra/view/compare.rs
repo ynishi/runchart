@@ -80,6 +80,22 @@ pub(super) fn outcome_text(outcome: Outcome) -> &'static str {
     }
 }
 
+/// The difference of two rates with its interval, in percentage points as
+/// every finding prints one (`+2.5pt  95% [-1.0pt, +6.0pt]`): the rates are
+/// proportions, and the difference is theirs times 100, with the unit
+/// written. The one place `compare` writes the difference of the rates of
+/// its two groups. The margin of the rule of the units left out is a
+/// parameter given as a proportion and is printed as it was given.
+pub(super) fn difference_text(difference: Difference) -> String {
+    let points = |proportion: f64| scalar_text(proportion * 100.0, Unit::Points);
+    format!(
+        "{}  95% [{}, {}]",
+        points(difference.value),
+        points(difference.lower),
+        points(difference.upper)
+    )
+}
+
 pub(super) fn group_text(name: &str, estimate: &RateEstimate) -> String {
     format!(
         "    {name}: {}/{}  rate {}  95% {}\n",
@@ -112,12 +128,10 @@ pub(super) fn compare_row_text(row: &CompareRow, offset: UtcOffset) -> String {
     text.push_str(&group_text(&row.split.other, row.comparison.other()));
     match row.comparison.difference() {
         Some(difference) => text.push_str(&format!(
-            "    difference ({} - {}): {:+.3}  95% [{:+.3}, {:+.3}]\n",
+            "    difference ({} - {}): {}\n",
             row.split.other,
             row.split.reference,
-            difference.value,
-            difference.lower,
-            difference.upper
+            difference_text(difference)
         )),
         None => text.push_str("    difference: -  (a group has nothing counted)\n"),
     }
@@ -198,8 +212,8 @@ pub(super) fn before_after_row_text(row: &BeforeAfterRow, offset: UtcOffset) -> 
     ));
     match row.comparison.difference() {
         Some(difference) => text.push_str(&format!(
-            "    difference (from it on - before): {:+.3}  95% [{:+.3}, {:+.3}]\n",
-            difference.value, difference.lower, difference.upper
+            "    difference (from it on - before): {}\n",
+            difference_text(difference)
         )),
         None => text.push_str("    difference: -  (a side has nothing counted)\n"),
     }
@@ -387,6 +401,10 @@ pub(super) struct GroupDto<'a> {
 pub(super) struct DifferenceDto {
     pub(super) value: f64,
     pub(super) interval: [f64; 2],
+    /// The unit of the value and of the interval: `proportion`, as the
+    /// rates of the groups are. The text prints the same difference in
+    /// points. Added to version 1.
+    pub(super) unit: UnitDto,
 }
 
 #[derive(Serialize)]
@@ -422,6 +440,7 @@ pub(super) fn difference_dto(difference: Difference) -> DifferenceDto {
     DifferenceDto {
         value: difference.value,
         interval: [difference.lower, difference.upper],
+        unit: unit_dto(Unit::Proportion),
     }
 }
 

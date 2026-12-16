@@ -340,7 +340,10 @@
 //!   episode), those within `--event-window` (7 days by default) before it.
 //! - `compare` prints the defined experiments (all, or the one named), each
 //!   with its figures and, once both groups reached the declared count, its
-//!   verdict. An experiment whose two groups do not overlap in time at all
+//!   verdict. The difference of the two rates is in percentage points
+//!   with its unit (`+2.5pt  95% [-1.0pt, +6.0pt]`), as the methods of
+//!   `analyse` print one; the rates are proportions. An experiment whose
+//!   two groups do not overlap in time at all
 //!   is printed with the time of each group, a note, and no verdict: one
 //!   group came after the other. With `--by` it compares two groups split after the fact on one
 //!   metric, and gives figures and no verdict; `--cost <ID>` (with `--by`,
