@@ -1,0 +1,43 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "29b3338d182aeeff883935dd76799393a3c0de11",
+      "hash": "sha256:2d149b7cfb2c18e17a41587997100dc0fd951d92abff9cd297393d9160ddb964",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797382292790,
+  "expires": null,
+  "frame": [
+    {
+      "address": "d6e41acba2016c459f7511412b19dbb9dcc66c42",
+      "hash": "sha256:35ecbe7e701fbe383372bfe1b75bd186d2b4254264e4d4d5cdab33130c19bee6",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "43"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a27c4b-bc24-7571-92bd-1e9574f611e7"
+    }
+  ],
+  "id": "01a27c55-462c-774e-b869-795e577cbeda",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/rate-difference-unit: the documents state the unit `compare` prints a difference of two rates in and what its JSON names, as they are implemented, and `just check` passes on that tree.",
+  "revision": "77903f48a397c511821cdf9e6135dacdf5a64131",
+  "seen": "sha256:42a90d77b0fefd42e6b977d9d02f1d97dff0af12ce1043795cf9edb5cc45d08a",
+  "seen_address": "64cadb542245c671c08429a356b267be60c8aac0",
+  "subject": "01a27c4b-bc24-7571-92bd-1e964f8ac92e",
+  "v": 1,
+  "verb": "approve"
+}
