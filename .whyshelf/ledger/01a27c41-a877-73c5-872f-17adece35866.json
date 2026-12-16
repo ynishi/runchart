@@ -1,0 +1,67 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "a2dd9e6d01b2eb4adde7f273151511e7c782687c",
+      "hash": "sha256:384cefba6e5e2f88ccb2a95c15572de210d665e140e09f56240f21b8f4a134d0",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/usage_prices.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "40b8ecc349fbef7e513a31a220682156b69ee0a3",
+      "hash": "sha256:af1ddd384f725ee9751050da7fa5b7bb9f4700067060aa1896a189f60e645016",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "e14d0ed04f48d82d96da4045b6f79fbf03e37392",
+      "hash": "sha256:2f23f5d575e4e74e6f13eb0f2803252c5fcea3739617ee62642a997938140195",
+      "link": "tests",
+      "name": "crates/runchart/src/lib.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2c057128ed064843aee3e7c82f8b03245f34705b",
+      "hash": "sha256:06358951848d110ab099f45c95fde60fc573a513edee43473adf5a14d0a741e0",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797381006967,
+  "expires": null,
+  "frame": [
+    {
+      "address": "77fc0c20a814c2518456ceb5bf0f141ad2fe3af8",
+      "hash": "sha256:62129f688ac305de49086df3559f285b21b6e7c111fb417dea186d8686ce6c8d",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "26"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a273e9-9fa5-7549-8da1-4b813a28ecd7"
+    }
+  ],
+  "id": "01a27c41-a877-73c5-872f-17adece35866",
+  "kind": "decision",
+  "reason": "The files of the `xmr` analysis changed for fix/xmr-default-reference (`classic.rs` takes the default baseline and notes it, `chart/mod.rs` writes how its count was chosen and the view calls that, `tests/cli.rs` gained assertions); the tests the verifications describe pass on that tree.",
+  "revision": "f3714c40bfefc764b8276357ffef8d7e3955a794",
+  "seen": "sha256:a51b1f92b5fbc12ed1a0f31fd3aa5cfe3865312e3e2d5c66b26587497904202a",
+  "seen_address": "3b58980a7155e2f51b8d4531e37603b27b39b89f",
+  "subject": "01a273e9-9fa5-7549-8da1-4b8250d1bcfa",
+  "v": 1,
+  "verb": "approve"
+}

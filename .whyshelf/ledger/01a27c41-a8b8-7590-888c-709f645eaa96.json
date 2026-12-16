@@ -1,0 +1,59 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "ae1f04279b6739c076f92fb4f3d4e93abd12fafb",
+      "hash": "sha256:3589b807370a52923527925c2fd33043636e9052401c116650689f2ffba70c75",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/analysis/window.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "183267022f5410f5db854a3045c193b45f245f03",
+      "hash": "sha256:203c99aa43a746f357c334cde189a405cb33cde632f5d33c34a03f44ea501ac3",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2c057128ed064843aee3e7c82f8b03245f34705b",
+      "hash": "sha256:06358951848d110ab099f45c95fde60fc573a513edee43473adf5a14d0a741e0",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797381006967,
+  "expires": null,
+  "frame": [
+    {
+      "address": "3b4185b8c49c3b7b6c7e03cca065268f445f0592",
+      "hash": "sha256:ad0cfb8e67c2f75abfac34ba15a37663561ce3c5834c7a5f7bb95c75f9337113",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "30"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a276fa-1473-75de-8fdf-7cb3026705c2"
+    }
+  ],
+  "id": "01a27c41-a8b8-7590-888c-709f645eaa96",
+  "kind": "decision",
+  "reason": "The files of the `xmr` analysis changed for fix/xmr-default-reference (`classic.rs` takes the default baseline and notes it, `chart/mod.rs` writes how its count was chosen and the view calls that, `tests/cli.rs` gained assertions); the tests the verifications describe pass on that tree.",
+  "revision": "f3714c40bfefc764b8276357ffef8d7e3955a794",
+  "seen": "sha256:d5844e390bfbe69eed1ae7cb44511e1a67f69c5fc910bf2459a570ea01fb629f",
+  "seen_address": "ece330c37845084aaf185fced426d865493e0bc1",
+  "subject": "01a276fa-1473-75de-8fdf-7cb4ddbb4652",
+  "v": 1,
+  "verb": "approve"
+}

@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797381006689,
+  "expires": null,
+  "frame": [],
+  "id": "01a27c41-a62f-7521-a60f-0b92c6c9eea8",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/xmr-default-reference: the documents state the default baseline `xmr` takes without `reference` and the note of its finding as they are implemented, and `just check` passes on that tree.",
+  "revision": "f3714c40bfefc764b8276357ffef8d7e3955a794",
+  "seen": "sha256:a3b0d5acc7a0ab48cf4a30934f8b1e6553015d53545a44711d0f03853f9875d4",
+  "seen_address": "36e0057c5a305163e051ad9050e7bfa0f5387e75",
+  "subject": "01a27c3b-76ce-71fc-baee-117de9681c72",
+  "v": 1,
+  "verb": "approve"
+}
