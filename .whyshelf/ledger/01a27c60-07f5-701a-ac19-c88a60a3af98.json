@@ -1,0 +1,33 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797382997742,
+  "expires": null,
+  "frame": [
+    {
+      "address": "3dc21fc305630bdb80c787b880754d4c3e889a26",
+      "hash": "sha256:c12618ba2c954ac5c500f1d39388649661eda5d7f48c448b33153f63ee0e4bfc",
+      "key": {
+        "book": "requirement",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "REQ",
+          "tail": {
+            "kind": "number",
+            "value": "42"
+          }
+        }
+      },
+      "link": "serves",
+      "target": "01a27c5d-24f0-7687-acb7-a04ad02630d1"
+    }
+  ],
+  "id": "01a27c60-07f5-701a-ac19-c88a60a3af98",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/where-value-help: the documents state the name and the text the help shows for `--where-value` as they are written, and `just check` passes on that tree.",
+  "revision": "0ff725dfdaa44226bfa93a981c7195161a5c6f70",
+  "seen": "sha256:8a35075037f97a0f2c4bcb4add8793e45efa972d2137121b7ea17942ed4fbb9a",
+  "seen_address": "b3327db9877d643b67782a9df944527f886b8f23",
+  "subject": "01a27c5d-24f0-7687-acb7-a04bf0986b04",
+  "v": 1,
+  "verb": "approve"
+}

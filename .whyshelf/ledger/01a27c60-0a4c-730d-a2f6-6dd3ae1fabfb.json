@@ -1,0 +1,107 @@
+{
+  "actor": "Yutaka Nishimura",
+  "artifacts": [
+    {
+      "address": "b46c6dba6ed6be669465015d1da63b3d2e935b36",
+      "hash": "sha256:ea58ee7930a84b71bb5dc9ceda47d9c84925d8bc9c417ed7e2b759bb811839ea",
+      "link": "tests",
+      "name": "crates/runchart-core/src/app/usecase/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "2710680d8d816ed51c128e863ecd20787127a31e",
+      "hash": "sha256:55dd67b7997167fb49099cd9a1bab8c9cbc0a3aeb9897918dbd5feb91449ecc2",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/cusum.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "aab6d34f15a717a59b698c11cb79e2d60a0c2637",
+      "hash": "sha256:f08a38d49703042263409d7080bf7291979d04dd4b535a557ffef160b120d0e9",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/mod.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "a4bb90e1728da7efe8ee30f2401f42f687c53ade",
+      "hash": "sha256:86bbd86ad736298e52dce4185b681d8e44e211654d85b628227318af44a711b2",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/p_chart.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "bfaae700b94ad747412832f8886cdf920b4a1750",
+      "hash": "sha256:81ffba1da5a6ac3db181373b7ab24a2a05a6c03840fda44c373ddfb63d029e63",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/chart/xmr.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "bda88f57f95e9d5f1510932b62d08d3b9807ef6c",
+      "hash": "sha256:f7b8a5caaf08d16496d8333c0e31a2bc144caa360b0df088dd1b503cfb92f818",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/definitions.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "4eb0d350cafdca33b60ea972dee133ac8acd34de",
+      "hash": "sha256:bdc7e8bb0953d0709d43d15bdad26b086f5158caca4ac283f8e6e0b19a8c6dd7",
+      "link": "tests",
+      "name": "crates/runchart-core/src/domain/estimate.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "40b8ecc349fbef7e513a31a220682156b69ee0a3",
+      "hash": "sha256:af1ddd384f725ee9751050da7fa5b7bb9f4700067060aa1896a189f60e645016",
+      "link": "tests",
+      "name": "crates/runchart-core/src/infra/view/tests.rs",
+      "space": "file",
+      "state": "present"
+    },
+    {
+      "address": "6f5312238e6e2510564cc2b4cdfd00586c11af33",
+      "hash": "sha256:6a31d0b61d038e21e5c9425ef792b8b3e92cf1a8d157e6555febb7c6d25db5f3",
+      "link": "tests",
+      "name": "crates/runchart/tests/cli.rs",
+      "space": "file",
+      "state": "present"
+    }
+  ],
+  "at": 1797382998056,
+  "expires": null,
+  "frame": [
+    {
+      "address": "c5527a94dc89758175d6f3a98102582e5f090843",
+      "hash": "sha256:177374bf0d07cdb88a41abb54eb6926e511190983ec616d5f48df31ca4338bf7",
+      "key": {
+        "book": "decision",
+        "form": {
+          "kind": "prefixed",
+          "prefix": "DEC",
+          "tail": {
+            "kind": "number",
+            "value": "22"
+          }
+        }
+      },
+      "link": "checks",
+      "target": "01a2705c-37ab-72d7-9e3f-a9e2c1b9f142"
+    }
+  ],
+  "id": "01a27c60-0a4c-730d-a2f6-6dd3ae1fabfb",
+  "kind": "decision",
+  "reason": "The command line changed for fix/where-value-help (`main.rs` names the value of `--where-value` `BOUND` and says what a bound is, the usage in `lib.rs` matches, `tests/cli.rs` gained a test of the help); the tests the verifications describe pass on that tree.",
+  "revision": "0ff725dfdaa44226bfa93a981c7195161a5c6f70",
+  "seen": "sha256:818b3b3fa72cf343ca896bf4403ecdab882754dedf9869f6fd9c86757cec8c55",
+  "seen_address": "859739e3b10db5ed26f00e94e978a3853f05660e",
+  "subject": "01a2705c-37af-7261-9850-9f87bc0efb24",
+  "v": 1,
+  "verb": "approve"
+}

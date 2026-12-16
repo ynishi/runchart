@@ -1,0 +1,15 @@
+{
+  "actor": "Yutaka Nishimura",
+  "at": 1797382997742,
+  "expires": null,
+  "frame": [],
+  "id": "01a27c60-07e2-717d-a809-1b028f1ed310",
+  "kind": "decision",
+  "reason": "Read against the tree of fix/where-value-help: the documents state the name and the text the help shows for `--where-value` as they are written, and `just check` passes on that tree.",
+  "revision": "0ff725dfdaa44226bfa93a981c7195161a5c6f70",
+  "seen": "sha256:c12618ba2c954ac5c500f1d39388649661eda5d7f48c448b33153f63ee0e4bfc",
+  "seen_address": "3dc21fc305630bdb80c787b880754d4c3e889a26",
+  "subject": "01a27c5d-24f0-7687-acb7-a04ad02630d1",
+  "v": 1,
+  "verb": "approve"
+}

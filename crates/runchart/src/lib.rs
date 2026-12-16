@@ -181,11 +181,10 @@
 //!   --reason <LENS=REASON> only units whose standing judgement of the lens
 //!                          (always the latest) is bad with this reason
 //!                          (repeatable)
-//!   --where-value <NAME>=N>
-//!                          only units whose value is on this side of a
-//!                          bound: NAME>=N, NAME>N, NAME<=N or NAME<N, with
-//!                          cost, duration, @trials or a named value
-//!                          (repeatable)
+//!   --where-value <BOUND>  only units whose value is on this side of a
+//!                          bound: NAME>=N, NAME>N, NAME<=N or NAME<N (in
+//!                          quotes for the shell), with cost, duration,
+//!                          @trials or a named value (repeatable)
 //!   --since <MOMENT|DATE>  only units whose latest trial is at or after this
 //!                          RFC 3339 moment, or the start of this date
 //!   --until <MOMENT|DATE>  only units whose latest trial is before it

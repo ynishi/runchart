@@ -1577,6 +1577,38 @@ fn where_value_selects_units_by_a_value_and_counts_those_without_it() {
 }
 
 #[test]
+fn the_help_of_where_value_names_a_value_that_cannot_be_misread_and_the_four_comparisons() {
+    // Every command that takes a slice shows the option the same way, in
+    // the long help and the short one.
+    let commands = ["report", "chart", "compare", "analyse", "agree"];
+    for (command, flag) in commands
+        .into_iter()
+        .flat_map(|command| [(command, "--help"), (command, "-h")])
+    {
+        let output = runchart(&[command, flag], &[]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let help = stdout(&output);
+        // The name of the value, between the brackets the help adds, holds
+        // no bracket of its own.
+        assert!(help.contains("--where-value <BOUND>"), "{command}: {help}");
+        assert!(!help.contains("<NAME>=N>"), "{command}: {help}");
+        // The text of the option, whatever the width it was wrapped at.
+        let text: String = help
+            .split_once("--where-value <BOUND>")
+            .unwrap()
+            .1
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(
+            text.contains("NAME>=N, NAME>N, NAME<=N or NAME<N"),
+            "{command}: {help}"
+        );
+        assert!(text.contains("'cost>=10'"), "{command}: {help}");
+    }
+}
+
+#[test]
 fn compare_by_month_compares_two_periods_as_two_groups() {
     let dir = workdir("compare-month");
     let file = write(&dir, "records.jsonl", &two_months());
