@@ -15,6 +15,7 @@ runtimes): the same command for each event below.
     {"hooks": {
       "PostToolUse":        [{"hooks": [{"type": "command", "command": "python3 /path/to/runchart/examples/hooks/record.py"}]}],
       "PostToolUseFailure": [{"hooks": [{"type": "command", "command": "python3 /path/to/runchart/examples/hooks/record.py"}]}],
+      "SubagentStart":      [{"hooks": [{"type": "command", "command": "python3 /path/to/runchart/examples/hooks/record.py"}]}],
       "SubagentStop":       [{"hooks": [{"type": "command", "command": "python3 /path/to/runchart/examples/hooks/record.py"}]}],
       "UserPromptSubmit":   [{"hooks": [{"type": "command", "command": "python3 /path/to/runchart/examples/hooks/record.py"}]}],
       "Interrupt":          [{"hooks": [{"type": "command", "command": "python3 /path/to/runchart/examples/hooks/record.py"}]}]
@@ -28,9 +29,13 @@ writes nothing:
                         judgement "tool-ok" good    unit <- tool_use_id
     PostToolUseFailure  the same trial              as above
                         judgement "tool-ok" bad     reason <- "interrupted" if is_interrupt, else a label of error
+    SubagentStart       no record                   the time of the start is noted for agent_id in
+                                                    `<records file>.starts`
     SubagentStop        trial, cell <- agent_type   unit <- agent_id (a fresh UUID when missing);
                                                     id <- the unit, "@", the time to the microsecond;
-                                                    cell "agent" when agent_type is missing
+                                                    cell "agent" when agent_type is missing;
+                                                    duration <- duration_ms / 1000 when the stop has
+                                                    one, else the time since the start noted
                         judgement "review"          of that trial, when last_assistant_message holds a line
                                                     "verdict: pass" (good) or "verdict: reject" (bad, reason "reject")
     UserPromptSubmit    trial, cell "prompt"        id, unit <- prompt_id
@@ -70,7 +75,41 @@ the one judgement of the unit that stands by the rule of its metric, and the
 conditions and the period of the unit are those of its latest trial. A stop
 delivered twice, or a hook registered twice, is for a sub-agent a second
 trial of the unit and is not ignored: a rate does not change, and a count of
-the trials or of the judgements of the unit does.
+the trials or of the judgements of the unit does. So does its duration: the
+second trial has none, the start being used up by the first, and the unit is
+then left out of `duration`; two deliveries at the same moment can both read
+the start, and the unit then counts its duration twice.
+
+How long a sub-agent ran. A tool call comes with its duration; the stop of a
+sub-agent, in the runtime this example was tried with, does not. So the hook
+notes the time of each SubagentStart beside the records, in
+`<records file>.starts` (a line holds the agent's id and a time, nothing
+else), and
+the trial of the stop carries the seconds since the start of that agent,
+when the start is the last thing noted of it. The stop is noted too, so a
+stop that follows a stop with no start between them has no duration: the
+hook cannot know when the further message reached the agent, and the time
+since the last stop would count the wait. Whether the runtime sends a start
+again when an agent is sent a further message is an assumption to check; if
+it does not, only the first stop of an agent has a duration. runchart reads
+the value of a unit over all of its trials and leaves a unit out of a value
+when one of them lacks it, so `duration` then counts the agents that stopped
+once. Where the stop carries no `duration_ms`, as in the runtime this was
+tried with, a sub-agent has a duration only when SubagentStart is registered
+too. The side file grows by one short line for each start and one for each
+stop that follows a start; delete it when no agent is running.
+
+What a stop says of the outcome: nothing. In the runtime this was tried with
+the stop names no error and no result, and the last message is missing from
+many stops that ended in the ordinary way, so its absence is not read as a
+failure. The one verdict the hook writes for a sub-agent is the one the
+agent states itself, on a line `verdict: pass` or `verdict: reject` of its
+last message: a judgement of the lens `review`. It means that the agent said
+so, in that form; an agent whose last message holds no such line has no
+judgement, and no rate counts it. The cell of the sub-agents is then read by
+`duration` and by the count of the trials (`--where-value '@trials>=2'`
+selects the agents that stopped more than once: a further message, or a stop
+delivered twice).
 
 Seeing the records:
 
@@ -91,6 +130,7 @@ import math
 import os
 import re
 import sys
+import time
 import unicodedata
 import uuid
 from datetime import datetime, timezone
@@ -146,6 +186,39 @@ def append(path, lines):
             out.write(line + "\n")
 
 
+def note(path, agent, what):
+    """Appends the time of a start or a stop of an agent to the side file of the starts."""
+    line = json.dumps({"agent": agent, what: time.time()}, ensure_ascii=False, separators=(",", ":"))
+    append(path + ".starts", [line])
+
+
+def since_start(path, agent):
+    """Seconds since the start of the agent, when a start is the last thing noted of it; else None.
+
+    A stop is noted after each stop of an agent whose start was noted, so the
+    start of one run is never read for the stop of the next.
+    """
+    last = None
+    try:
+        with open(path + ".starts", encoding="utf-8") as lines:
+            for line in lines:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict) and row.get("agent") == agent:
+                    last = row
+    except (OSError, ValueError):
+        # No side file, or one that cannot be read (bytes that are no text).
+        return None
+    start = last.get("start") if last else None
+    if isinstance(start, bool) or not isinstance(start, (int, float)):
+        return None
+    note(path, agent, "stop")
+    elapsed = time.time() - start
+    return elapsed if math.isfinite(elapsed) and elapsed >= 0 else None
+
+
 def trial(hook, ident, cell, unit=None):
     record = {"v": 1, "kind": "trial", "id": ident, "unit": unit or ident, "cell": cell, "at": now()}
     run = clean(hook.get("session_id"))
@@ -177,8 +250,13 @@ def judgement(lens, subject, ident, reason=None):
     return record
 
 
-def records_of(hook):
+def records_of(hook, path):
     event = hook.get("hook_event_name")
+    if event == "SubagentStart":
+        agent = clean(hook.get("agent_id"))
+        if agent:
+            note(path, agent, "start")
+        return []
     if event in ("PostToolUse", "PostToolUseFailure"):
         ident = clean(hook.get("tool_use_id"))
         if not ident:
@@ -194,9 +272,21 @@ def records_of(hook):
         # A sub-agent stops again after each further message to it, and the
         # runtime names no stop: the agent is the unit, and each stop is a
         # trial of it under an id of its own, made from the agent and the time.
-        agent = clean(hook.get("agent_id")) or str(uuid.uuid4())
+        known = clean(hook.get("agent_id"))
+        agent = known or str(uuid.uuid4())
         ident = agent + "@" + stamp()
-        found = [trial(hook, ident, clean(hook.get("agent_type")) or "agent", unit=agent)]
+        record = trial(hook, ident, clean(hook.get("agent_type")) or "agent", unit=agent)
+        # The stop carries no duration in the runtime this was tried with:
+        # the time since the start noted for the agent stands in for it.
+        # The side file is a help: whatever goes wrong with it, the trial
+        # of the stop is written, without a duration.
+        try:
+            elapsed = since_start(path, known) if known else None
+        except Exception:
+            elapsed = None
+        if elapsed is not None and "duration" not in record:
+            record["duration"] = round(elapsed, 3)
+        found = [record]
         message = hook.get("last_assistant_message")
         verdict = VERDICT_LINE.search(message) if isinstance(message, str) else None
         if verdict:
@@ -223,7 +313,7 @@ def main():
         if os.environ.get("RUNCHART_HOOK_DUMP") == "1":
             keys = {"event": clean(hook.get("hook_event_name")) or "-", "keys": sorted(hook)}
             append(path + ".keys", [json.dumps(keys, ensure_ascii=False)])
-        lines = [json.dumps(r, ensure_ascii=False, separators=(",", ":")) for r in records_of(hook)]
+        lines = [json.dumps(r, ensure_ascii=False, separators=(",", ":")) for r in records_of(hook, path)]
         if lines:
             append(path, lines)
     except Exception as error:  # never block the agent
